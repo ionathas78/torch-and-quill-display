@@ -1,16 +1,8 @@
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
-const tools = [...document.querySelectorAll("[data-mode]")];
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 const marker = { token: "●", flag: "⚑", pin: "◆" };
-const hints = {
-  inspect: "Select a tile or marker to inspect it.",
-  reveal: "Select a tile to reveal the whole location.",
-  conceal: "Select a tile to put the whole location under fog.",
-  move: "Select a marker, then its destination tile."
-};
-
 let adventure;
 let state;
 let storageKey;
@@ -19,7 +11,6 @@ let selectedTile;
 let activeFloor;
 let playerView = false;
 let movingId;
-let mode = "inspect";
 let history = [];
 let tileButtons = [];
 let pendingLoad;
@@ -312,12 +303,16 @@ function updateDetails() {
   }
 }
 
-function setMode(next) {
-  mode = next;
-  movingId = null;
-  ui.hint.textContent = hints[mode];
-  for (const button of tools) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
-  updateMap();
+function setMoving(id) {
+  movingId = id;
+  ui["cancel-move"].hidden = !id;
+  if (playerView) {
+    ui.hint.textContent = "Select an explored location.";
+  } else if (id) {
+    ui.hint.textContent = `Moving ${adventure.entities.get(id).name}. Choose an explored destination.`;
+  } else {
+    ui.hint.textContent = "Tap to reveal or inspect. Right-click or hold for actions.";
+  }
 }
 
 function selectLocation(id, entityId) {
@@ -334,45 +329,113 @@ function selectFloor(id) {
   updateMap();
 }
 
+function changeExploration(id, reveal) {
+  recordChange();
+  state.revealed = reveal ? [...state.revealed, id] : state.revealed.filter(tile => tile !== id);
+  saveState();
+  selectLocation(id, undefined);
+}
+
 function actOnTile(id, clickedEntity) {
-  const entityId = clickedEntity ?? [...adventure.entities.keys()].find(key => state.positions[key] === id);
+  const explored = state.revealed.includes(id);
   if (playerView) {
-    if (state.revealed.includes(id)) selectLocation(id, undefined);
+    if (explored) selectLocation(id, undefined);
     return;
   }
-  if (mode === "inspect") {
-    selectLocation(id, state.revealed.includes(id) ? clickedEntity : undefined);
-    return;
-  }
-  if (mode === "move") {
-    if (!movingId) {
-      if (!entityId || !state.revealed.includes(id)) return;
-      movingId = entityId;
-      ui.hint.textContent = `Moving ${adventure.entities.get(entityId).name}. Choose a destination tile.`;
-      selectLocation(id, entityId);
-      return;
-    }
-    if (!state.revealed.includes(id)) return;
+  if (movingId && explored) {
     const moving = movingId;
-    movingId = null;
-    ui.hint.textContent = hints.move;
+    setMoving(undefined);
     if (state.positions[moving] !== id) {
       recordChange();
       state.positions[moving] = id;
       saveState();
     }
     selectLocation(id, moving);
-    return;
+  } else if (explored) {
+    selectLocation(id, clickedEntity);
+  } else {
+    changeExploration(id, true);
   }
-  const revealed = state.revealed.includes(id);
-  if (revealed === (mode === "reveal")) {
-    selectLocation(id, undefined);
-    return;
+}
+
+function showTileActions(id, clickedEntity) {
+  const dialog = ui["tile-actions"];
+  if (playerView || dialog.open) return;
+  const explored = state.revealed.includes(id);
+  ui["action-title"].textContent = explored ? adventure.tiles.get(id).name : "Fog";
+  const buttons = ui["action-buttons"];
+  buttons.replaceChildren();
+
+  function addAction(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      dialog.close();
+      action();
+    });
+    buttons.append(button);
   }
-  recordChange();
-  state.revealed = revealed ? state.revealed.filter(tile => tile !== id) : [...state.revealed, id];
-  saveState();
-  selectLocation(id, undefined);
+
+  addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
+  if (explored) {
+    for (const entity of adventure.entities.values()) {
+      if (state.positions[entity.id] !== id || (clickedEntity && clickedEntity !== entity.id)) continue;
+      addAction(`Move ${entity.name}`, () => {
+        selectLocation(id, entity.id);
+        setMoving(entity.id);
+      });
+    }
+  }
+  dialog.showModal();
+}
+
+function bindTileActions(button, id) {
+  let press;
+  let timer;
+  let suppressTapUntil = 0;
+  const clickedMarker = event => event.target.closest("[data-entity]")?.dataset.entity;
+
+  function cancelPress() {
+    clearTimeout(timer);
+    press = undefined;
+  }
+
+  button.addEventListener("click", event => {
+    if ((event.detail && performance.now() < suppressTapUntil) || ui["tile-actions"].open) return;
+    actOnTile(id, clickedMarker(event));
+  });
+  button.addEventListener("contextmenu", event => {
+    if (playerView) return;
+    event.preventDefault();
+    cancelPress();
+    if (event.pointerType === "touch") suppressTapUntil = performance.now() + 1000;
+    showTileActions(id, clickedMarker(event));
+  });
+  button.addEventListener("keydown", event => {
+    if (playerView || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
+    event.preventDefault();
+    showTileActions(id);
+  });
+  button.addEventListener("pointerdown", event => {
+    suppressTapUntil = 0;
+    if (playerView || event.pointerType === "mouse" || !event.isPrimary || event.button !== 0) return;
+    press = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    const entity = clickedMarker(event);
+    timer = setTimeout(() => {
+      suppressTapUntil = performance.now() + 1000;
+      cancelPress();
+      showTileActions(id, entity);
+    }, 500);
+  });
+  button.addEventListener("pointermove", event => {
+    if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+      cancelPress();
+    }
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    button.addEventListener(type, cancelPress);
+  }
 }
 
 function buildMap() {
@@ -388,7 +451,7 @@ function buildMap() {
     button.style.setProperty("--tile-y", `${100 * y / floorHeight}%`);
     button.style.setProperty("--tile-width", `${100 * width / floorWidth}%`);
     button.style.setProperty("--tile-height", `${100 * height / floorHeight}%`);
-    button.addEventListener("click", event => actOnTile(tile.id, event.target.closest("[data-entity]")?.dataset.entity));
+    bindTileActions(button, tile.id);
     fragment.append(button);
     return { button, tile };
   });
@@ -419,7 +482,7 @@ async function loadAdventure(input) {
     ui.title.textContent = adventure.title;
     ui.floor.replaceChildren(...Array.from(adventure.floors.values(), floor => new Option(floor.name, floor.id)));
     selectFloor(entryFloor.id);
-    setMode("inspect");
+    setMoving(undefined);
     updateDetails();
     ui.workspace.hidden = false;
     ui.view.hidden = false;
@@ -438,7 +501,7 @@ ui.loader.addEventListener("submit", event => {
   event.preventDefault();
   loadAdventure(ui.source.value.trim());
 });
-for (const tool of tools) tool.addEventListener("click", () => setMode(tool.dataset.mode));
+ui["cancel-move"].addEventListener("click", () => setMoving(undefined));
 ui.floor.addEventListener("change", () => {
   selectFloor(ui.floor.value);
   selectLocation(adventure.floors.get(activeFloor).ingress, undefined);
@@ -449,20 +512,13 @@ ui.view.addEventListener("click", () => {
   ui.view.textContent = playerView ? "Back to GM view" : "Show players";
   if (playerView) {
     selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
-    setMode("inspect");
-    ui.hint.textContent = "Select an explored location.";
-  } else {
-    setMode("inspect");
   }
+  setMoving(undefined);
 });
 ui.entity.addEventListener("change", () => {
   const id = ui.entity.value;
   const tile = state.positions[id];
   selectFloor(adventure.tiles.get(tile).floorId);
-  if (mode === "move") {
-    movingId = id;
-    ui.hint.textContent = `Moving ${adventure.entities.get(id).name}. Choose a destination tile.`;
-  }
   selectLocation(tile, id);
 });
 ui.portrait.addEventListener("error", () => { ui.portrait.hidden = true; });
@@ -482,8 +538,9 @@ function refreshSelection() {
     selectedTile = state.positions[selectedId];
     selectFloor(adventure.tiles.get(selectedTile).floorId);
   }
-  setMode(mode);
+  setMoving(undefined);
   updateDetails();
+  updateMap();
 }
 
 ui.undo.addEventListener("click", () => {

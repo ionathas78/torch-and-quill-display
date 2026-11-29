@@ -100,3 +100,16 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 .marker.flag { background: #733d36; color: #ffdfc1; }
 .marker.pin { background: #674d24; color: #fff0be; }
 @media (max-width: 760px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+
+.tile { user-select: none; -webkit-touch-callout: none; }
+#tile-actions {
+  width: min(24rem, calc(100% - 2rem));
+  color: inherit;
+  background: #20241d;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  padding: 1.25rem;
+}
+#tile-actions::backdrop { background: #1118; }
+#action-buttons { display: grid; gap: .5rem; margin-bottom: .75rem; }
+#action-buttons button { text-align: left; }

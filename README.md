@@ -7,10 +7,10 @@ A browser-based GM map and session notebook. The engine lives in this repository
 From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). The Lantern Keep opens automatically. The site can also be served from the root of a GitHub Pages project site.
 
 - Pick a **Dungeon floor** to see its tiles.
-- **Reveal** a shadow with one click or **Conceal** an explored tile. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows reveal no names, artwork, or markers.
-- **Inspect** an explored tile to see its description and illustration. Select a marker for its details and GM notes. The **Map entity** picker also lets you find a marker without exploring its tile.
+- Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows reveal no names, artwork, or markers.
+- Tap or click an explored tile to see its description and illustration. Select a marker for its details and GM notes. The **Map entity** picker also lets you find a marker without exploring its tile.
 - Click a tile to inspect the location, or click a marker to open its notes. Use **Show players** when sharing your screen. Players see the active floor and can inspect explored locations. The view hides GM controls, notes, and markers.
-- **Move** a marker by selecting it, then selecting an explored destination tile. You can switch floors between those two steps. Multiple markers can share a tile.
+- Right-click or hold a marker to move it, then select an explored destination tile. Focus a tile and press Shift+F10 to open its action menu with the keyboard. You can switch floors between those two steps. Multiple markers can share a tile.
 - **Undo** the last change in the current tab. A continuous edit in the notes field counts as one change. **Reset** restores adventure defaults and can be undone.
 - Fog, marker locations, and notes autosave in the current browser, separately for each manifest URL and adventure ID. Undo history is tab-local.
 

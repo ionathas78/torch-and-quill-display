@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=tile-labels">
-<script type="module" src="./engine.js?v=tile-labels"></script>
+<link rel="stylesheet" href="./style.css?v=tile-actions">
+<script type="module" src="./engine.js?v=tile-actions"></script>
 </head>
 <body>
 <header class="masthead">
@@ -21,13 +21,7 @@
   <div id="workspace" class="workspace" hidden>
     <section class="table" aria-label="Adventure map">
       <div class="toolbar" data-gm-only>
-        <div class="tools" role="group" aria-label="Map tool">
-          <button type="button" data-mode="inspect" aria-pressed="true">Inspect</button>
-          <button type="button" data-mode="reveal" aria-pressed="false">Reveal</button>
-          <button type="button" data-mode="conceal" aria-pressed="false">Conceal</button>
-          <button type="button" data-mode="move" aria-pressed="false">Move</button>
-        </div>
-        <div class="tools"><button id="undo" type="button" disabled>Undo</button><button id="reset" type="button">Reset</button></div>
+        <div class="tools"><button id="undo" type="button" disabled>Undo</button><button id="reset" type="button">Reset</button><button id="cancel-move" type="button" hidden>Cancel move</button></div>
       </div>
       <div class="map-controls" data-gm-only>
         <label for="floor">Dungeon floor</label>
@@ -51,6 +45,13 @@
       </section>
     </aside>
   </div>
+  <dialog id="tile-actions" aria-labelledby="action-title">
+    <form method="dialog">
+      <h2 id="action-title"></h2>
+      <div id="action-buttons"></div>
+      <button autofocus>Close</button>
+    </form>
+  </dialog>
 </main>
 </body>
 </html>
