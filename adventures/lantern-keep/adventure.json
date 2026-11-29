@@ -44,6 +44,7 @@
     },
     {
       "id": "watch",
+      "fixed": true,
       "name": "Watch Post",
       "type": "flag",
       "tile": "watch-room",
@@ -51,6 +52,7 @@
     },
     {
       "id": "tollhouse",
+      "fixed": true,
       "name": "Old Tollhouse",
       "type": "pin",
       "tile": "toll-room",

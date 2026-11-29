@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=session-markers">
-<script type="module" src="./engine.js?v=session-markers"></script>
+<link rel="stylesheet" href="./style.css?v=fixed-landmarks">
+<script type="module" src="./engine.js?v=fixed-landmarks"></script>
 </head>
 <body>
 <header class="masthead">
@@ -35,6 +35,10 @@
       <h3 id="location" class="location" hidden></h3>
       <img id="location-art" hidden alt="">
       <p id="location-description"></p>
+      <section id="tile-markers" data-gm-only aria-labelledby="tile-markers-title" hidden>
+        <h4 id="tile-markers-title">In this location</h4>
+        <ul id="tile-marker-list"></ul>
+      </section>
       <section data-gm-only class="field-notes" aria-label="GM field notes">
         <label for="entity">Map entity</label>
         <select id="entity"></select>

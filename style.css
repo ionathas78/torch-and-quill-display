@@ -119,3 +119,9 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 .marker.monster { background: #603835; color: #ffe6da; }
 .marker.sticker { background: #3e5532; color: #e6faca; }
 #marker-form :is(input, select, textarea) { margin-bottom: .65rem; }
+
+#tile-markers-title { margin: 1rem 0 .5rem; }
+#tile-marker-list { margin: 0; padding: 0; list-style: none; }
+#tile-marker-list li + li { margin-top: .65rem; }
+#tile-marker-list button { text-align: left; }
+#tile-marker-list p { margin: .3rem 0 0; overflow-wrap: anywhere; }
