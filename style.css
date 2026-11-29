@@ -125,3 +125,5 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #tile-marker-list li + li { margin-top: .65rem; }
 #tile-marker-list button { text-align: left; }
 #tile-marker-list p { margin: .3rem 0 0; overflow-wrap: anywhere; }
+
+#edit-marker { margin-bottom: .75rem; }

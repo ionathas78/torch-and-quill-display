@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=change-log">
-<script type="module" src="./engine.js?v=change-log"></script>
+<link rel="stylesheet" href="./style.css?v=edit-marker">
+<script type="module" src="./engine.js?v=edit-marker"></script>
 </head>
 <body>
 <header class="masthead">
@@ -52,6 +52,7 @@
         <img id="portrait" hidden alt="">
         <p id="marker-category" class="hint" hidden></p>
         <p id="description"></p>
+        <button id="edit-marker" type="button" hidden>Edit marker</button>
         <label for="notes">GM notes</label>
         <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
       </section>
@@ -76,7 +77,7 @@
       <label for="marker-image">Image URL (optional)</label>
       <input id="marker-image" type="url">
       <div class="tools">
-        <button type="submit">Add marker</button>
+        <button id="save-marker" type="submit">Add marker</button>
         <button id="cancel-marker" type="button">Cancel</button>
       </div>
     </form>

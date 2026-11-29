@@ -22,6 +22,7 @@ let activeFloor;
 let playerView = false;
 let movingId;
 let placingOn;
+let editingMarkerId;
 let changeLog = [];
 let cursor = 0;
 let editingNote;
@@ -154,6 +155,7 @@ function initialState() {
     revealed: [...adventure.defaultRevealed],
     addedMarkers: [],
     removedMarkers: [],
+    markerEdits: {},
     positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
     notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
   };
@@ -212,18 +214,36 @@ function restoreState(manifestURL) {
     const tile = legacy && Array.isArray(oldPosition) ? legacyTile(oldPosition.join(",")) : oldPosition;
     if (adventure.tiles.has(tile) && !adventure.entities.get(id)?.fixed) fresh.positions[id] = tile;
     fresh.notes[id] = typeof saved.notes?.[id] === "string" ? saved.notes[id] : "";
+    const edit = saved.markerEdits?.[id];
+    if (!adventure.entities.get(id)?.fixed && validMarkerDetails(edit)) fresh.markerEdits[id] = edit;
   }
   return fresh;
 }
 
+function editedMarker(entity) {
+  if (!entity || !Object.hasOwn(state.markerEdits, entity.id)) return entity;
+  const { name, type, description, image } = state.markerEdits[entity.id];
+  const imageAlt = image === entity.image ? entity.imageAlt : undefined;
+  return { ...entity, name, type, description, image, imageAlt };
+}
+
 function sessionMarkers() {
   const removed = new Set(state.removedMarkers);
-  return [...adventure.entities.values(), ...state.addedMarkers].filter(entity => !removed.has(entity.id));
+  return [...adventure.entities.values(), ...state.addedMarkers]
+    .filter(entity => !removed.has(entity.id))
+    .map(editedMarker);
 }
 
 function sessionMarker(id) {
   if (state.removedMarkers.includes(id)) return undefined;
-  return adventure.entities.get(id) ?? state.addedMarkers.find(entity => entity.id === id);
+  const entity = adventure.entities.get(id) ?? state.addedMarkers.find(item => item.id === id);
+  return editedMarker(entity);
+}
+
+function validMarkerDetails(details) {
+  return details && typeof details.name === "string" && details.name.trim() &&
+    Object.hasOwn(marker, details.type) && typeof details.description === "string" &&
+    (details.image === null || (typeof details.image === "string" && /^https?:[/][/]/i.test(details.image)));
 }
 
 function validChange(change) {
@@ -232,6 +252,10 @@ function validChange(change) {
   const values = [before, after];
   if (field === "notes") {
     return validId(id) && values.every(value => value === null || typeof value === "string");
+  }
+  if (field === "markerEdits") {
+    return validId(id) && !adventure.entities.get(id)?.fixed &&
+      values.every(value => value === null || validMarkerDetails(value));
   }
   if (field === "positions") {
     return validId(id) && !adventure.entities.get(id)?.fixed &&
@@ -246,8 +270,7 @@ function validChange(change) {
         value.every(markerId => validId(markerId) && !adventure.entities.get(markerId)?.fixed));
     case "addedMarkers":
       return values.every(value => Array.isArray(value) && value.every(entity =>
-        namedRecord(entity) && !adventure.entities.has(entity.id) && markerTypes.includes(entity.type) &&
-        typeof entity.description === "string" && (entity.image === null || (typeof entity.image === "string" && /^https?:[/][/]/i.test(entity.image)))
+        namedRecord(entity) && !adventure.entities.has(entity.id) && markerTypes.includes(entity.type) && validMarkerDetails(entity)
       ));
     default:
       return false;
@@ -430,6 +453,7 @@ function updateDetails() {
   ui.entity.disabled = entities.length === 0;
   ui["marker-category"].hidden = !entity;
   ui["marker-category"].textContent = entity?.fixed ? "Fixed landmark" : entity ? marker[entity.type].label : "";
+  ui["edit-marker"].hidden = !entity || Boolean(entity.fixed);
   ui.notes.disabled = !entity;
   ui.entity.value = entity?.id ?? "";
   ui.description.textContent = entity?.description ?? "";
@@ -542,9 +566,17 @@ function showTileActions(id, clickedEntity) {
   dialog.showModal();
 }
 
-function openMarkerEditor(tile) {
+function openMarkerEditor(tile, entity) {
   placingOn = tile;
-  ui["marker-form"].reset();
+  editingMarkerId = entity?.id;
+  ui["marker-editor-title"].textContent = entity ? "Edit marker" : "Add marker";
+  ui["save-marker"].textContent = entity ? "Save changes" : "Add marker";
+  const types = entity?.type === "token" ? ["token", ...markerTypes] : markerTypes;
+  ui["marker-type"].replaceChildren(...types.map(type => new Option(marker[type].label, type)));
+  ui["marker-type"].value = entity?.type ?? markerTypes[0];
+  ui["marker-name"].value = entity?.name ?? "";
+  ui["marker-description"].value = entity?.description ?? "";
+  ui["marker-image"].value = entity?.image ?? "";
   ui["marker-name"].setCustomValidity("");
   ui["marker-image"].setCustomValidity("");
   ui["marker-editor"].showModal();
@@ -557,13 +589,16 @@ function removeMarker(id, tile) {
   const changeMarkers = adventure.entities.has(id)
     ? change("removedMarkers", [...state.removedMarkers, id])
     : change("addedMarkers", state.addedMarkers.filter(item => item.id !== id));
-  recordChange({ type: "remove-marker", marker: id, tile }, [
-    changeMarkers, change("positions", null, id), change("notes", null, id)
-  ], "Marker removed");
+  const changes = [changeMarkers, change("positions", null, id), change("notes", null, id)];
+  if (Object.hasOwn(state.markerEdits, id)) changes.push(change("markerEdits", null, id));
+  recordChange({ type: "remove-marker", marker: id, tile }, changes, "Marker removed");
   selectLocation(tile, undefined);
 }
 
-ui["marker-type"].replaceChildren(...markerTypes.map(type => new Option(marker[type].label, type)));
+ui["edit-marker"].addEventListener("click", () => {
+  const entity = sessionMarker(selectedId);
+  if (entity && !entity.fixed) openMarkerEditor(state.positions[entity.id], entity);
+});
 ui["cancel-marker"].addEventListener("click", () => ui["marker-editor"].close());
 for (const field of [ui["marker-name"], ui["marker-image"]]) {
   field.addEventListener("input", () => field.setCustomValidity(""));
@@ -586,10 +621,22 @@ ui["marker-form"].addEventListener("submit", event => {
       return;
     }
   }
-  const id = `session-${crypto.randomUUID()}`;
   const type = ui["marker-type"].value;
   const description = ui["marker-description"].value.trim();
-  const entity = { id, name, type, description, image };
+  const details = { name, type, description, image };
+  if (editingMarkerId) {
+    const entity = sessionMarker(editingMarkerId);
+    if (entity && !entity.fixed && Object.keys(details).some(key => details[key] !== entity[key])) {
+      recordChange({ type: "edit-marker", marker: entity.id }, [
+        change("markerEdits", details, entity.id)
+      ], "Marker updated");
+    }
+    ui["marker-editor"].close();
+    selectLocation(placingOn, editingMarkerId);
+    return;
+  }
+  const id = `session-${crypto.randomUUID()}`;
+  const entity = { id, ...details };
   recordChange({ type: "add-marker", marker: id, category: type, name, tile: placingOn }, [
     change("addedMarkers", [...state.addedMarkers, entity]),
     change("positions", placingOn, id),
