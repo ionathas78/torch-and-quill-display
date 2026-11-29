@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=trap-alerts">
-<script type="module" src="./engine.js?v=trap-alerts"></script>
+<link rel="stylesheet" href="./style.css?v=trap-notice">
+<script type="module" src="./engine.js?v=trap-notice"></script>
 </head>
 <body>
 <header class="masthead">
@@ -64,6 +64,10 @@
         <img id="portrait" hidden alt="">
         <p id="marker-category" class="hint" hidden></p>
         <p id="description"></p>
+        <dl id="trap-details" hidden>
+          <div><dt>Trap state</dt><dd id="inspected-trap-state"></dd></div>
+          <div id="inspected-trigger-row"><dt>Trigger</dt><dd id="inspected-trap-trigger"></dd></div>
+        </dl>
         <button id="edit-marker" type="button" hidden>Edit marker</button>
         <label for="notes">GM notes</label>
         <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>

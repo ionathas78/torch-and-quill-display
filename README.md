@@ -39,6 +39,6 @@ The GM can right-click or hold an explored endpoint and choose **Reveal secret d
 
 ### Trap flags
 
-Choose **Trap** when adding a marker. Give it an optional trigger and choose **Armed**, **Disarmed**, or **Sprung**. The GM Inspector lists trap flags on explored tiles. Moving a Party or PC token into a tile with an armed trap shows a **Check trap trigger** alert. The GM decides what happens and can update the trap through **Edit marker**. Trap details and alerts are visible only in GM view.
+Choose **Trap** when adding a marker. Give it an optional trigger and choose **Armed**, **Disarmed**, or **Sprung**. The GM Inspector lists trap names on explored tiles. Select a trap to inspect its state and trigger. Moving a Party or PC token into a tile with an armed trap shows a **Check trap trigger** alert. The GM decides what happens and can update the trap through **Edit marker**. Trap details and alerts are visible only in GM view.
 
 In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, and an optional `trapState` of `armed`, `disarmed`, or `sprung`. The default is Armed. The Lantern Keep includes a sample on the East Stair.

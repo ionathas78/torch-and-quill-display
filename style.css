@@ -138,3 +138,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #trap-entry-alert { background: #482f1b; color: #ffedcb; }
 #tile-traps-title { color: #e2ba76; margin: 0; }
 #tile-trap-list, #trap-entry-list { padding-inline-start: 1.25rem; margin: .35rem 0 0; overflow-wrap: anywhere; }
+
+#tile-trap-list button { padding: 0; color: inherit; background: transparent; border: 0; text-align: left; text-decoration: underline; }
+#trap-details dt { color: var(--muted); font-size: .875rem; }
+#trap-details dd { margin: .15rem 0 .6rem; overflow-wrap: anywhere; }

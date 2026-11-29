@@ -520,7 +520,7 @@ function updateLocation() {
 
 function updateTileMarkers(entities) {
   const visible = !playerView && state.revealed.includes(selectedTile);
-  const occupants = visible ? entities.filter(entity => state.positions[entity.id] === selectedTile) : [];
+  const occupants = visible ? entities.filter(entity => entity.type !== "trap" && state.positions[entity.id] === selectedTile) : [];
   const list = ui["tile-marker-list"];
   list.replaceChildren();
   ui["tile-markers"].hidden = occupants.length === 0;
@@ -564,17 +564,36 @@ function showEntryTrapAlert(tile, entity) {
   }));
 }
 
+function updateTrapNotice(entities) {
+  const tile = selectedTile;
+  const traps = !playerView && state.revealed.includes(tile) ? trapsAt(tile, entities) : [];
+  ui["tile-trap-list"].replaceChildren(...traps.map(trap => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = trap.name;
+    button.addEventListener("click", () => inspectMarker(tile, trap.id));
+    item.append(button);
+    return item;
+  }));
+  ui["tile-traps"].hidden = !traps.length;
+}
+
+function updateInspectedTrap(entity) {
+  const trap = entity?.type === "trap" ? trapFields(entity) : undefined;
+  ui["trap-details"].hidden = !trap;
+  ui["inspected-trap-state"].textContent = trap ? trapStates[trap.trapState] : "";
+  ui["inspected-trigger-row"].hidden = !trap?.trigger;
+  ui["inspected-trap-trigger"].textContent = trap?.trigger ?? "";
+}
+
 function updateDetails() {
   updateLocation();
   const entity = sessionMarker(selectedId);
   const entities = sessionMarkers();
   renderTrapList(ui["trap-entry-alert"], ui["trap-entry-list"], []);
-  const traps = !playerView && state.revealed.includes(selectedTile) ? trapsAt(selectedTile, entities) : [];
-  renderTrapList(ui["tile-traps"], ui["tile-trap-list"], traps.map(trap => {
-    const { trigger, trapState } = trapFields(trap);
-    const title = `${trap.name} · ${trapStates[trapState]}`;
-    return trigger ? `${title} — ${trigger}` : title;
-  }));
+  updateTrapNotice(entities);
+  updateInspectedTrap(entity);
   updateTileMarkers(entities);
   const options = new Option("Choose a marker", "");
   options.disabled = true;
