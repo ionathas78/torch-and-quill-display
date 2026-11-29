@@ -31,6 +31,60 @@ Bounds are drawing coordinates measured from the top left of a floor. They can b
 To convert a version 1 adventure, define room and corridor tiles for each floor, replace each entity's starting coordinates with its tile ID, and set the starting fog on individual tiles. For the bundled adventure, prior saves at the same URL carry forward notes and mapped marker locations. A previously revealed square reveals the whole tile containing it. Authors converting an adventure can set `migrateGridSave: true` when the first floor's tile bounds still match the original grid coordinates.
 
 
+### Build an adventure from code
+
+Use [the dungeon constructors](tools/dungeon-builder.mjs) from Node.js 22 or newer. The constructors return plain objects. An agent can add rooms, floors, and markers as it goes, then validate and export the result in one step.
+
+Save this as `build-dungeon.mjs` in the repository root and run `node build-dungeon.mjs`. It creates `adventures/bell-keep/adventure.json` and reuses artwork from Lantern Keep.
+
+```js
+import { mkdir, writeFile } from "node:fs/promises";
+import {
+  dungeon, floor, room, stairwell, link, marker, trap,
+  encounter, wandering, toDungeonJSON
+} from "./tools/dungeon-builder.mjs";
+
+const draft = dungeon("Bell Keep");
+const entry = room("Gatehouse", [0, 0, 3, 2], {
+  description: "The road ends at a weathered stone gate.",
+  image: "../lantern-keep/keep-exterior.webp",
+  imageAlt: "The stone keep at dusk"
+});
+const stairArt = "../lantern-keep/stone-stairwell.webp";
+const stairs = stairwell("Bell Stair", [3, 0, 1, 2], { image: stairArt });
+const landing = stairwell("Cellar Landing", [0, 0, 1, 2], { image: stairArt });
+const stores = room("Stores", [1, 0, 3, 2], {
+  image: "../lantern-keep/cellar-stores.webp",
+  imageAlt: "Barrels and sacks in the cellar"
+});
+
+const ground = floor("Ground Floor", [4, 2], { ingress: entry });
+ground.tiles.push(entry, stairs);
+draft.floors.push(ground, floor("Cellar", [4, 2], {
+  ingress: landing,
+  tiles: [landing, stores],
+  wanderingMonsters: wandering(20, [encounter("Lantern Rat", { weight: 2 })])
+}));
+link(stairs, landing);
+draft.entities.push(
+  marker("party", "The Company", entry),
+  trap("Hidden Bell", stairs, {
+    trigger: "A loose tread rings the bell.",
+    gmNotes: "The cellar watch comes to investigate."
+  })
+);
+
+const json = toDungeonJSON(draft);
+await mkdir("./adventures/bell-keep", { recursive: true });
+await writeFile("./adventures/bell-keep/adventure.json", json);
+```
+
+- **IDs.** Names produce lowercase, hyphenated IDs. Set `{ id: "west-landing" }` when names repeat or need a stable reference across renames. Tile IDs must be unique across the dungeon.
+- **Layout.** Bounds are `[left, top, width, height]`. Tiles sharing an edge on a floor connect automatically. Use `link(fromTile, destination)` across gaps or floors. A destination, ingress, marker location, or secret path element can be a tile object or its ID. If a floor has no explicit ingress, export uses its first tile.
+- **Details.** Tile constructors include a default description. Add room art and alt text as you finish each room. Set `corridorImage` on a floor or dungeon for shared corridor art. Use `marker("room", name, tile, options)` for a fixed landmark and the `gmNotes` option for keyed encounters or treasure.
+- **Secrets.** Import `secretRoute` and append `secretRoute("Hidden Door", [entry, stores])` to `draft.secrets` to define a secret door. Include hidden corridor tiles between the endpoints to make a secret passage.
+- **Export.** `toDungeonJSON` runs the engine’s manifest validator before returning formatted JSON. It catches errors such as overlapping tiles and unknown destinations, and keeps image references relative to the manifest. With the local server running, open [the generated adventure](http://localhost:8000/?adventure=./adventures/bell-keep/adventure.json).
+
 ### Token images
 
 Use `image` and `imageAlt` on a token, just as on a tile. Paths are relative to `adventure.json`. For shared art, add an optional top-level `markerImages` object keyed by token type, with the same two fields. An individual image takes precedence over its type’s default. The shared image also applies to tokens created during play. Every token type can have an image in the GM Inspector. The Inspector omits images that are absent or fail to load.
