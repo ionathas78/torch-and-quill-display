@@ -4,6 +4,16 @@
   "title": "The Lantern Keep",
   "migrateGridSave": true,
   "corridorImage": "./stone-passage.webp",
+  "markerImages": {
+    "party": {
+      "image": "./keep-exterior.webp",
+      "imageAlt": "A stone path leads to the lantern-lit entrance of the keep."
+    },
+    "monster": {
+      "image": "./lantern-rat.webp",
+      "imageAlt": "A shaggy brown rat watches from the shadows of a stone guardroom."
+    }
+  },
   "floors": [
     {
       "id": "keep",
@@ -54,17 +64,26 @@
       "name": "Watch Post",
       "type": "flag",
       "tile": "watch-room",
-      "description": "A dry bell rope still hangs beside the eastern approach."
+      "description": "A dry bell rope still hangs beside the eastern approach.",
+      "image": "./east-watch.webp",
+      "imageAlt": "A bell rope hanging beside a narrow window."
     },
     {
       "id": "tollhouse",
       "fixed": true,
       "name": "Old Tollhouse",
-      "type": "pin",
+      "type": "room",
       "tile": "toll-room",
       "description": "A brass lantern burns above the arch. Someone has swept the threshold clean.",
       "image": "./tollhouse.webp",
       "imageAlt": "Lantern light falls across a mossy stone arch."
+    },
+    {
+      "id": "lantern-rat",
+      "name": "Lantern Rat",
+      "type": "monster",
+      "tile": "west-room",
+      "description": "A large brown rat nests among the remains of the guardroom benches."
     },
     {
       "id": "stair-trap",
