@@ -33,7 +33,7 @@ To convert a version 1 adventure, define room and corridor tiles for each floor,
 
 ### Token images
 
-Use `image` and `imageAlt` on a token, just as on a tile. Paths are relative to `adventure.json`. For shared art, add an optional top-level `markerImages` object keyed by token type, with the same two fields. An individual image takes precedence over its type’s default. The shared image also applies to tokens created during play. Token images appear in the GM Inspector.
+Use `image` and `imageAlt` on a token, just as on a tile. Paths are relative to `adventure.json`. For shared art, add an optional top-level `markerImages` object keyed by token type, with the same two fields. An individual image takes precedence over its type’s default. The shared image also applies to tokens created during play. Every token type can have an image in the GM Inspector. The Inspector omits images that are absent or fail to load.
 
 ```json
 {

@@ -214,7 +214,7 @@ function readAdventure(data, url) {
   for (const entity of data.entities ?? []) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
         typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
-        !tiles.has(entity.tile) || (entity.image !== undefined && typeof entity.image !== "string") ||
+        !tiles.has(entity.tile) || (entity.image != null && typeof entity.image !== "string") ||
         (entity.fixed !== undefined && typeof entity.fixed !== "boolean") ||
         (entity.gmNotes !== undefined && typeof entity.gmNotes !== "string") || !validTrapFields(entity)) {
       throw new Error("Invalid map entity or unknown starting tile.");
@@ -550,6 +550,21 @@ function updateSecretExits(tile) {
   ui["secret-exits"].hidden = !list.childElementCount;
 }
 
+function updateImageVisibility(image) {
+  image.hidden = !image.complete || image.naturalWidth === 0;
+}
+
+function showInspectorImage(element, image, alt) {
+  element.alt = image ? alt : "";
+  if (!image) {
+    element.hidden = true;
+    element.removeAttribute("src");
+    return;
+  }
+  if (element.getAttribute("src") !== image) element.src = image;
+  updateImageVisibility(element);
+}
+
 function updateLocation() {
   const tile = state.revealed.includes(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
   updateSecretExits(tile);
@@ -559,13 +574,7 @@ function updateLocation() {
   ui.location.textContent = tile?.name ?? (fog ? "Fog" : "");
   ui["location-description"].textContent = tile?.description ??
     (fog ? "This location has not been explored." : "Select a location on the map.");
-  art.hidden = !tile?.image;
-  if (tile?.image) {
-    art.alt = tile.imageAlt || tile.name;
-    if (art.src !== tile.image) art.src = tile.image;
-  } else {
-    art.removeAttribute("src");
-  }
+  showInspectorImage(art, tile?.image, tile?.imageAlt || tile?.name);
 }
 
 function updateTileMarkers(entities) {
@@ -681,13 +690,8 @@ function updateDetails() {
   ui.notes.value = entity ? state.notes[entity.id] : "";
   const defaultArt = adventure.markerImages.get(entity?.type);
   const image = entity?.image ?? defaultArt?.image;
-  ui.portrait.hidden = !image;
-  if (image) {
-    ui.portrait.alt = entity.imageAlt || (!entity.image && defaultArt?.imageAlt) || entity.name;
-    if (ui.portrait.src !== image) ui.portrait.src = image;
-  } else {
-    ui.portrait.removeAttribute("src");
-  }
+  const alt = entity?.imageAlt || (!entity?.image && defaultArt?.imageAlt) || entity?.name;
+  showInspectorImage(ui.portrait, image, alt);
 }
 
 function setMoving(id) {
@@ -1099,8 +1103,10 @@ ui.entity.addEventListener("change", () => {
   selectFloor(adventure.tiles.get(tile).floorId);
   selectLocation(tile, id);
 });
-ui.portrait.addEventListener("error", () => { ui.portrait.hidden = true; });
-ui["location-art"].addEventListener("error", () => { ui["location-art"].hidden = true; });
+for (const image of [ui.portrait, ui["location-art"]]) {
+  image.addEventListener("load", () => updateImageVisibility(image));
+  image.addEventListener("error", () => updateImageVisibility(image));
+}
 
 ui.notes.addEventListener("blur", () => { editingNote = undefined; });
 ui.notes.addEventListener("input", () => {
