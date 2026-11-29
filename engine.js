@@ -546,19 +546,24 @@ function trapsAt(tile, entities) {
   return entities.filter(entity => entity.type === "trap" && state.positions[entity.id] === tile);
 }
 
-function renderTrapList(panel, list, labels) {
-  list.replaceChildren(...labels.map(label => {
+function renderEntryTrapAlert(labels = []) {
+  ui["trap-entry-list"].replaceChildren(...labels.map(label => {
     const item = document.createElement("li");
     item.textContent = label;
     return item;
   }));
-  panel.hidden = !labels.length;
+  ui["trap-entry-alert"].hidden = !labels.length;
 }
+
+ui["dismiss-trap-alert"].addEventListener("click", () => {
+  renderEntryTrapAlert();
+  tileButtons.find(({ tile }) => tile.id === selectedTile)?.button.focus({ preventScroll: true });
+});
 
 function showEntryTrapAlert(tile, entity) {
   if (entity.type !== "party" && entity.type !== "pc") return;
   const armed = trapsAt(tile, sessionMarkers()).filter(trap => trapFields(trap).trapState === "armed");
-  renderTrapList(ui["trap-entry-alert"], ui["trap-entry-list"], armed.map(trap => {
+  renderEntryTrapAlert(armed.map(trap => {
     const trigger = trapFields(trap).trigger || trap.description;
     return trigger ? `${trap.name} — ${trigger}` : trap.name;
   }));
@@ -591,7 +596,7 @@ function updateDetails() {
   updateLocation();
   const entity = sessionMarker(selectedId);
   const entities = sessionMarkers();
-  renderTrapList(ui["trap-entry-alert"], ui["trap-entry-list"], []);
+  renderEntryTrapAlert();
   updateTrapNotice(entities);
   updateInspectedTrap(entity);
   updateTileMarkers(entities);

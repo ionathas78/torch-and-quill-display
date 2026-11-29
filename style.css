@@ -135,7 +135,16 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
   padding: .55rem .7rem;
   margin: .65rem 0;
 }
-#trap-entry-alert { background: #482f1b; color: #ffedcb; }
+#trap-entry-alert {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .75rem;
+  background: #482f1b;
+  color: #ffedcb;
+}
+#trap-entry-alert [role="alert"] { min-width: 0; }
+#dismiss-trap-alert { min-height: 2.75rem; flex-shrink: 0; }
 #tile-traps-title { color: #e2ba76; margin: 0; }
 #tile-trap-list, #trap-entry-list { padding-inline-start: 1.25rem; margin: .35rem 0 0; overflow-wrap: anywhere; }
 

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=trap-notice">
-<script type="module" src="./engine.js?v=trap-notice"></script>
+<link rel="stylesheet" href="./style.css?v=trap-dismiss">
+<script type="module" src="./engine.js?v=trap-dismiss"></script>
 </head>
 <body>
 <header class="masthead">
@@ -35,9 +35,12 @@
         <select id="floor"></select>
       </div>
       <p id="hint" class="hint"></p>
-      <div id="trap-entry-alert" data-gm-only role="alert" hidden>
-        <strong>Check trap trigger</strong>
-        <ul id="trap-entry-list"></ul>
+      <div id="trap-entry-alert" data-gm-only hidden>
+        <div role="alert">
+          <strong>Check trap trigger</strong>
+          <ul id="trap-entry-list"></ul>
+        </div>
+        <button id="dismiss-trap-alert" type="button" aria-label="Close trap warning">Close</button>
       </div>
       <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
     </section>
