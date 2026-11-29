@@ -1,8 +1,9 @@
-import { marker, markerTypes, readAdventure, trapFields, trapStates, webURL } from "./adventure.js";
+import { marker, readAdventure, trapFields, trapStates, webURL } from "./adventure.js";
 import { checkWandering } from "./rules.js";
 import { Session } from "./session.js?v=session-recap";
 import { bindSessionRecap } from "./recap.js";
 import { MapView } from "./map-view.js";
+import { MarkerEditor } from "./marker-editor.js";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -15,8 +16,6 @@ let selectedTile;
 let activeFloor;
 let playerView = false;
 let movingId;
-let placingOn;
-let editingMarkerId;
 let pendingLoad;
 const mapView = new MapView(ui.map, {
   onSelect(id, markerId) {
@@ -24,6 +23,8 @@ const mapView = new MapView(ui.map, {
   },
   onActions: showTileActions
 });
+
+const markerEditor = new MarkerEditor(ui["marker-editor"], saveMarker);
 
 function updateHistoryControls() {
   ui.undo.disabled = !session.canUndo;
@@ -285,7 +286,7 @@ function showTileActions(id, clickedEntity) {
     buttons.append(button);
   }
 
-  addAction("Add marker", () => openMarkerEditor(id));
+  addAction("Add marker", () => markerEditor.open(id));
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
     addAction("Check for wandering monsters", () => openWanderingCheck(id));
@@ -347,30 +348,12 @@ ui["close-wandering"].addEventListener("click", () => ui["wandering-dialog"].clo
 ui["place-wandering"].addEventListener("click", () => {
   if (!wanderingEncounter) return;
   ui["wandering-dialog"].close();
-  openMarkerEditor(wanderingTile);
-  ui["marker-type"].value = "monster";
-  ui["marker-name"].value = wanderingEncounter.name;
-  ui["marker-description"].value = wanderingEncounter.description;
+  markerEditor.open(wanderingTile, {
+    type: "monster",
+    name: wanderingEncounter.name,
+    description: wanderingEncounter.description
+  });
 });
-
-function openMarkerEditor(tile, entity) {
-  placingOn = tile;
-  editingMarkerId = entity?.id;
-  ui["marker-editor-title"].textContent = entity ? "Edit marker" : "Add marker";
-  ui["save-marker"].textContent = entity ? "Save changes" : "Add marker";
-  const types = entity?.type === "token" ? ["token", ...markerTypes] : markerTypes;
-  ui["marker-type"].replaceChildren(...types.map(type => new Option(marker[type].label, type)));
-  ui["marker-type"].value = entity?.type ?? markerTypes[0];
-  ui["marker-name"].value = entity?.name ?? "";
-  ui["marker-description"].value = entity?.description ?? "";
-  ui["marker-image"].value = entity?.image ?? "";
-  ui["trap-trigger"].value = entity?.trigger ?? "";
-  ui["trap-state"].value = entity?.trapState ?? "armed";
-  updateTrapFields();
-  ui["marker-name"].setCustomValidity("");
-  ui["marker-image"].setCustomValidity("");
-  ui["marker-editor"].showModal();
-}
 
 function removeMarker(id, tile) {
   if (!session.removeMarker(id)) return;
@@ -379,55 +362,21 @@ function removeMarker(id, tile) {
   selectLocation(tile, undefined);
 }
 
-function updateTrapFields() {
-  ui["trap-fields"].hidden = ui["marker-type"].value !== "trap";
-}
-
-ui["marker-type"].addEventListener("change", updateTrapFields);
 ui["edit-marker"].addEventListener("click", () => {
   const entity = session.marker(selectedId);
-  if (entity && !entity.fixed) openMarkerEditor(session.positionOf(entity.id), entity);
+  if (entity && !entity.fixed) markerEditor.open(session.positionOf(entity.id), entity);
 });
-ui["cancel-marker"].addEventListener("click", () => ui["marker-editor"].close());
-for (const field of [ui["marker-name"], ui["marker-image"]]) {
-  field.addEventListener("input", () => field.setCustomValidity(""));
-}
-ui["marker-form"].addEventListener("submit", event => {
-  event.preventDefault();
-  const name = ui["marker-name"].value.trim();
-  if (!name) {
-    ui["marker-name"].setCustomValidity("Enter a name for this marker.");
-    ui["marker-name"].reportValidity();
-    return;
-  }
-  let image = null;
-  if (ui["marker-image"].value.trim()) {
-    try {
-      image = webURL(ui["marker-image"].value.trim()).href;
-    } catch (error) {
-      ui["marker-image"].setCustomValidity(error.message);
-      ui["marker-image"].reportValidity();
-      return;
-    }
-  }
-  const type = ui["marker-type"].value;
-  const description = ui["marker-description"].value.trim();
-  const details = {
-    name, type, description, image,
-    ...trapFields({ type, trigger: ui["trap-trigger"].value.trim(), trapState: ui["trap-state"].value })
-  };
-  if (editingMarkerId) {
-    if (session.editMarker(editingMarkerId, details)) saveState("Marker updated");
-    ui["marker-editor"].close();
-    selectLocation(placingOn, editingMarkerId);
+
+function saveMarker(tile, markerId, details) {
+  if (markerId) {
+    if (session.editMarker(markerId, details)) saveState("Marker updated");
+    selectLocation(tile, markerId);
     return;
   }
   const id = `session-${crypto.randomUUID()}`;
-  const entity = { id, ...details };
-  if (session.addMarker(entity, placingOn)) saveState("Marker added");
-  ui["marker-editor"].close();
-  selectLocation(placingOn, id);
-});
+  if (session.addMarker({ id, ...details }, tile)) saveState("Marker added");
+  selectLocation(tile, id);
+}
 
 async function loadAdventure(input) {
   pendingLoad?.abort();
