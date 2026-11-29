@@ -22,8 +22,9 @@ let activeFloor;
 let playerView = false;
 let movingId;
 let placingOn;
-let history = [];
-let redoHistory = [];
+let changeLog = [];
+let cursor = 0;
+let editingNote;
 let tileButtons = [];
 let pendingLoad;
 let suppressLongPressClick = false;
@@ -181,6 +182,7 @@ function restoreState(manifestURL) {
     return fresh;
   }
   if (!saved) return fresh;
+  restoreChangeLog(saved.changeLog);
   if (Array.isArray(saved.revealed)) {
     const revealed = legacy ? saved.revealed.map(legacyTile) : saved.revealed;
     fresh.revealed = [...new Set(revealed.filter(id => adventure.tiles.has(id)))];
@@ -224,22 +226,83 @@ function sessionMarker(id) {
   return adventure.entities.get(id) ?? state.addedMarkers.find(entity => entity.id === id);
 }
 
-function saveState(message = "Saved on this device") {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
-    ui.status.textContent = message;
-  } catch {
-    ui.status.textContent = "Browser storage unavailable. Changes are held in this tab.";
+function validChange(change) {
+  if (!change) return false;
+  const { field, id, before, after } = change;
+  const values = [before, after];
+  if (field === "notes") {
+    return validId(id) && values.every(value => value === null || typeof value === "string");
   }
-  ui.undo.disabled = history.length === 0;
-  ui.redo.disabled = redoHistory.length === 0;
+  if (field === "positions") {
+    return validId(id) && !adventure.entities.get(id)?.fixed &&
+      values.every(value => value === null || adventure.tiles.has(value));
+  }
+  if (id !== null) return false;
+  switch (field) {
+    case "revealed":
+      return values.every(value => Array.isArray(value) && value.every(tile => adventure.tiles.has(tile)));
+    case "removedMarkers":
+      return values.every(value => Array.isArray(value) &&
+        value.every(markerId => validId(markerId) && !adventure.entities.get(markerId)?.fixed));
+    case "addedMarkers":
+      return values.every(value => Array.isArray(value) && value.every(entity =>
+        namedRecord(entity) && !adventure.entities.has(entity.id) && markerTypes.includes(entity.type) &&
+        typeof entity.description === "string" && (entity.image === null || (typeof entity.image === "string" && /^https?:[/][/]/i.test(entity.image)))
+      ));
+    default:
+      return false;
+  }
 }
 
-function recordChange() {
-  redoHistory = [];
-  notesEditing = false;
-  history.push(structuredClone(state));
-  if (history.length > 100) history.shift();
+function restoreChangeLog(log) {
+  if (log?.version !== 1 || !Array.isArray(log.entries) ||
+      !Number.isInteger(log.cursor) || log.cursor < 0 || log.cursor > log.entries.length ||
+      !log.entries.every(entry => typeof entry?.action?.type === "string" &&
+        Array.isArray(entry.changes) && entry.changes.length && entry.changes.every(validChange))) return;
+  changeLog = log.entries;
+  cursor = log.cursor;
+}
+
+function updateHistoryControls() {
+  ui.undo.disabled = cursor === 0;
+  ui.redo.disabled = cursor === changeLog.length;
+}
+
+function saveState(message = "Saved on this device") {
+  try {
+    const save = { ...state, changeLog: { version: 1, cursor, entries: changeLog } };
+    localStorage.setItem(storageKey, JSON.stringify(save));
+    ui.status.textContent = message;
+  } catch {
+    ui.status.textContent = "Could not save to browser storage. Your latest changes are held in this tab.";
+  }
+  updateHistoryControls();
+}
+
+function change(field, after, id = null) {
+  const before = id === null ? state[field] :
+    (Object.hasOwn(state[field], id) ? state[field][id] : null);
+  return { field, id, before, after };
+}
+
+function applyChanges(changes, direction) {
+  for (const { field, id, [direction]: value } of changes) {
+    if (id === null) {
+      state[field] = value;
+    } else if (value === null) {
+      delete state[field][id];
+    } else {
+      state[field][id] = value;
+    }
+  }
+}
+
+function recordChange(action, changes, message) {
+  editingNote = undefined;
+  changeLog.splice(cursor, changeLog.length - cursor, { action, changes });
+  applyChanges(changes, "after");
+  cursor += 1;
+  saveState(message);
 }
 
 function shadowTiles(revealed) {
@@ -413,9 +476,8 @@ function selectFloor(id) {
 }
 
 function changeExploration(id, reveal) {
-  recordChange();
-  state.revealed = reveal ? [...state.revealed, id] : state.revealed.filter(tile => tile !== id);
-  saveState();
+  const revealed = reveal ? [...state.revealed, id] : state.revealed.filter(tile => tile !== id);
+  recordChange({ type: reveal ? "reveal-tile" : "conceal-tile", tile: id }, [change("revealed", revealed)]);
   selectLocation(id, undefined);
 }
 
@@ -429,9 +491,11 @@ function actOnTile(id, clickedEntity) {
     const moving = movingId;
     setMoving(undefined);
     if (state.positions[moving] !== id) {
-      recordChange();
-      state.positions[moving] = id;
-      saveState();
+      const entity = sessionMarker(moving);
+      recordChange({
+        type: "move-marker", marker: moving, category: entity.type, name: entity.name,
+        from: state.positions[moving], to: id
+      }, [change("positions", id, moving)]);
     }
     selectLocation(id, moving);
   } else if (explored) {
@@ -487,17 +551,15 @@ function openMarkerEditor(tile) {
 }
 
 function removeMarker(id, tile) {
-  if (sessionMarker(id)?.fixed) return;
-  recordChange();
+  const entity = sessionMarker(id);
+  if (!entity || entity.fixed) return;
   if (movingId === id) setMoving(undefined);
-  if (adventure.entities.has(id)) {
-    state.removedMarkers.push(id);
-  } else {
-    state.addedMarkers = state.addedMarkers.filter(entity => entity.id !== id);
-  }
-  delete state.positions[id];
-  delete state.notes[id];
-  saveState("Marker removed");
+  const changeMarkers = adventure.entities.has(id)
+    ? change("removedMarkers", [...state.removedMarkers, id])
+    : change("addedMarkers", state.addedMarkers.filter(item => item.id !== id));
+  recordChange({ type: "remove-marker", marker: id, tile }, [
+    changeMarkers, change("positions", null, id), change("notes", null, id)
+  ], "Marker removed");
   selectLocation(tile, undefined);
 }
 
@@ -527,12 +589,13 @@ ui["marker-form"].addEventListener("submit", event => {
   const id = `session-${crypto.randomUUID()}`;
   const type = ui["marker-type"].value;
   const description = ui["marker-description"].value.trim();
-  recordChange();
-  state.addedMarkers.push({ id, name, type, description, image });
-  state.positions[id] = placingOn;
-  state.notes[id] = "";
+  const entity = { id, name, type, description, image };
+  recordChange({ type: "add-marker", marker: id, category: type, name, tile: placingOn }, [
+    change("addedMarkers", [...state.addedMarkers, entity]),
+    change("positions", placingOn, id),
+    change("notes", "", id)
+  ], "Marker added");
   ui["marker-editor"].close();
-  saveState("Marker added");
   selectLocation(placingOn, id);
 });
 
@@ -627,9 +690,10 @@ async function loadAdventure(input) {
 
     adventure = next;
     storageKey = `torch-and-quill:v2:${JSON.stringify([manifestURL.href, adventure.id])}`;
+    changeLog = [];
+    cursor = 0;
+    editingNote = undefined;
     state = restoreState(manifestURL.href);
-    history = [];
-    redoHistory = [];
     const entryFloor = adventure.floors.values().next().value;
     selectedId = undefined;
     selectedTile = entryFloor.ingress;
@@ -640,8 +704,7 @@ async function loadAdventure(input) {
     updateDetails();
     ui.workspace.hidden = false;
     ui.view.hidden = false;
-    ui.undo.disabled = true;
-    ui.redo.disabled = true;
+    updateHistoryControls();
     ui.status.textContent = "Adventure ready";
   } catch (error) {
     if (request.signal.aborted) return;
@@ -682,14 +745,18 @@ ui.entity.addEventListener("change", () => {
 ui.portrait.addEventListener("error", () => { ui.portrait.hidden = true; });
 ui["location-art"].addEventListener("error", () => { ui["location-art"].hidden = true; });
 
-let notesEditing = false;
-ui.notes.addEventListener("blur", () => { notesEditing = false; });
+ui.notes.addEventListener("blur", () => { editingNote = undefined; });
 ui.notes.addEventListener("input", () => {
-  if (!selectedId || ui.notes.value === state.notes[selectedId]) return;
-  if (!notesEditing) recordChange();
-  notesEditing = true;
-  state.notes[selectedId] = ui.notes.value;
-  saveState();
+  const text = ui.notes.value;
+  if (!selectedId || text === state.notes[selectedId]) return;
+  if (editingNote === selectedId) {
+    changeLog[cursor - 1].changes[0].after = text;
+    state.notes[selectedId] = text;
+    saveState();
+  } else {
+    recordChange({ type: "edit-note", marker: selectedId }, [change("notes", text, selectedId)]);
+    editingNote = selectedId;
+  }
 });
 function refreshSelection() {
   if (selectedId && !sessionMarker(selectedId)) selectedId = undefined;
@@ -702,39 +769,41 @@ function refreshSelection() {
   updateMap();
 }
 
-function restoreHistory(from, to, message) {
-  if (!from.length) return;
-  to.push(state);
-  state = from.pop();
-  notesEditing = false;
+function stepHistory(offset) {
+  const next = cursor + offset;
+  if (next < 0 || next > changeLog.length) return;
+  editingNote = undefined;
+  const undoing = offset < 0;
+  const entry = changeLog[undoing ? next : cursor];
+  applyChanges(entry.changes, undoing ? "before" : "after");
+  cursor = next;
   refreshSelection();
-  saveState(message);
+  saveState(undoing ? "Change undone" : "Change redone");
 }
 
-ui.undo.addEventListener("click", () => restoreHistory(history, redoHistory, "Change undone"));
-ui.redo.addEventListener("click", () => restoreHistory(redoHistory, history, "Change redone"));
+ui.undo.addEventListener("click", () => stepHistory(-1));
+ui.redo.addEventListener("click", () => stepHistory(1));
 ui["restore-fog"].addEventListener("click", () => {
-  recordChange();
-  state.revealed = [...adventure.defaultRevealed];
+  const revealed = adventure.defaultRevealed;
+  if (revealed.length === state.revealed.length &&
+      revealed.every(id => state.revealed.includes(id))) return;
+  recordChange({ type: "restore-fog" }, [change("revealed", [...revealed])], "Fog restored");
   refreshSelection();
-  saveState("Fog restored");
 });
 
 ui["clear-markers"].addEventListener("click", () => {
   const movable = sessionMarkers().filter(entity => !entity.fixed);
   if (!movable.length || !confirm("Clear all movable tokens, flags, pins, and stickers?")) return;
-  recordChange();
-  state.removedMarkers.push(...movable.map(entity => entity.id));
+  const removed = [...state.removedMarkers, ...movable.map(entity => entity.id)];
+  recordChange({ type: "clear-markers" }, [change("removedMarkers", removed)], "Tokens and flags cleared");
   refreshSelection();
-  saveState("Tokens and flags cleared");
 });
 
 ui["reset-notes"].addEventListener("click", () => {
-  if (!Object.values(state.notes).some(Boolean) || !confirm("Erase all GM notes for this adventure?")) return;
-  recordChange();
-  state.notes = Object.fromEntries(Object.keys(state.notes).map(id => [id, ""]));
+  const changes = Object.keys(state.notes).filter(id => state.notes[id]).map(id => change("notes", "", id));
+  if (!changes.length || !confirm("Erase all GM notes for this adventure?")) return;
+  recordChange({ type: "reset-notes" }, changes, "GM notes reset");
   refreshSelection();
-  saveState("GM notes reset");
 });
 
 const requestedManifest = new URLSearchParams(location.search).get("adventure")?.trim();
