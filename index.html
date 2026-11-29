@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=edit-marker">
-<script type="module" src="./engine.js?v=edit-marker"></script>
+<link rel="stylesheet" href="./style.css?v=secret-routes">
+<script type="module" src="./engine.js?v=secret-routes"></script>
 </head>
 <body>
 <header class="masthead">
@@ -42,6 +42,10 @@
       <h3 id="location" class="location" hidden></h3>
       <img id="location-art" hidden alt="">
       <p id="location-description"></p>
+      <section id="secret-exits" aria-labelledby="secret-exits-title" hidden>
+        <h4 id="secret-exits-title">Revealed entrances</h4>
+        <ul id="secret-exit-list"></ul>
+      </section>
       <section id="tile-markers" data-gm-only aria-labelledby="tile-markers-title" hidden>
         <h4 id="tile-markers-title">In this location</h4>
         <ul id="tile-marker-list"></ul>

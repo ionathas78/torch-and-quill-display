@@ -63,7 +63,7 @@ function readAdventure(data, url) {
   if (data?.version !== 2) throw new Error("Use a version 2 tile adventure manifest.");
   if (!validId(data.id) || typeof data.title !== "string" || !data.title.trim() ||
       !Array.isArray(data.floors) || !data.floors.length ||
-      !Array.isArray(data.entities ?? [])) {
+      !Array.isArray(data.entities ?? []) || !Array.isArray(data.secrets ?? [])) {
     throw new Error("Invalid adventure manifest.");
   }
 
@@ -114,8 +114,40 @@ function readAdventure(data, url) {
     floors.set(floor.id, { ...floor, ingress, tiles: floorTiles });
   }
 
+  const secrets = new Map();
+  const secretTiles = new Set();
+  const ingressTiles = new Set([...floors.values()].map(floor => floor.ingress));
+  for (const secret of data.secrets ?? []) {
+    const path = secret?.path;
+    if (!namedRecord(secret) || secrets.has(secret.id) || !Array.isArray(path) || path.length < 2 ||
+        new Set(path).size !== path.length || !path.every(id => tiles.has(id))) {
+      throw new Error("Invalid secret route. Its path must name distinct tiles.");
+    }
+    const interior = path.slice(1, -1);
+    if (interior.some(id => {
+      const tile = tiles.get(id);
+      return secretTiles.has(id) || ingressTiles.has(id) || tile.revealed === true || tile.kind !== "corridor";
+    })) throw new Error("Secret passage interiors must be unique, unexplored corridor tiles.");
+    for (const id of interior) secretTiles.add(id);
+    secrets.set(secret.id, { ...secret, endpoints: [path[0], path.at(-1)] });
+  }
+  const secretDoors = new Map();
+  for (const secret of secrets.values()) {
+    if (secret.endpoints.some(id => secretTiles.has(id))) {
+      throw new Error("A secret route must start and end at ordinary tiles.");
+    }
+    if (secret.path.length === 2) {
+      const [first, last] = secret.endpoints;
+      if (!secretDoors.has(first)) secretDoors.set(first, new Set());
+      if (!secretDoors.has(last)) secretDoors.set(last, new Set());
+      secretDoors.get(first).add(last);
+      secretDoors.get(last).add(first);
+    }
+  }
+
   const neighbors = new Map([...tiles.keys()].map(id => [id, new Set()]));
   function connect(a, b) {
+    if (secretTiles.has(a) || secretTiles.has(b) || secretDoors.get(a)?.has(b)) return;
     neighbors.get(a).add(b);
     neighbors.get(b).add(a);
   }
@@ -146,13 +178,14 @@ function readAdventure(data, url) {
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
     return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
   });
-  return { id: data.id, title: data.title, floors, tiles, neighbors, entities, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
+  return { id: data.id, title: data.title, floors, tiles, neighbors, secrets, secretTiles, entities, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
 }
 
 function initialState() {
   const entities = [...adventure.entities.values()];
   return {
     revealed: [...adventure.defaultRevealed],
+    secretEntrances: {},
     addedMarkers: [],
     removedMarkers: [],
     markerEdits: {},
@@ -189,6 +222,15 @@ function restoreState(manifestURL) {
     const revealed = legacy ? saved.revealed.map(legacyTile) : saved.revealed;
     fresh.revealed = [...new Set(revealed.filter(id => adventure.tiles.has(id)))];
   }
+  for (const secret of adventure.secrets.values()) {
+    const entrance = saved.secretEntrances?.[secret.id];
+    if (secret.endpoints.includes(entrance)) fresh.secretEntrances[secret.id] = entrance;
+  }
+  const hiddenTiles = new Set(adventure.secretTiles);
+  for (const id of Object.keys(fresh.secretEntrances)) {
+    for (const tile of adventure.secrets.get(id).path) hiddenTiles.delete(tile);
+  }
+  fresh.revealed = fresh.revealed.filter(id => !hiddenTiles.has(id));
   const occupiedIds = new Set(adventure.entities.keys());
   if (Array.isArray(saved.addedMarkers)) {
     for (const entity of saved.addedMarkers) {
@@ -252,6 +294,10 @@ function validChange(change) {
   const values = [before, after];
   if (field === "notes") {
     return validId(id) && values.every(value => value === null || typeof value === "string");
+  }
+  if (field === "secretEntrances") {
+    const secret = adventure.secrets.get(id);
+    return Boolean(secret) && values.every(value => value === null || secret.endpoints.includes(value));
   }
   if (field === "markerEdits") {
     return validId(id) && !adventure.entities.get(id)?.fixed &&
@@ -328,6 +374,14 @@ function recordChange(action, changes, message) {
   saveState(message);
 }
 
+function* discoveredRoutes() {
+  for (const [id, entrance] of Object.entries(state.secretEntrances)) {
+    const secret = adventure.secrets.get(id);
+    const path = secret.path[0] === entrance ? secret.path : secret.path.slice().reverse();
+    yield { secret, path };
+  }
+}
+
 function shadowTiles(revealed) {
   const shadows = new Set([...adventure.floors.values()].map(floor => floor.ingress));
   const exploredFloors = new Set([...revealed].map(id => adventure.tiles.get(id).floorId));
@@ -336,6 +390,17 @@ function shadowTiles(revealed) {
       if (!revealed.has(neighbor) && exploredFloors.has(adventure.tiles.get(neighbor).floorId)) {
         shadows.add(neighbor);
       }
+    }
+  }
+  function expose(from, to) {
+    if (revealed.has(from) && !revealed.has(to)) shadows.add(to);
+  }
+  for (const { path } of discoveredRoutes()) {
+    for (let index = 1; index < path.length; index += 1) {
+      const from = path[index - 1];
+      const to = path[index];
+      expose(from, to);
+      if (path.length === 2 || index < path.length - 1) expose(to, from);
     }
   }
   return shadows;
@@ -399,8 +464,25 @@ function updateMap() {
   }
 }
 
+function updateSecretExits(tile) {
+  const list = ui["secret-exit-list"];
+  list.replaceChildren();
+  if (tile) {
+    for (const { secret, path } of discoveredRoutes()) {
+      const exit = path.at(-1);
+      const reachedExit = path.length === 2 || state.revealed.includes(path.at(-2));
+      if (tile.id !== path[0] && !(tile.id === exit && reachedExit)) continue;
+      const item = document.createElement("li");
+      item.textContent = secret.name;
+      list.append(item);
+    }
+  }
+  ui["secret-exits"].hidden = !list.childElementCount;
+}
+
 function updateLocation() {
   const tile = state.revealed.includes(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
+  updateSecretExits(tile);
   const art = ui["location-art"];
   const fog = !tile && selectedTile && shadowTiles(new Set(state.revealed)).has(selectedTile);
   ui.location.hidden = !tile && !fog;
@@ -552,6 +634,16 @@ function showTileActions(id, clickedEntity) {
   addAction("Add marker", () => openMarkerEditor(id));
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
+    for (const secret of adventure.secrets.values()) {
+      if (!secret.endpoints.includes(id) || Object.hasOwn(state.secretEntrances, secret.id)) continue;
+      const kind = secret.path.length === 2 ? "door" : "passage";
+      addAction(`Reveal secret ${kind} · ${secret.name}`, () => {
+        recordChange({ type: "discover-secret", secret: secret.id, tile: id }, [
+          change("secretEntrances", id, secret.id)
+        ], `Secret ${kind} revealed`);
+        selectLocation(id, undefined);
+      });
+    }
     for (const entity of sessionMarkers()) {
       if (state.positions[entity.id] !== id || (clickedEntity && clickedEntity !== entity.id)) continue;
       addAction(`Inspect ${entity.name}`, () => inspectMarker(id, entity.id));
@@ -832,9 +924,12 @@ ui.undo.addEventListener("click", () => stepHistory(-1));
 ui.redo.addEventListener("click", () => stepHistory(1));
 ui["restore-fog"].addEventListener("click", () => {
   const revealed = adventure.defaultRevealed;
-  if (revealed.length === state.revealed.length &&
-      revealed.every(id => state.revealed.includes(id))) return;
-  recordChange({ type: "restore-fog" }, [change("revealed", [...revealed])], "Fog restored");
+  const changes = Object.keys(state.secretEntrances).map(id => change("secretEntrances", null, id));
+  if (revealed.length !== state.revealed.length || !revealed.every(id => state.revealed.includes(id))) {
+    changes.push(change("revealed", [...revealed]));
+  }
+  if (!changes.length) return;
+  recordChange({ type: "restore-fog" }, changes, "Fog restored");
   refreshSelection();
 });
 
