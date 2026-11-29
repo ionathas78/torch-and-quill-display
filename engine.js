@@ -17,6 +17,7 @@ let storageKey;
 let selectedId;
 let selectedTile;
 let activeFloor;
+let playerView = false;
 let movingId;
 let mode = "inspect";
 let history = [];
@@ -42,6 +43,14 @@ function namedRecord(record) {
 function overlaps([x, y, width, height], [otherX, otherY, otherWidth, otherHeight]) {
   return x < otherX + otherWidth && otherX < x + width &&
     y < otherY + otherHeight && otherY < y + height;
+}
+
+function shareEdge([x, y, width, height], [otherX, otherY, otherWidth, otherHeight]) {
+  const equal = (a, b) => Math.abs(a - b) < 1e-9;
+  const shareVertical = equal(x + width, otherX) || equal(otherX + otherWidth, x);
+  const shareHorizontal = equal(y + height, otherY) || equal(otherY + otherHeight, y);
+  return (shareVertical && y < otherY + otherHeight && otherY < y + height) ||
+    (shareHorizontal && x < otherX + otherWidth && otherX < x + width);
 }
 
 function readAdventure(data, url) {
@@ -75,11 +84,41 @@ function readAdventure(data, url) {
           floorTiles.some(other => overlaps(tile.bounds, other.bounds))) {
         throw new Error(`Tile "${tile.name}" overlaps another tile or extends beyond its floor.`);
       }
-      const record = { ...tile, floorId: floor.id };
+      if ((tile.description !== undefined && (typeof tile.description !== "string" || !tile.description.trim())) ||
+          (tile.links !== undefined && (!Array.isArray(tile.links) || !tile.links.every(validId)))) {
+        throw new Error("Invalid tile description or links.");
+      }
+      const image = tile.image ?? (tile.kind === "corridor" ? floor.corridorImage ?? data.corridorImage : undefined);
+      if (image !== undefined && (typeof image !== "string" || !image.trim())) {
+        throw new Error("Invalid location image.");
+      }
+      const record = {
+        ...tile,
+        floorId: floor.id,
+        description: tile.description ?? (tile.kind === "corridor" ? "A stone corridor." : "A room in the dungeon."),
+        image: image ? webURL(image, url).href : null
+      };
       tiles.set(record.id, record);
       floorTiles.push(record);
     }
     floors.set(floor.id, { ...floor, tiles: floorTiles });
+  }
+
+  const neighbors = new Map([...tiles.keys()].map(id => [id, new Set()]));
+  function connect(a, b) {
+    neighbors.get(a).add(b);
+    neighbors.get(b).add(a);
+  }
+  for (const floor of floors.values()) {
+    for (const [index, tile] of floor.tiles.entries()) {
+      for (const other of floor.tiles.slice(index + 1)) {
+        if (shareEdge(tile.bounds, other.bounds)) connect(tile.id, other.id);
+      }
+      for (const id of tile.links ?? []) {
+        if (!tiles.has(id) || id === tile.id) throw new Error(`Invalid link from "${tile.name}".`);
+        connect(tile.id, id);
+      }
+    }
   }
 
   const entities = new Map();
@@ -91,7 +130,7 @@ function readAdventure(data, url) {
     }
     entities.set(entity.id, { ...entity, image: entity.image ? webURL(entity.image, url).href : null });
   }
-  return { id: data.id, title: data.title, floors, tiles, entities, migrateGridSave: data.migrateGridSave === true };
+  return { id: data.id, title: data.title, floors, tiles, neighbors, entities, migrateGridSave: data.migrateGridSave === true };
 }
 
 function initialState() {
@@ -154,25 +193,42 @@ function recordChange() {
   if (history.length > 100) history.shift();
 }
 
+function shadowTiles(revealed) {
+  const shadows = new Set();
+  for (const id of revealed) {
+    for (const neighbor of adventure.neighbors.get(id)) {
+      if (!revealed.has(neighbor)) shadows.add(neighbor);
+    }
+  }
+  return shadows;
+}
+
 function updateMap() {
   const revealed = new Set(state.revealed);
+  const shadows = shadowTiles(revealed);
   const markersByTile = new Map();
-  for (const entity of adventure.entities.values()) {
-    const location = state.positions[entity.id];
-    if (!markersByTile.has(location)) markersByTile.set(location, []);
-    markersByTile.get(location).push(entity);
+  if (!playerView) {
+    for (const entity of adventure.entities.values()) {
+      const location = state.positions[entity.id];
+      if (!markersByTile.has(location)) markersByTile.set(location, []);
+      markersByTile.get(location).push(entity);
+    }
   }
   for (const { button, tile } of tileButtons) {
+    const explored = revealed.has(tile.id);
+    button.hidden = !explored && !shadows.has(tile.id);
+    button.disabled = !explored && playerView;
+    button.className = `tile ${explored ? tile.kind : "shadow"}${explored && tile.id === selectedTile ? " active" : ""}`;
+    if (!explored) {
+      button.setAttribute("aria-label", "Unexplored shadow");
+      button.replaceChildren();
+      continue;
+    }
     const entities = markersByTile.get(tile.id) ?? [];
-    const fog = !revealed.has(tile.id);
-    button.className = `tile ${tile.kind}${fog ? " fog" : ""}${tile.id === selectedTile ? " active" : ""}`;
-    button.setAttribute("aria-label", [
-      tile.name, fog ? "Concealed" : "Revealed", ...entities.map(entity => entity.name)
-    ].join(" · "));
-
+    button.setAttribute("aria-label", [tile.name, ...entities.map(entity => entity.name)].join(" · "));
     const name = document.createElement("span");
     name.className = "tile-name";
-    name.textContent = fog ? "Fog" : tile.name;
+    name.textContent = tile.name;
     const badges = document.createElement("span");
     badges.className = "markers";
     for (const entity of entities) {
@@ -187,15 +243,29 @@ function updateMap() {
   }
 }
 
+function updateLocation() {
+  const tile = state.revealed.includes(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
+  const art = ui["location-art"];
+  ui.location.hidden = !tile;
+  ui.location.textContent = tile?.name ?? "";
+  ui["location-description"].textContent = tile?.description ?? "Select an explored location.";
+  art.hidden = !tile?.image;
+  if (tile?.image) {
+    art.alt = tile.imageAlt || tile.name;
+    if (art.src !== tile.image) art.src = tile.image;
+  } else {
+    art.removeAttribute("src");
+  }
+}
+
 function updateDetails() {
-  const tile = adventure.tiles.get(selectedTile);
+  updateLocation();
   const entity = adventure.entities.get(selectedId);
   const options = new Option("Choose a marker", "");
   options.disabled = true;
   ui.entity.replaceChildren(options, ...Array.from(adventure.entities.values(), item =>
     new Option(item.name, item.id)
   ));
-  ui.location.textContent = tile?.name ?? "";
   ui.entity.disabled = adventure.entities.size === 0;
   ui.notes.disabled = !entity;
   ui.entity.value = entity?.id ?? "";
@@ -234,18 +304,23 @@ function selectFloor(id) {
 
 function actOnTile(id, clickedEntity) {
   const entityId = clickedEntity ?? [...adventure.entities.keys()].find(key => state.positions[key] === id);
+  if (playerView) {
+    if (state.revealed.includes(id)) selectLocation(id, undefined);
+    return;
+  }
   if (mode === "inspect") {
-    selectLocation(id, entityId);
+    selectLocation(id, state.revealed.includes(id) ? entityId : undefined);
     return;
   }
   if (mode === "move") {
     if (!movingId) {
-      if (!entityId) return;
+      if (!entityId || !state.revealed.includes(id)) return;
       movingId = entityId;
       ui.hint.textContent = `Moving ${adventure.entities.get(entityId).name}. Choose a destination tile.`;
       selectLocation(id, entityId);
       return;
     }
+    if (!state.revealed.includes(id)) return;
     const moving = movingId;
     movingId = null;
     ui.hint.textContent = hints.move;
@@ -262,7 +337,11 @@ function actOnTile(id, clickedEntity) {
   recordChange();
   state.revealed = revealed ? state.revealed.filter(tile => tile !== id) : [...state.revealed, id];
   saveState();
-  updateMap();
+  if (mode === "reveal") selectLocation(id, entityId);
+  else {
+    updateLocation();
+    updateMap();
+  }
 }
 
 function buildMap() {
@@ -311,6 +390,7 @@ async function loadAdventure(input) {
     setMode("inspect");
     updateDetails();
     ui.workspace.hidden = false;
+    ui.view.hidden = false;
     ui.undo.disabled = true;
     ui.status.textContent = "Adventure ready";
   } catch (error) {
@@ -327,7 +407,22 @@ ui.loader.addEventListener("submit", event => {
   loadAdventure(ui.source.value.trim());
 });
 for (const tool of tools) tool.addEventListener("click", () => setMode(tool.dataset.mode));
-ui.floor.addEventListener("change", () => selectFloor(ui.floor.value));
+ui.floor.addEventListener("change", () => {
+  selectFloor(ui.floor.value);
+  selectLocation(undefined, undefined);
+});
+ui.view.addEventListener("click", () => {
+  playerView = !playerView;
+  document.body.classList.toggle("player-view", playerView);
+  ui.view.textContent = playerView ? "Back to GM view" : "Show players";
+  if (playerView) {
+    selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
+    setMode("inspect");
+    ui.hint.textContent = "Select an explored location.";
+  } else {
+    setMode("inspect");
+  }
+});
 ui.entity.addEventListener("change", () => {
   const id = ui.entity.value;
   const tile = state.positions[id];
@@ -339,6 +434,7 @@ ui.entity.addEventListener("change", () => {
   selectLocation(tile, id);
 });
 ui.portrait.addEventListener("error", () => { ui.portrait.hidden = true; });
+ui["location-art"].addEventListener("error", () => { ui["location-art"].hidden = true; });
 
 let notesEditing = false;
 ui.notes.addEventListener("blur", () => { notesEditing = false; });

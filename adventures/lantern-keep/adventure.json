@@ -3,20 +3,21 @@
   "id": "lantern-keep",
   "title": "The Lantern Keep",
   "migrateGridSave": true,
+  "corridorImage": "./stone-passage.webp",
   "floors": [
     {
       "id": "keep",
       "name": "Ground floor",
       "size": [12, 9],
       "tiles": [
-        {"id":"west-room","name":"West Guardroom","kind":"room","bounds":[1,1,4,2]},
-        {"id":"watch-room","name":"East Watch Room","kind":"room","bounds":[6,1,5,2]},
-        {"id":"cross-hall","name":"Cross Hall","kind":"corridor","bounds":[1,3,10,1]},
-        {"id":"west-stairs","name":"West Stair","kind":"corridor","bounds":[3,4,1,1]},
-        {"id":"east-stairs","name":"East Stair","kind":"corridor","bounds":[7,4,1,1]},
-        {"id":"entry","name":"Entry Passage","kind":"corridor","bounds":[1,5,4,3],"revealed":true},
-        {"id":"toll-room","name":"Old Tollhouse","kind":"room","bounds":[6,5,5,2]},
-        {"id":"toll-passage","name":"South Passage","kind":"corridor","bounds":[5,7,6,1]}
+          {"id": "west-room","name": "West Guardroom","kind": "room","bounds": [1,1,4,2],"description": "A cold hearth and a bare weapon rack stand against the guardroom walls.","image": "./west-guardroom.webp","imageAlt": "A bare weapon rack and benches in a stone guardroom."},
+          {"id": "watch-room","name": "East Watch Room","kind": "room","bounds": [6,1,5,2],"description": "A dry bell rope hangs beside a slit window overlooking the eastern approach.","image": "./east-watch.webp","imageAlt": "A bell rope hanging beside a narrow window."},
+          {"id": "cross-hall","name": "Cross Hall","kind": "corridor","bounds": [1,3,10,1],"description": "An east–west hallway joins the two guardrooms. Two short passages run south."},
+          {"id": "west-stairs","name": "West Stair","kind": "corridor","bounds": [3,4,1,1],"description": "Worn steps go down toward the cellar landing.","links": ["cellar-stairs"]},
+          {"id": "east-stairs","name": "East Stair","kind": "corridor","bounds": [7,4,1,1],"description": "Three shallow steps lead from the cross hall toward the old tollhouse."},
+          {"id": "entry","name": "Entry Passage","kind": "corridor","bounds": [1,5,4,3],"revealed": true,"description": "The passage bends around a buttress. Drafts from the keep stir the dust along the flagstones."},
+          {"id": "toll-room","name": "Old Tollhouse","kind": "room","bounds": [6,5,5,2],"description": "A brass lantern burns above a mossy arch. The threshold has been swept clean.","image": "./tollhouse.webp","imageAlt": "Lantern light falls across a mossy stone arch."},
+          {"id": "toll-passage","name": "South Passage","kind": "corridor","bounds": [5,7,6,1],"description": "A narrow stone passage skirts the south wall of the tollhouse."}
       ]
     },
     {
@@ -24,10 +25,10 @@
       "name": "Cellar",
       "size": [12, 9],
       "tiles": [
-        {"id":"cellar-stairs","name":"Cellar Landing","kind":"corridor","bounds":[3,1,2,2]},
-        {"id":"vault-hall","name":"Vault Passage","kind":"corridor","bounds":[3,3,6,2]},
-        {"id":"store","name":"Stores","kind":"room","bounds":[1,5,4,3]},
-        {"id":"vault","name":"Sealed Vault","kind":"room","bounds":[6,5,5,3]}
+          {"id": "cellar-stairs","name": "Cellar Landing","kind": "corridor","bounds": [3,1,2,2],"description": "The stairs open onto a low landing where damp has darkened the stone."},
+          {"id": "vault-hall","name": "Vault Passage","kind": "corridor","bounds": [3,3,6,2],"description": "A low corridor connects the cellar landing with the stores and vault."},
+          {"id": "store","name": "Stores","kind": "room","bounds": [1,5,4,3],"description": "Barrels and sagging sacks crowd a storeroom that smells of old grain.","image": "./cellar-stores.webp","imageAlt": "Barrels and sacks in a shuttered stone storeroom."},
+          {"id": "vault","name": "Sealed Vault","kind": "room","bounds": [6,5,5,3],"description": "An iron-bound door stands in a vaulted chamber. Faded heraldry hangs above it.","image": "./sealed-vault.webp","imageAlt": "An iron-bound door beneath faded heraldry."}
       ]
     }
   ],

@@ -14,12 +14,13 @@
     <label for="source">Adventure manifest</label>
     <div class="load-controls"><input id="source" required placeholder="Adventure URL" spellcheck="false"><button>Load</button></div>
   </form>
+  <button id="view" type="button" hidden>Show players</button>
 </header>
 <main>
   <div class="title-row"><h1 id="title">Loading adventure…</h1><p id="status" role="status"></p></div>
   <div id="workspace" class="workspace" hidden>
     <section class="table" aria-label="Adventure map">
-      <div class="toolbar">
+      <div class="toolbar" data-gm-only>
         <div class="tools" role="group" aria-label="Map tool">
           <button type="button" data-mode="inspect" aria-pressed="true">Inspect</button>
           <button type="button" data-mode="reveal" aria-pressed="false">Reveal</button>
@@ -28,7 +29,7 @@
         </div>
         <div class="tools"><button id="undo" type="button" disabled>Undo</button><button id="reset" type="button">Reset</button></div>
       </div>
-      <div class="map-controls">
+      <div class="map-controls" data-gm-only>
         <label for="floor">Dungeon floor</label>
         <select id="floor"></select>
       </div>
@@ -36,14 +37,18 @@
       <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
     </section>
     <aside aria-labelledby="detail-title">
-      <h2 id="detail-title">Field notes</h2>
-      <p id="location" class="location"></p>
-      <label for="entity">Map entity</label>
-      <select id="entity"></select>
-      <img id="portrait" hidden alt="">
-      <p id="description"></p>
-      <label for="notes">GM notes</label>
-      <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
+      <h2 id="detail-title">Location</h2>
+      <h3 id="location" class="location" hidden></h3>
+      <img id="location-art" hidden alt="">
+      <p id="location-description"></p>
+      <section data-gm-only class="field-notes" aria-label="GM field notes">
+        <label for="entity">Map entity</label>
+        <select id="entity"></select>
+        <img id="portrait" hidden alt="">
+        <p id="description"></p>
+        <label for="notes">GM notes</label>
+        <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
+      </section>
     </aside>
   </div>
 </main>
