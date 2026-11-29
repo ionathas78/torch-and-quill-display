@@ -23,6 +23,7 @@ let playerView = false;
 let movingId;
 let placingOn;
 let history = [];
+let redoHistory = [];
 let tileButtons = [];
 let pendingLoad;
 let suppressLongPressClick = false;
@@ -231,9 +232,12 @@ function saveState(message = "Saved on this device") {
     ui.status.textContent = "Browser storage unavailable. Changes are held in this tab.";
   }
   ui.undo.disabled = history.length === 0;
+  ui.redo.disabled = redoHistory.length === 0;
 }
 
 function recordChange() {
+  redoHistory = [];
+  notesEditing = false;
   history.push(structuredClone(state));
   if (history.length > 100) history.shift();
 }
@@ -625,6 +629,7 @@ async function loadAdventure(input) {
     storageKey = `torch-and-quill:v2:${JSON.stringify([manifestURL.href, adventure.id])}`;
     state = restoreState(manifestURL.href);
     history = [];
+    redoHistory = [];
     const entryFloor = adventure.floors.values().next().value;
     selectedId = undefined;
     selectedTile = entryFloor.ingress;
@@ -636,6 +641,7 @@ async function loadAdventure(input) {
     ui.workspace.hidden = false;
     ui.view.hidden = false;
     ui.undo.disabled = true;
+    ui.redo.disabled = true;
     ui.status.textContent = "Adventure ready";
   } catch (error) {
     if (request.signal.aborted) return;
@@ -696,12 +702,17 @@ function refreshSelection() {
   updateMap();
 }
 
-ui.undo.addEventListener("click", () => {
-  if (!history.length) return;
-  state = history.pop();
+function restoreHistory(from, to, message) {
+  if (!from.length) return;
+  to.push(state);
+  state = from.pop();
+  notesEditing = false;
   refreshSelection();
-  saveState("Change undone");
-});
+  saveState(message);
+}
+
+ui.undo.addEventListener("click", () => restoreHistory(history, redoHistory, "Change undone"));
+ui.redo.addEventListener("click", () => restoreHistory(redoHistory, history, "Change redone"));
 ui["restore-fog"].addEventListener("click", () => {
   recordChange();
   state.revealed = [...adventure.defaultRevealed];
