@@ -70,4 +70,4 @@ textarea { resize: vertical; }
 .marker.token { background: #214841; color: #ddfbef; border-radius: 50%; }
 .marker.flag { background: #733d36; color: #ffdfc1; }
 .marker.pin { background: #674d24; color: #fff0be; }
-@media (max-width: 760px) { .workspace { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
