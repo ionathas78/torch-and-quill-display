@@ -2,6 +2,7 @@ import { marker, markerTypes, readAdventure, trapFields, trapStates, webURL } fr
 import { checkWandering } from "./rules.js";
 import { Session } from "./session.js?v=session-recap";
 import { bindSessionRecap } from "./recap.js";
+import { MapView } from "./map-view.js";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -16,9 +17,13 @@ let playerView = false;
 let movingId;
 let placingOn;
 let editingMarkerId;
-let tileButtons = [];
 let pendingLoad;
-let suppressLongPressClick = false;
+const mapView = new MapView(ui.map, {
+  onSelect(id, markerId) {
+    if (!ui["tile-actions"].open) actOnTile(id, markerId);
+  },
+  onActions: showTileActions
+});
 
 function updateHistoryControls() {
   ui.undo.disabled = !session.canUndo;
@@ -35,23 +40,6 @@ function saveState(message = "Saved on this device") {
   updateHistoryControls();
 }
 
-function fitTileName(label, fullName) {
-  label.textContent = fullName;
-  if (label.scrollWidth > label.clientWidth) {
-    label.textContent = fullName.split(/[\s-]+/u).map(word => [...word][0]).join("");
-  }
-}
-
-function fitMapLabels() {
-  for (const { button, tile } of tileButtons) {
-    const label = button.querySelector(".tile-name");
-    if (label) fitTileName(label, tile.name);
-  }
-}
-
-new ResizeObserver(fitMapLabels).observe(ui.map);
-window.addEventListener("resize", fitMapLabels);
-
 function updateMap() {
   const revealed = session.revealedTiles;
   const shadows = session.shadowTiles();
@@ -63,34 +51,7 @@ function updateMap() {
       markersByTile.get(location).push(entity);
     }
   }
-  for (const { button, tile } of tileButtons) {
-    const explored = revealed.has(tile.id);
-    button.hidden = !explored && !shadows.has(tile.id);
-    button.disabled = !explored && playerView;
-    button.className = `tile ${explored ? tile.kind : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
-    if (!explored) {
-      button.setAttribute("aria-label", "Fog");
-      button.textContent = button.hidden ? "" : "Fog";
-      continue;
-    }
-    const entities = markersByTile.get(tile.id) ?? [];
-    button.setAttribute("aria-label", [tile.name, ...entities.map(entity => entity.name)].join(" · "));
-    const name = document.createElement("span");
-    name.className = "tile-name";
-    name.title = tile.name;
-    const badges = document.createElement("span");
-    badges.className = "markers";
-    for (const entity of entities) {
-      const badge = document.createElement("span");
-      badge.className = `marker ${entity.type}`;
-      badge.dataset.entity = entity.id;
-      badge.title = entity.name;
-      badge.textContent = marker[entity.type].icon;
-      badges.append(badge);
-    }
-    button.replaceChildren(name, badges);
-    fitTileName(name, tile.name);
-  }
+  mapView.render({ revealed, shadows, markersByTile, selectedTile, playerView });
 }
 
 function updateSecretExits(tile) {
@@ -171,7 +132,7 @@ function renderEntryTrapAlert(labels = []) {
 
 ui["dismiss-trap-alert"].addEventListener("click", () => {
   renderEntryTrapAlert();
-  tileButtons.find(({ tile }) => tile.id === selectedTile)?.button.focus({ preventScroll: true });
+  mapView.focusTile(selectedTile);
 });
 
 function showEntryTrapAlert(traps) {
@@ -275,7 +236,7 @@ function inspectMarker(tile, id) {
 function selectFloor(id) {
   activeFloor = id;
   ui.floor.value = id;
-  buildMap();
+  mapView.setFloor(adventure.floors.get(id));
   updateMap();
 }
 
@@ -467,81 +428,6 @@ ui["marker-form"].addEventListener("submit", event => {
   ui["marker-editor"].close();
   selectLocation(placingOn, id);
 });
-
-// A long press can open the dialog beneath the finger before the touch ends.
-document.addEventListener("pointerdown", () => { suppressLongPressClick = false; }, true);
-document.addEventListener("click", event => {
-  if (!suppressLongPressClick || !event.detail) return;
-  suppressLongPressClick = false;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-}, true);
-
-function bindTileActions(button, id) {
-  let press;
-  let timer;
-  const clickedMarker = event => event.target.closest("[data-entity]")?.dataset.entity;
-
-  function cancelPress() {
-    clearTimeout(timer);
-    press = undefined;
-  }
-
-  button.addEventListener("click", event => {
-    if (ui["tile-actions"].open) return;
-    actOnTile(id, clickedMarker(event));
-  });
-  button.addEventListener("contextmenu", event => {
-    if (playerView) return;
-    event.preventDefault();
-    if (press || event.pointerType === "touch") suppressLongPressClick = true;
-    cancelPress();
-    showTileActions(id, clickedMarker(event));
-  });
-  button.addEventListener("keydown", event => {
-    if (playerView || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
-    event.preventDefault();
-    showTileActions(id);
-  });
-  button.addEventListener("pointerdown", event => {
-    if (playerView || event.pointerType === "mouse" || !event.isPrimary || event.button !== 0) return;
-    press = { x: event.clientX, y: event.clientY, id: event.pointerId };
-    const entity = clickedMarker(event);
-    timer = setTimeout(() => {
-      suppressLongPressClick = true;
-      cancelPress();
-      showTileActions(id, entity);
-    }, 500);
-  });
-  button.addEventListener("pointermove", event => {
-    if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
-      cancelPress();
-    }
-  });
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    button.addEventListener(type, cancelPress);
-  }
-}
-
-function buildMap() {
-  const floor = adventure.floors.get(activeFloor);
-  const [floorWidth, floorHeight] = floor.size;
-  const fragment = document.createDocumentFragment();
-  ui.map.style.setProperty("--map-ratio", `${floorWidth} / ${floorHeight}`);
-  tileButtons = floor.tiles.map(tile => {
-    const [x, y, width, height] = tile.bounds;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.style.setProperty("--tile-x", `${100 * x / floorWidth}%`);
-    button.style.setProperty("--tile-y", `${100 * y / floorHeight}%`);
-    button.style.setProperty("--tile-width", `${100 * width / floorWidth}%`);
-    button.style.setProperty("--tile-height", `${100 * height / floorHeight}%`);
-    bindTileActions(button, tile.id);
-    fragment.append(button);
-    return { button, tile };
-  });
-  ui.map.replaceChildren(fragment);
-}
 
 async function loadAdventure(input) {
   pendingLoad?.abort();

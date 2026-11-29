@@ -1,0 +1,146 @@
+import { marker } from "./adventure.js";
+
+function fitTileName(label, fullName) {
+  label.textContent = fullName;
+  if (label.scrollWidth > label.clientWidth) {
+    label.textContent = fullName.split(/[\s-]+/u).map(word => [...word][0]).join("");
+  }
+}
+
+export class MapView {
+  #element;
+  #onSelect;
+  #onActions;
+  #tileButtons = [];
+  #playerView = false;
+  #suppressLongPressClick = false;
+
+  constructor(element, { onSelect, onActions }) {
+    this.#element = element;
+    this.#onSelect = onSelect;
+    this.#onActions = onActions;
+
+    const fitLabels = () => this.#fitMapLabels();
+    new ResizeObserver(fitLabels).observe(element);
+    window.addEventListener("resize", fitLabels);
+
+    // The dialog may open beneath the finger before a long press ends.
+    document.addEventListener("pointerdown", () => { this.#suppressLongPressClick = false; }, true);
+    document.addEventListener("click", event => {
+      if (!this.#suppressLongPressClick || !event.detail) return;
+      this.#suppressLongPressClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
+
+  focusTile(id) {
+    this.#tileButtons.find(({ tile }) => tile.id === id)?.button.focus({ preventScroll: true });
+  }
+
+  setFloor(floor) {
+    for (const { cancelPress } of this.#tileButtons) cancelPress();
+    const [floorWidth, floorHeight] = floor.size;
+    const fragment = document.createDocumentFragment();
+    this.#element.style.setProperty("--map-ratio", `${floorWidth} / ${floorHeight}`);
+    this.#tileButtons = floor.tiles.map(tile => {
+      const [x, y, width, height] = tile.bounds;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.style.setProperty("--tile-x", `${100 * x / floorWidth}%`);
+      button.style.setProperty("--tile-y", `${100 * y / floorHeight}%`);
+      button.style.setProperty("--tile-width", `${100 * width / floorWidth}%`);
+      button.style.setProperty("--tile-height", `${100 * height / floorHeight}%`);
+      const cancelPress = this.#bindTileActions(button, tile.id);
+      fragment.append(button);
+      return { button, tile, cancelPress };
+    });
+    this.#element.replaceChildren(fragment);
+  }
+
+  render({ revealed, shadows, markersByTile, selectedTile, playerView }) {
+    this.#playerView = playerView;
+    for (const { button, tile } of this.#tileButtons) {
+      const explored = revealed.has(tile.id);
+      button.hidden = !explored && !shadows.has(tile.id);
+      button.disabled = !explored && playerView;
+      button.className = `tile ${explored ? tile.kind : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
+      if (!explored) {
+        button.setAttribute("aria-label", "Fog");
+        button.textContent = button.hidden ? "" : "Fog";
+        continue;
+      }
+      const entities = markersByTile.get(tile.id) ?? [];
+      button.setAttribute("aria-label", [tile.name, ...entities.map(entity => entity.name)].join(" · "));
+      const name = document.createElement("span");
+      name.className = "tile-name";
+      name.title = tile.name;
+      const badges = document.createElement("span");
+      badges.className = "markers";
+      for (const entity of entities) {
+        const badge = document.createElement("span");
+        badge.className = `marker ${entity.type}`;
+        badge.dataset.entity = entity.id;
+        badge.title = entity.name;
+        badge.textContent = marker[entity.type].icon;
+        badges.append(badge);
+      }
+      button.replaceChildren(name, badges);
+      fitTileName(name, tile.name);
+    }
+  }
+
+  #fitMapLabels() {
+    for (const { button, tile } of this.#tileButtons) {
+      const label = button.querySelector(".tile-name");
+      if (label) fitTileName(label, tile.name);
+    }
+  }
+
+  #bindTileActions(button, id) {
+    let press;
+    let timer;
+    const clickedMarker = event => event.target.closest("[data-entity]")?.dataset.entity;
+
+    function cancelPress() {
+      clearTimeout(timer);
+      press = undefined;
+    }
+
+    button.addEventListener("click", event => {
+      this.#onSelect(id, clickedMarker(event));
+    });
+    button.addEventListener("contextmenu", event => {
+      if (this.#playerView) return;
+      event.preventDefault();
+      if (press || event.pointerType === "touch") this.#suppressLongPressClick = true;
+      cancelPress();
+      this.#onActions(id, clickedMarker(event));
+    });
+    button.addEventListener("keydown", event => {
+      if (this.#playerView || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
+      event.preventDefault();
+      this.#onActions(id);
+    });
+    button.addEventListener("pointerdown", event => {
+      if (this.#playerView || event.pointerType === "mouse" || !event.isPrimary || event.button !== 0) return;
+      cancelPress();
+      press = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      const entity = clickedMarker(event);
+      timer = setTimeout(() => {
+        this.#suppressLongPressClick = true;
+        cancelPress();
+        this.#onActions(id, entity);
+      }, 500);
+    });
+    button.addEventListener("pointermove", event => {
+      if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+        cancelPress();
+      }
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      button.addEventListener(type, cancelPress);
+    }
+    return cancelPress;
+  }
+}
