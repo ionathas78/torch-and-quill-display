@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=secret-routes">
-<script type="module" src="./engine.js?v=secret-routes"></script>
+<link rel="stylesheet" href="./style.css?v=trap-alerts">
+<script type="module" src="./engine.js?v=trap-alerts"></script>
 </head>
 <body>
 <header class="masthead">
@@ -35,6 +35,10 @@
         <select id="floor"></select>
       </div>
       <p id="hint" class="hint"></p>
+      <div id="trap-entry-alert" data-gm-only role="alert" hidden>
+        <strong>Check trap trigger</strong>
+        <ul id="trap-entry-list"></ul>
+      </div>
       <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
     </section>
     <aside aria-labelledby="detail-title">
@@ -42,6 +46,10 @@
       <h3 id="location" class="location" hidden></h3>
       <img id="location-art" hidden alt="">
       <p id="location-description"></p>
+      <section id="tile-traps" data-gm-only aria-labelledby="tile-traps-title" hidden>
+        <h4 id="tile-traps-title">Trap present</h4>
+        <ul id="tile-trap-list"></ul>
+      </section>
       <section id="secret-exits" aria-labelledby="secret-exits-title" hidden>
         <h4 id="secret-exits-title">Revealed entrances</h4>
         <ul id="secret-exit-list"></ul>
@@ -78,6 +86,16 @@
       <input id="marker-name" maxlength="80" required autofocus>
       <label for="marker-description">Description (optional)</label>
       <textarea id="marker-description" rows="3" maxlength="2000"></textarea>
+      <div id="trap-fields" hidden>
+        <label for="trap-trigger">Trigger (optional)</label>
+        <textarea id="trap-trigger" rows="2" maxlength="500"></textarea>
+        <label for="trap-state">Trap state</label>
+        <select id="trap-state">
+          <option value="armed">Armed</option>
+          <option value="disarmed">Disarmed</option>
+          <option value="sprung">Sprung</option>
+        </select>
+      </div>
       <label for="marker-image">Image URL (optional)</label>
       <input id="marker-image" type="url">
       <div class="tools">

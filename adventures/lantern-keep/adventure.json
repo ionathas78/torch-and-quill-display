@@ -65,6 +65,15 @@
       "description": "A brass lantern burns above the arch. Someone has swept the threshold clean.",
       "image": "./tollhouse.webp",
       "imageAlt": "Lantern light falls across a mossy stone arch."
+    },
+    {
+      "id": "stair-trap",
+      "name": "False Tread",
+      "type": "trap",
+      "tile": "east-stairs",
+      "description": "The middle tread looks freshly reset.",
+      "trigger": "Someone puts weight on the middle tread.",
+      "trapState": "armed"
     }
   ]
 }

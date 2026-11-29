@@ -10,8 +10,10 @@ const marker = {
   monster: { label: "Monster", icon: "✦" },
   flag: { label: "Flag", icon: "⚑" },
   pin: { label: "Pin", icon: "◆" },
-  sticker: { label: "Sticker", icon: "★" }
+  sticker: { label: "Sticker", icon: "★" },
+  trap: { label: "Trap", icon: "⚠" }
 };
+const trapStates = { armed: "Armed", disarmed: "Disarmed", sprung: "Sprung" };
 const markerTypes = Object.keys(marker).filter(type => type !== "token");
 let adventure;
 let state;
@@ -168,7 +170,7 @@ function readAdventure(data, url) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
         typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
         !tiles.has(entity.tile) || (entity.image !== undefined && typeof entity.image !== "string") ||
-        (entity.fixed !== undefined && typeof entity.fixed !== "boolean")) {
+        (entity.fixed !== undefined && typeof entity.fixed !== "boolean") || !validTrapFields(entity)) {
       throw new Error("Invalid map entity or unknown starting tile.");
     }
     entities.set(entity.id, { ...entity, image: entity.image ? webURL(entity.image, url).href : null });
@@ -235,7 +237,8 @@ function restoreState(manifestURL) {
   if (Array.isArray(saved.addedMarkers)) {
     for (const entity of saved.addedMarkers) {
       if (!namedRecord(entity) || occupiedIds.has(entity.id) || !markerTypes.includes(entity.type) ||
-          !adventure.tiles.has(saved.positions?.[entity.id]) || typeof entity.description !== "string") continue;
+          !adventure.tiles.has(saved.positions?.[entity.id]) || typeof entity.description !== "string" ||
+          !validTrapFields(entity)) continue;
       let image = null;
       if (typeof entity.image === "string" && entity.image) {
         try {
@@ -245,7 +248,10 @@ function restoreState(manifestURL) {
         }
       }
       occupiedIds.add(entity.id);
-      fresh.addedMarkers.push({ id: entity.id, name: entity.name, type: entity.type, description: entity.description, image });
+      fresh.addedMarkers.push({
+        id: entity.id, name: entity.name, type: entity.type, description: entity.description, image,
+        ...trapFields(entity)
+      });
     }
   }
   if (Array.isArray(saved.removedMarkers)) {
@@ -264,9 +270,10 @@ function restoreState(manifestURL) {
 
 function editedMarker(entity) {
   if (!entity || !Object.hasOwn(state.markerEdits, entity.id)) return entity;
-  const { name, type, description, image } = state.markerEdits[entity.id];
+  const details = state.markerEdits[entity.id];
+  const { name, type, description, image } = details;
   const imageAlt = image === entity.image ? entity.imageAlt : undefined;
-  return { ...entity, name, type, description, image, imageAlt };
+  return { ...entity, name, type, description, image, imageAlt, trigger: details.trigger, trapState: details.trapState };
 }
 
 function sessionMarkers() {
@@ -282,9 +289,22 @@ function sessionMarker(id) {
   return editedMarker(entity);
 }
 
+function validTrapFields(entity) {
+  return entity.type !== "trap" ||
+    ((entity.trigger === undefined || typeof entity.trigger === "string") &&
+     (entity.trapState === undefined || Object.hasOwn(trapStates, entity.trapState)));
+}
+
+function trapFields(entity) {
+  return entity.type === "trap" ? {
+    trigger: entity.trigger ?? "",
+    trapState: entity.trapState ?? "armed"
+  } : {};
+}
+
 function validMarkerDetails(details) {
   return details && typeof details.name === "string" && details.name.trim() &&
-    Object.hasOwn(marker, details.type) && typeof details.description === "string" &&
+    Object.hasOwn(marker, details.type) && typeof details.description === "string" && validTrapFields(details) &&
     (details.image === null || (typeof details.image === "string" && /^https?:[/][/]/i.test(details.image)));
 }
 
@@ -522,10 +542,39 @@ function updateTileMarkers(entities) {
   }
 }
 
+function trapsAt(tile, entities) {
+  return entities.filter(entity => entity.type === "trap" && state.positions[entity.id] === tile);
+}
+
+function renderTrapList(panel, list, labels) {
+  list.replaceChildren(...labels.map(label => {
+    const item = document.createElement("li");
+    item.textContent = label;
+    return item;
+  }));
+  panel.hidden = !labels.length;
+}
+
+function showEntryTrapAlert(tile, entity) {
+  if (entity.type !== "party" && entity.type !== "pc") return;
+  const armed = trapsAt(tile, sessionMarkers()).filter(trap => trapFields(trap).trapState === "armed");
+  renderTrapList(ui["trap-entry-alert"], ui["trap-entry-list"], armed.map(trap => {
+    const trigger = trapFields(trap).trigger || trap.description;
+    return trigger ? `${trap.name} — ${trigger}` : trap.name;
+  }));
+}
+
 function updateDetails() {
   updateLocation();
   const entity = sessionMarker(selectedId);
   const entities = sessionMarkers();
+  renderTrapList(ui["trap-entry-alert"], ui["trap-entry-list"], []);
+  const traps = !playerView && state.revealed.includes(selectedTile) ? trapsAt(selectedTile, entities) : [];
+  renderTrapList(ui["tile-traps"], ui["tile-trap-list"], traps.map(trap => {
+    const { trigger, trapState } = trapFields(trap);
+    const title = `${trap.name} · ${trapStates[trapState]}`;
+    return trigger ? `${title} — ${trigger}` : title;
+  }));
   updateTileMarkers(entities);
   const options = new Option("Choose a marker", "");
   options.disabled = true;
@@ -596,14 +645,16 @@ function actOnTile(id, clickedEntity) {
   if (movingId && explored) {
     const moving = movingId;
     setMoving(undefined);
-    if (state.positions[moving] !== id) {
-      const entity = sessionMarker(moving);
+    const moved = state.positions[moving] !== id;
+    const entity = sessionMarker(moving);
+    if (moved) {
       recordChange({
         type: "move-marker", marker: moving, category: entity.type, name: entity.name,
         from: state.positions[moving], to: id
       }, [change("positions", id, moving)]);
     }
     selectLocation(id, moving);
+    if (moved) showEntryTrapAlert(id, entity);
   } else if (explored) {
     if (clickedEntity) inspectMarker(id, clickedEntity);
     else selectLocation(id, undefined);
@@ -669,6 +720,9 @@ function openMarkerEditor(tile, entity) {
   ui["marker-name"].value = entity?.name ?? "";
   ui["marker-description"].value = entity?.description ?? "";
   ui["marker-image"].value = entity?.image ?? "";
+  ui["trap-trigger"].value = entity?.trigger ?? "";
+  ui["trap-state"].value = entity?.trapState ?? "armed";
+  updateTrapFields();
   ui["marker-name"].setCustomValidity("");
   ui["marker-image"].setCustomValidity("");
   ui["marker-editor"].showModal();
@@ -687,6 +741,11 @@ function removeMarker(id, tile) {
   selectLocation(tile, undefined);
 }
 
+function updateTrapFields() {
+  ui["trap-fields"].hidden = ui["marker-type"].value !== "trap";
+}
+
+ui["marker-type"].addEventListener("change", updateTrapFields);
 ui["edit-marker"].addEventListener("click", () => {
   const entity = sessionMarker(selectedId);
   if (entity && !entity.fixed) openMarkerEditor(state.positions[entity.id], entity);
@@ -715,10 +774,14 @@ ui["marker-form"].addEventListener("submit", event => {
   }
   const type = ui["marker-type"].value;
   const description = ui["marker-description"].value.trim();
-  const details = { name, type, description, image };
+  const details = {
+    name, type, description, image,
+    ...trapFields({ type, trigger: ui["trap-trigger"].value.trim(), trapState: ui["trap-state"].value })
+  };
   if (editingMarkerId) {
     const entity = sessionMarker(editingMarkerId);
-    if (entity && !entity.fixed && Object.keys(details).some(key => details[key] !== entity[key])) {
+    const previous = entity && { ...entity, ...trapFields(entity) };
+    if (entity && !entity.fixed && Object.keys(details).some(key => details[key] !== previous[key])) {
       recordChange({ type: "edit-marker", marker: entity.id }, [
         change("markerEdits", details, entity.id)
       ], "Marker updated");
@@ -870,8 +933,8 @@ ui.view.addEventListener("click", () => {
   if (playerView) {
     selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
   } else {
+    updateDetails();
     updateMap();
-    updateTileMarkers(sessionMarkers());
   }
   setMoving(undefined);
 });
