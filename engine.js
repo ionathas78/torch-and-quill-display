@@ -803,12 +803,12 @@ function showTileActions(id, clickedEntity) {
 }
 
 const wanderingSuggestions = [
-  "Interesting phenomenon, plant, or mineral",
-  "Interesting NPC(s)",
-  "Discovered trap or passive threat",
-  "Minor threat",
-  "Moderate threat",
-  "Deadly threat"
+  { through: 1, name: "Phenomena" },
+  { through: 3, name: "NPC" },
+  { through: 5, name: "Trap / Passive" },
+  { through: 7, name: "Minor" },
+  { through: 9, name: "Moderate" },
+  { through: 10, name: "Serious" }
 ];
 
 let wanderingTile;
@@ -842,13 +842,12 @@ ui["wandering-form"].addEventListener("submit", event => {
   const floor = adventure.floors.get(adventure.tiles.get(wanderingTile).floorId);
   const table = floor.wanderingMonsters;
   const result = hit ? rollEncounter(table) : undefined;
-  const suggestion = hit && !table?.totalWeight
-    ? Math.floor(Math.random() * wanderingSuggestions.length)
-    : undefined;
+  const suggestionRoll = hit && !table?.totalWeight ? Math.floor(Math.random() * 10) + 1 : undefined;
+  const suggestion = wanderingSuggestions.find(entry => suggestionRoll <= entry.through);
   wanderingEncounter = result && !result.noEncounter ? result : undefined;
-  ui["wandering-outcome"].textContent = wanderingEncounter?.name ?? wanderingSuggestions[suggestion] ?? "No encounter";
+  ui["wandering-outcome"].textContent = wanderingEncounter?.name ?? suggestion?.name ?? "No encounter";
   const checkText = `Rolled ${roll} against ${chance}%.`;
-  ui["wandering-roll"].textContent = suggestion === undefined ? checkText : `${checkText} The suggestion d6 rolled ${suggestion + 1}.`;
+  ui["wandering-roll"].textContent = suggestionRoll === undefined ? checkText : `${checkText} The suggestion d10 rolled ${suggestionRoll}.`;
   const description = result?.description ?? "";
   ui["wandering-description"].textContent = description;
   ui["wandering-description"].hidden = !description;

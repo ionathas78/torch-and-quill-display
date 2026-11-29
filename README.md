@@ -62,11 +62,11 @@ Right-click or hold an explored tile and choose **Check for wandering monsters**
 
 An optional floor-level `wanderingMonsters` object provides a default integer `chance` and an optional `table`. Each entry has a `name` and may include a `description`, positive integer `weight` (default 1), or `noEncounter: true` for a harmless result. On a floor without a table, a successful check rolls on the built-in suggestion table:
 
-| d6 | Suggestion |
+| d10 | Suggestion |
 | --- | --- |
-| 1 | Interesting phenomenon, plant, or mineral |
-| 2 | Interesting NPC(s) |
-| 3 | Discovered trap or passive threat |
-| 4 | Minor threat |
-| 5 | Moderate threat |
-| 6 | Deadly threat |
+| 1 | Phenomena |
+| 2–3 | NPC |
+| 4–5 | Trap / Passive |
+| 6–7 | Minor |
+| 8–9 | Moderate |
+| 10 | Serious |
