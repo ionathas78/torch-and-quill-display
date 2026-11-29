@@ -11,10 +11,11 @@ const marker = {
   flag: { label: "Flag", icon: "⚑" },
   pin: { label: "Pin", icon: "◆" },
   sticker: { label: "Sticker", icon: "★" },
-  trap: { label: "Trap", icon: "⚠" }
+  trap: { label: "Trap", icon: "⚠" },
+  room: { label: "Room", icon: "▣" }
 };
 const trapStates = { armed: "Armed", disarmed: "Disarmed", sprung: "Sprung" };
-const markerTypes = Object.keys(marker).filter(type => type !== "token");
+const markerTypes = Object.keys(marker).filter(type => type !== "token" && type !== "room");
 let adventure;
 let state;
 let storageKey;
@@ -93,8 +94,9 @@ function readAdventure(data, url) {
         throw new Error(`Tile "${tile.name}" overlaps another tile or extends beyond its floor.`);
       }
       if ((tile.description !== undefined && (typeof tile.description !== "string" || !tile.description.trim())) ||
-          (tile.links !== undefined && (!Array.isArray(tile.links) || !tile.links.every(validId)))) {
-        throw new Error("Invalid tile description or links.");
+          (tile.links !== undefined && (!Array.isArray(tile.links) || !tile.links.every(validId))) ||
+          (tile.gmNotes !== undefined && typeof tile.gmNotes !== "string")) {
+        throw new Error("Invalid tile description, GM notes, or links.");
       }
       const image = tile.image ?? (tile.kind === "corridor" ? floor.corridorImage ?? data.corridorImage : undefined);
       if (image !== undefined && (typeof image !== "string" || !image.trim())) {
@@ -170,10 +172,15 @@ function readAdventure(data, url) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
         typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
         !tiles.has(entity.tile) || (entity.image !== undefined && typeof entity.image !== "string") ||
-        (entity.fixed !== undefined && typeof entity.fixed !== "boolean") || !validTrapFields(entity)) {
+        (entity.fixed !== undefined && typeof entity.fixed !== "boolean") ||
+        (entity.gmNotes !== undefined && typeof entity.gmNotes !== "string") || !validTrapFields(entity)) {
       throw new Error("Invalid map entity or unknown starting tile.");
     }
-    entities.set(entity.id, { ...entity, image: entity.image ? webURL(entity.image, url).href : null });
+    entities.set(entity.id, {
+      ...entity,
+      fixed: entity.type === "room" || entity.fixed === true,
+      image: entity.image ? webURL(entity.image, url).href : null
+    });
   }
   const defaultRevealed = data.floors.flatMap((floor, index) => {
     if (floor.ingress !== undefined) return index === 0 ? [floor.ingress] : [];
@@ -592,12 +599,28 @@ function updateInspectedTrap(entity) {
   ui["inspected-trap-trigger"].textContent = trap?.trigger ?? "";
 }
 
+function updateAdventureNotes(entity) {
+  const tile = state.revealed.includes(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
+  const records = playerView ? [] : [tile, entity].filter(record => record?.gmNotes?.trim());
+  const entries = ui["adventure-note-entries"];
+  entries.replaceChildren();
+  for (const record of records) {
+    const heading = document.createElement("h5");
+    heading.textContent = record.name;
+    const text = document.createElement("p");
+    text.textContent = record.gmNotes;
+    entries.append(heading, text);
+  }
+  ui["adventure-notes"].hidden = !records.length;
+}
+
 function updateDetails() {
   updateLocation();
   const entity = sessionMarker(selectedId);
   const entities = sessionMarkers();
   renderEntryTrapAlert();
   updateTrapNotice(entities);
+  updateAdventureNotes(entity);
   updateInspectedTrap(entity);
   updateTileMarkers(entities);
   const options = new Option("Choose a marker", "");
@@ -607,7 +630,7 @@ function updateDetails() {
   ));
   ui.entity.disabled = entities.length === 0;
   ui["marker-category"].hidden = !entity;
-  ui["marker-category"].textContent = entity?.fixed ? "Fixed landmark" : entity ? marker[entity.type].label : "";
+  ui["marker-category"].textContent = entity?.fixed && entity.type !== "room" ? "Fixed landmark" : entity ? marker[entity.type].label : "";
   ui["edit-marker"].hidden = !entity || Boolean(entity.fixed);
   ui.notes.disabled = !entity;
   ui.entity.value = entity?.id ?? "";

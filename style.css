@@ -151,3 +151,9 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #tile-trap-list button { padding: 0; color: inherit; background: transparent; border: 0; text-align: left; text-decoration: underline; }
 #trap-details dt { color: var(--muted); font-size: .875rem; }
 #trap-details dd { margin: .15rem 0 .6rem; overflow-wrap: anywhere; }
+
+.marker.room { background: #31514d; color: #eff9e7; }
+#adventure-notes { border-block: 1px solid var(--line); margin: .75rem 0; padding: .65rem 0; }
+#adventure-notes-title { color: var(--gold); margin: 0; }
+#adventure-note-entries h5 { margin: .6rem 0 .2rem; font-size: .95rem; }
+#adventure-note-entries p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
