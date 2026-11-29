@@ -850,8 +850,11 @@ ui["wandering-form"].addEventListener("submit", event => {
   const suggestion = wanderingSuggestions.find(entry => suggestionRoll <= entry.through);
   wanderingEncounter = result && !result.noEncounter ? result : undefined;
   ui["wandering-outcome"].textContent = wanderingEncounter?.name ?? suggestion?.name ?? "No encounter";
-  const checkText = `Rolled ${roll} against ${chance}%.`;
-  ui["wandering-roll"].textContent = suggestionRoll === undefined ? checkText : `${checkText} The suggestion d10 rolled ${suggestionRoll}.`;
+  let rollText = "";
+  if (!hit) rollText = `Rolled ${roll} against ${chance}%.`;
+  else if (suggestionRoll !== undefined) rollText = `The suggestion d10 rolled ${suggestionRoll}.`;
+  ui["wandering-roll"].textContent = rollText;
+  ui["wandering-roll"].hidden = !rollText;
   const description = result?.description ?? "";
   ui["wandering-description"].textContent = description;
   ui["wandering-description"].hidden = !description;
