@@ -5,20 +5,22 @@ const tools = [...document.querySelectorAll("[data-mode]")];
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 const marker = { token: "●", flag: "⚑", pin: "◆" };
 const hints = {
-  inspect: "Select a marker to read its field notes. Fog stays in place.",
-  reveal: "Select a floor cell to reveal it.",
-  conceal: "Select a floor cell to put it back under fog.",
-  move: "Select a marker, then an unoccupied floor cell."
+  inspect: "Select a tile or marker to inspect it.",
+  reveal: "Select a tile to reveal the whole location.",
+  conceal: "Select a tile to put the whole location under fog.",
+  move: "Select a marker, then its destination tile."
 };
 
 let adventure;
 let state;
 let storageKey;
 let selectedId;
+let selectedTile;
+let activeFloor;
 let movingId;
 let mode = "inspect";
 let history = [];
-let cells = [];
+let tileButtons = [];
 let pendingLoad;
 
 function webURL(input, base) {
@@ -29,81 +31,111 @@ function webURL(input, base) {
   return url;
 }
 
-function positionKey(position) {
-  return position.join(",");
+function validId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value);
 }
 
-function floorAt(rows, position) {
-  return Array.isArray(position) && position.length === 2 &&
-    position.every(Number.isInteger) && rows[position[1]]?.[position[0]] === ".";
+function namedRecord(record) {
+  return record && validId(record.id) && typeof record.name === "string" && record.name.trim();
+}
+
+function overlaps([x, y, width, height], [otherX, otherY, otherWidth, otherHeight]) {
+  return x < otherX + otherWidth && otherX < x + width &&
+    y < otherY + otherHeight && otherY < y + height;
 }
 
 function readAdventure(data, url) {
-  const rows = data?.map?.rows;
-  const revealed = data?.map?.revealed ?? [];
-  const entities = data?.entities ?? [];
-  if (data?.version !== 1 || typeof data.id !== "string" || !data.id.trim() ||
-      typeof data.title !== "string" || !data.title.trim() ||
-      !Array.isArray(rows) || !rows.length || rows.length > 50 ||
-      typeof rows[0] !== "string" || rows[0].length > 50 ||
-      !rows.every(row => typeof row === "string" && row.length === rows[0].length && /^[#.]+$/.test(row)) ||
-      !Array.isArray(revealed) || !revealed.every(position => floorAt(rows, position)) ||
-      !Array.isArray(entities)) {
-    throw new Error("Invalid version 1 adventure manifest.");
+  if (data?.version !== 2) throw new Error("Use a version 2 tile adventure manifest.");
+  if (!validId(data.id) || typeof data.title !== "string" || !data.title.trim() ||
+      !Array.isArray(data.floors) || !data.floors.length ||
+      !Array.isArray(data.entities ?? [])) {
+    throw new Error("Invalid adventure manifest.");
   }
 
-  const ids = new Set();
-  const occupied = new Set();
-  const parsedEntities = entities.map(entity => {
-    if (!entity || typeof entity.id !== "string" || !entity.id.trim() || ids.has(entity.id) ||
-        typeof entity.name !== "string" || !entity.name.trim() ||
-        typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
-        !floorAt(rows, entity.position) || occupied.has(positionKey(entity.position)) ||
-        (entity.image !== undefined && typeof entity.image !== "string")) {
-      throw new Error("Invalid or overlapping map entity.");
+  const floors = new Map();
+  const tiles = new Map();
+  for (const floor of data.floors) {
+    if (!namedRecord(floor) || floors.has(floor.id) ||
+        !Array.isArray(floor.size) || floor.size.length !== 2 ||
+        !floor.size.every(value => Number.isFinite(value) && value > 0) ||
+        !Array.isArray(floor.tiles) || !floor.tiles.length) {
+      throw new Error("Invalid dungeon floor.");
     }
-    ids.add(entity.id);
-    occupied.add(positionKey(entity.position));
-    return { ...entity, image: entity.image ? webURL(entity.image, url).href : null };
-  });
-  return { id: data.id, title: data.title, rows, revealed, entities: parsedEntities };
+    const floorTiles = [];
+    for (const tile of floor.tiles) {
+      if (!namedRecord(tile) || tiles.has(tile.id) ||
+          !["room", "corridor"].includes(tile.kind) ||
+          !Array.isArray(tile.bounds) || tile.bounds.length !== 4 ||
+          !tile.bounds.every(Number.isFinite)) {
+        throw new Error("Invalid dungeon tile.");
+      }
+      const [x, y, width, height] = tile.bounds;
+      if (x < 0 || y < 0 || width <= 0 || height <= 0 ||
+          x + width > floor.size[0] || y + height > floor.size[1] ||
+          floorTiles.some(other => overlaps(tile.bounds, other.bounds))) {
+        throw new Error(`Tile "${tile.name}" overlaps another tile or extends beyond its floor.`);
+      }
+      const record = { ...tile, floorId: floor.id };
+      tiles.set(record.id, record);
+      floorTiles.push(record);
+    }
+    floors.set(floor.id, { ...floor, tiles: floorTiles });
+  }
+
+  const entities = new Map();
+  for (const entity of data.entities ?? []) {
+    if (!namedRecord(entity) || entities.has(entity.id) ||
+        typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
+        !tiles.has(entity.tile) || (entity.image !== undefined && typeof entity.image !== "string")) {
+      throw new Error("Invalid map entity or unknown starting tile.");
+    }
+    entities.set(entity.id, { ...entity, image: entity.image ? webURL(entity.image, url).href : null });
+  }
+  return { id: data.id, title: data.title, floors, tiles, entities, migrateGridSave: data.migrateGridSave === true };
 }
 
 function initialState() {
+  const entities = [...adventure.entities.values()];
   return {
-    revealed: [...new Set(adventure.revealed.map(positionKey))],
-    positions: Object.fromEntries(adventure.entities.map(entity => [entity.id, entity.position])),
-    notes: Object.create(null)
+    revealed: [...adventure.tiles.values()].filter(tile => tile.revealed === true).map(tile => tile.id),
+    positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
+    notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
   };
 }
 
-function restoreState() {
+function legacyTile(key) {
+  if (typeof key !== "string" || !/^\d+,\d+$/.test(key)) return undefined;
+  const [x, y] = key.split(",").map(Number);
+  const ground = adventure.floors.values().next().value;
+  return ground.tiles.find(({ bounds: [left, top, width, height] }) =>
+    x >= left && x < left + width && y >= top && y < top + height
+  )?.id;
+}
+
+function restoreState(manifestURL) {
   const fresh = initialState();
   let saved;
+  let legacy = false;
   try {
     saved = JSON.parse(localStorage.getItem(storageKey));
+    if (!saved && adventure.migrateGridSave) {
+      saved = JSON.parse(localStorage.getItem(`torch-and-quill:v1:${JSON.stringify([manifestURL, adventure.id])}`));
+      legacy = Boolean(saved);
+    }
   } catch {
     return fresh;
   }
   if (!saved) return fresh;
   if (Array.isArray(saved.revealed)) {
-    fresh.revealed = [...new Set(saved.revealed.filter(key =>
-      typeof key === "string" && /^\d+,\d+$/.test(key) &&
-      floorAt(adventure.rows, key.split(",").map(Number))
-    ))];
+    const revealed = legacy ? saved.revealed.map(legacyTile) : saved.revealed;
+    fresh.revealed = [...new Set(revealed.filter(id => adventure.tiles.has(id)))];
   }
-  const occupied = new Set();
-  for (const entity of adventure.entities) {
-    const position = saved.positions?.[entity.id];
-    if (floorAt(adventure.rows, position) && !occupied.has(positionKey(position))) {
-      fresh.positions[entity.id] = position;
-      occupied.add(positionKey(position));
-    }
-    const note = saved.notes?.[entity.id];
-    if (typeof note === "string") fresh.notes[entity.id] = note;
+  for (const id of adventure.entities.keys()) {
+    const oldPosition = saved.positions?.[id];
+    const tile = legacy && Array.isArray(oldPosition) ? legacyTile(oldPosition.join(",")) : oldPosition;
+    if (adventure.tiles.has(tile)) fresh.positions[id] = tile;
+    if (typeof saved.notes?.[id] === "string") fresh.notes[id] = saved.notes[id];
   }
-  const positions = Object.values(fresh.positions).map(positionKey);
-  if (new Set(positions).size !== positions.length) fresh.positions = initialState().positions;
   return fresh;
 }
 
@@ -124,42 +156,55 @@ function recordChange() {
 
 function updateMap() {
   const revealed = new Set(state.revealed);
-  const entitiesByPosition = new Map(adventure.entities.map(entity =>
-    [positionKey(state.positions[entity.id]), entity]
-  ));
-  for (const { button, position, isFloor } of cells) {
-    const key = positionKey(position);
-    const entity = entitiesByPosition.get(key);
-    const fog = !revealed.has(key);
-    button.className = `cell ${isFloor ? "floor" : "wall"}${fog && isFloor ? " fog" : ""}${entity && entity.id === (movingId ?? selectedId) ? " active" : ""}`;
+  const markersByTile = new Map();
+  for (const entity of adventure.entities.values()) {
+    const location = state.positions[entity.id];
+    if (!markersByTile.has(location)) markersByTile.set(location, []);
+    markersByTile.get(location).push(entity);
+  }
+  for (const { button, tile } of tileButtons) {
+    const entities = markersByTile.get(tile.id) ?? [];
+    const fog = !revealed.has(tile.id);
+    button.className = `tile ${tile.kind}${fog ? " fog" : ""}${tile.id === selectedTile ? " active" : ""}`;
     button.setAttribute("aria-label", [
-      `${position[0] + 1}, ${position[1] + 1}`,
-      isFloor ? (fog ? "Concealed floor" : "Revealed floor") : "Wall",
-      entity?.name
-    ].filter(Boolean).join(" · "));
-    if (!entity) {
-      button.textContent = "";
-      continue;
+      tile.name, fog ? "Concealed" : "Revealed", ...entities.map(entity => entity.name)
+    ].join(" · "));
+
+    const name = document.createElement("span");
+    name.className = "tile-name";
+    name.textContent = fog ? "Fog" : tile.name;
+    const badges = document.createElement("span");
+    badges.className = "markers";
+    for (const entity of entities) {
+      const badge = document.createElement("span");
+      badge.className = `marker ${entity.type}`;
+      badge.dataset.entity = entity.id;
+      badge.title = entity.name;
+      badge.textContent = marker[entity.type];
+      badges.append(badge);
     }
-    const badge = document.createElement("span");
-    badge.className = `marker ${entity.type}`;
-    badge.textContent = marker[entity.type];
-    badge.setAttribute("aria-hidden", "true");
-    button.replaceChildren(badge);
+    button.replaceChildren(name, badges);
   }
 }
 
 function updateDetails() {
-  const entity = adventure.entities.find(item => item.id === selectedId);
-  ui.entity.disabled = !entity;
+  const tile = adventure.tiles.get(selectedTile);
+  const entity = adventure.entities.get(selectedId);
+  const options = new Option("Choose a marker", "");
+  options.disabled = true;
+  ui.entity.replaceChildren(options, ...Array.from(adventure.entities.values(), item =>
+    new Option(item.name, item.id)
+  ));
+  ui.location.textContent = tile?.name ?? "";
+  ui.entity.disabled = adventure.entities.size === 0;
   ui.notes.disabled = !entity;
   ui.entity.value = entity?.id ?? "";
-  ui.description.textContent = entity?.description ?? "This adventure has no map entities.";
-  ui.notes.value = entity ? state.notes[entity.id] ?? "" : "";
+  ui.description.textContent = entity?.description ?? "";
+  ui.notes.value = entity ? state.notes[entity.id] : "";
   ui.portrait.hidden = !entity?.image;
   if (entity?.image) {
     ui.portrait.alt = entity.imageAlt || entity.name;
-    ui.portrait.src = entity.image;
+    if (ui.portrait.src !== entity.image) ui.portrait.src = entity.image;
   } else {
     ui.portrait.removeAttribute("src");
   }
@@ -173,55 +218,70 @@ function setMode(next) {
   updateMap();
 }
 
-function actOnCell(position) {
-  const key = positionKey(position);
-  const entity = adventure.entities.find(item => positionKey(state.positions[item.id]) === key);
+function selectLocation(id, entityId) {
+  selectedTile = id;
+  selectedId = entityId;
+  updateDetails();
+  updateMap();
+}
+
+function selectFloor(id) {
+  activeFloor = id;
+  ui.floor.value = id;
+  buildMap();
+  updateMap();
+}
+
+function actOnTile(id, clickedEntity) {
+  const entityId = clickedEntity ?? [...adventure.entities.keys()].find(key => state.positions[key] === id);
   if (mode === "inspect") {
-    if (entity) {
-      selectedId = entity.id;
-      updateDetails();
-      updateMap();
-    } else {
-      ui.status.textContent = `Floor cell ${position[0] + 1}, ${position[1] + 1} · ${state.revealed.includes(key) ? "revealed" : "concealed"}`;
-    }
-    return;
-  }
-  if (mode === "move" && entity) {
-    selectedId = movingId = entity.id;
-    ui.hint.textContent = `Moving ${entity.name}. Select an unoccupied floor cell.`;
-    updateDetails();
-    updateMap();
+    selectLocation(id, entityId);
     return;
   }
   if (mode === "move") {
-    if (!movingId) return;
-    recordChange();
-    state.positions[movingId] = position;
+    if (!movingId) {
+      if (!entityId) return;
+      movingId = entityId;
+      ui.hint.textContent = `Moving ${adventure.entities.get(entityId).name}. Choose a destination tile.`;
+      selectLocation(id, entityId);
+      return;
+    }
+    const moving = movingId;
     movingId = null;
     ui.hint.textContent = hints.move;
-  } else {
-    const revealed = state.revealed.includes(key);
-    if (revealed === (mode === "reveal")) return;
-    recordChange();
-    state.revealed = revealed ? state.revealed.filter(cell => cell !== key) : [...state.revealed, key];
+    if (state.positions[moving] !== id) {
+      recordChange();
+      state.positions[moving] = id;
+      saveState();
+    }
+    selectLocation(id, moving);
+    return;
   }
+  const revealed = state.revealed.includes(id);
+  if (revealed === (mode === "reveal")) return;
+  recordChange();
+  state.revealed = revealed ? state.revealed.filter(tile => tile !== id) : [...state.revealed, id];
   saveState();
   updateMap();
 }
 
 function buildMap() {
+  const floor = adventure.floors.get(activeFloor);
+  const [floorWidth, floorHeight] = floor.size;
   const fragment = document.createDocumentFragment();
-  ui.map.style.setProperty("--columns", adventure.rows[0].length);
-  cells = adventure.rows.flatMap((row, y) => [...row].map((tile, x) => {
-    const position = [x, y];
-    const isFloor = tile === ".";
+  ui.map.style.setProperty("--map-ratio", `${floorWidth} / ${floorHeight}`);
+  tileButtons = floor.tiles.map(tile => {
+    const [x, y, width, height] = tile.bounds;
     const button = document.createElement("button");
     button.type = "button";
-    button.disabled = !isFloor;
-    if (isFloor) button.addEventListener("click", () => actOnCell(position));
+    button.style.setProperty("--tile-x", `${100 * x / floorWidth}%`);
+    button.style.setProperty("--tile-y", `${100 * y / floorHeight}%`);
+    button.style.setProperty("--tile-width", `${100 * width / floorWidth}%`);
+    button.style.setProperty("--tile-height", `${100 * height / floorHeight}%`);
+    button.addEventListener("click", event => actOnTile(tile.id, event.target.closest("[data-entity]")?.dataset.entity));
     fragment.append(button);
-    return { button, position, isFloor };
-  }));
+    return { button, tile };
+  });
   ui.map.replaceChildren(fragment);
 }
 
@@ -240,13 +300,14 @@ async function loadAdventure(input) {
     if (request.signal.aborted) return;
 
     adventure = next;
-    storageKey = `torch-and-quill:v1:${JSON.stringify([manifestURL.href, adventure.id])}`;
-    state = restoreState();
+    storageKey = `torch-and-quill:v2:${JSON.stringify([manifestURL.href, adventure.id])}`;
+    state = restoreState(manifestURL.href);
     history = [];
-    selectedId = adventure.entities[0]?.id;
+    selectedId = adventure.entities.keys().next().value;
+    selectedTile = selectedId ? state.positions[selectedId] : undefined;
     ui.title.textContent = adventure.title;
-    ui.entity.replaceChildren(...adventure.entities.map(entity => new Option(entity.name, entity.id)));
-    buildMap();
+    ui.floor.replaceChildren(...Array.from(adventure.floors.values(), floor => new Option(floor.name, floor.id)));
+    selectFloor(adventure.tiles.get(selectedTile)?.floorId ?? adventure.floors.keys().next().value);
     setMode("inspect");
     updateDetails();
     ui.workspace.hidden = false;
@@ -266,14 +327,16 @@ ui.loader.addEventListener("submit", event => {
   loadAdventure(ui.source.value.trim());
 });
 for (const tool of tools) tool.addEventListener("click", () => setMode(tool.dataset.mode));
+ui.floor.addEventListener("change", () => selectFloor(ui.floor.value));
 ui.entity.addEventListener("change", () => {
-  selectedId = ui.entity.value;
+  const id = ui.entity.value;
+  const tile = state.positions[id];
+  selectFloor(adventure.tiles.get(tile).floorId);
   if (mode === "move") {
-    movingId = selectedId;
-    ui.hint.textContent = "Select an unoccupied floor cell.";
+    movingId = id;
+    ui.hint.textContent = `Moving ${adventure.entities.get(id).name}. Choose a destination tile.`;
   }
-  updateMap();
-  updateDetails();
+  selectLocation(tile, id);
 });
 ui.portrait.addEventListener("error", () => { ui.portrait.hidden = true; });
 
@@ -286,19 +349,26 @@ ui.notes.addEventListener("input", () => {
   state.notes[selectedId] = ui.notes.value;
   saveState();
 });
+function refreshSelection() {
+  if (selectedId) {
+    selectedTile = state.positions[selectedId];
+    selectFloor(adventure.tiles.get(selectedTile).floorId);
+  }
+  setMode(mode);
+  updateDetails();
+}
+
 ui.undo.addEventListener("click", () => {
   if (!history.length) return;
   state = history.pop();
-  setMode(mode);
-  updateDetails();
+  refreshSelection();
   saveState("Change undone");
 });
 ui.reset.addEventListener("click", () => {
   if (!confirm("Reset fog, marker positions, and GM notes for this adventure?")) return;
   recordChange();
   state = initialState();
-  setMode(mode);
-  updateDetails();
+  refreshSelection();
   saveState("Session reset");
 });
 

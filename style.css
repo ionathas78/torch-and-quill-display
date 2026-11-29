@@ -52,20 +52,44 @@ button:disabled { opacity: .45; cursor: default; }
 textarea { resize: vertical; }
 #portrait { width: 100%; max-height: 12rem; object-fit: cover; border-radius: .35rem; margin-top: .85rem; }
 #description { line-height: 1.5; }
+.map-controls { margin-top: 1rem; }
+#floor { width: auto; max-width: 100%; }
+.location { color: var(--gold); }
 .map-scroll { overflow: auto; padding: .25rem; }
 #map {
-  display: grid;
-  gap: 2px;
-  grid-template-columns: repeat(var(--columns), minmax(2rem, 1fr));
-  background: #10130f;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 30rem;
+  aspect-ratio: var(--map-ratio);
+  background: #161a15;
+  border-radius: .35rem;
 }
-.cell { aspect-ratio: 1; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; position: relative; font-size: clamp(.65rem, 1.35vw, 1.15rem); }
-.cell.floor { background: #b7a481; color: #25251b; }
-.cell.wall { background: #34392e; }
-.cell.fog { background: #55594b; color: #ffebaf; }
-.cell.fog.floor { background: #686958; }
-.cell.active { box-shadow: inset 0 0 0 2px var(--gold); }
-.cell:hover:enabled { background: #dfbd81; color: #191911; }
+.tile {
+  position: absolute;
+  left: var(--tile-x);
+  top: var(--tile-y);
+  width: var(--tile-width);
+  height: var(--tile-height);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  overflow: auto;
+  padding: .15rem .25rem;
+  background: #b7a481;
+  color: #25251b;
+  border-color: #817254;
+  border-radius: .15rem;
+  font-size: clamp(.75rem, 1.5vw, 1.05rem);
+}
+.tile.corridor { background: #9d9276; }
+.tile.fog { background: #414738; color: #e8dec1; border-color: #656954; }
+.tile.active { box-shadow: inset 0 0 0 2px #f3cb81; }
+.tile:focus-visible { z-index: 1; }
+.tile-name { text-align: center; line-height: 1.1; }
+.markers { display: flex; justify-content: center; flex-wrap: wrap; gap: .25em; }
 .marker { border: 1px solid currentColor; border-radius: .25rem; padding: .05em .25em; font-weight: 700; }
 .marker.token { background: #214841; color: #ddfbef; border-radius: 50%; }
 .marker.flag { background: #733d36; color: #ffdfc1; }

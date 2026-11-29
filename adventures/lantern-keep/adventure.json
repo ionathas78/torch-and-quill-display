@@ -1,41 +1,56 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "lantern-keep",
   "title": "The Lantern Keep",
-  "map": {
-    "rows": [
-      "############",
-      "#....#.....#",
-      "#....#.....#",
-      "#..........#",
-      "###.###.####",
-      "#....#.....#",
-      "#....#.....#",
-      "#..........#",
-      "############"
-    ],
-    "revealed": [[2, 6], [3, 6], [2, 7], [3, 7]]
-  },
+  "migrateGridSave": true,
+  "floors": [
+    {
+      "id": "keep",
+      "name": "Ground floor",
+      "size": [12, 9],
+      "tiles": [
+        {"id":"west-room","name":"West Guardroom","kind":"room","bounds":[1,1,4,2]},
+        {"id":"watch-room","name":"East Watch Room","kind":"room","bounds":[6,1,5,2]},
+        {"id":"cross-hall","name":"Cross Hall","kind":"corridor","bounds":[1,3,10,1]},
+        {"id":"west-stairs","name":"West Stair","kind":"corridor","bounds":[3,4,1,1]},
+        {"id":"east-stairs","name":"East Stair","kind":"corridor","bounds":[7,4,1,1]},
+        {"id":"entry","name":"Entry Passage","kind":"corridor","bounds":[1,5,4,3],"revealed":true},
+        {"id":"toll-room","name":"Old Tollhouse","kind":"room","bounds":[6,5,5,2]},
+        {"id":"toll-passage","name":"South Passage","kind":"corridor","bounds":[5,7,6,1]}
+      ]
+    },
+    {
+      "id": "cellar",
+      "name": "Cellar",
+      "size": [12, 9],
+      "tiles": [
+        {"id":"cellar-stairs","name":"Cellar Landing","kind":"corridor","bounds":[3,1,2,2]},
+        {"id":"vault-hall","name":"Vault Passage","kind":"corridor","bounds":[3,3,6,2]},
+        {"id":"store","name":"Stores","kind":"room","bounds":[1,5,4,3]},
+        {"id":"vault","name":"Sealed Vault","kind":"room","bounds":[6,5,5,3]}
+      ]
+    }
+  ],
   "entities": [
     {
       "id": "party",
       "name": "The Company",
       "type": "token",
-      "position": [2, 7],
+      "tile": "entry",
       "description": "The party waits in the passage below the keep."
     },
     {
       "id": "watch",
       "name": "Watch Post",
       "type": "flag",
-      "position": [8, 2],
+      "tile": "watch-room",
       "description": "A dry bell rope still hangs beside the eastern approach."
     },
     {
       "id": "tollhouse",
       "name": "Old Tollhouse",
       "type": "pin",
-      "position": [8, 6],
+      "tile": "toll-room",
       "description": "A brass lantern burns above the arch. Someone has swept the threshold clean.",
       "image": "./tollhouse.webp",
       "imageAlt": "Lantern light falls across a mossy stone arch."
