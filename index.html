@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=token-art">
-<script type="module" src="./engine.js?v=token-art"></script>
+<link rel="stylesheet" href="./style.css?v=wandering-monsters">
+<script type="module" src="./engine.js?v=wandering-monsters"></script>
 </head>
 <body>
 <header class="masthead">
@@ -86,6 +86,23 @@
       <h2 id="action-title"></h2>
       <div id="action-buttons"></div>
       <button autofocus>Close</button>
+    </form>
+  </dialog>
+  <dialog id="wandering-dialog" aria-labelledby="wandering-title">
+    <form id="wandering-form">
+      <h2 id="wandering-title">Wandering monsters</h2>
+      <label for="wandering-chance">Encounter chance (%)</label>
+      <input id="wandering-chance" type="number" min="0" max="100" step="1" required autofocus>
+      <div class="tools">
+        <button type="submit">Roll check</button>
+        <button id="close-wandering" type="button">Close</button>
+      </div>
+      <div id="wandering-result" role="status" hidden>
+        <h3 id="wandering-outcome"></h3>
+        <p id="wandering-roll"></p>
+        <p id="wandering-description" hidden></p>
+      </div>
+      <button id="place-wandering" type="button" hidden>Prepare monster marker</button>
     </form>
   </dialog>
   <dialog id="marker-editor" aria-labelledby="marker-editor-title">

@@ -70,6 +70,28 @@ function shareEdge([x, y, width, height], [otherX, otherY, otherWidth, otherHeig
     (shareHorizontal && x < otherX + otherWidth && otherX < x + width);
 }
 
+function readWanderingMonsters(config, floorName) {
+  if (config === undefined) return undefined;
+  const chance = config?.chance;
+  const table = config?.table ?? [];
+  if (!Number.isInteger(chance) || chance < 0 || chance > 100 || !Array.isArray(table)) {
+    throw new Error(`Invalid wandering monster chance or table for "${floorName}".`);
+  }
+  let totalWeight = 0;
+  const entries = table.map(entry => {
+    const weight = entry?.weight ?? 1;
+    if (typeof entry?.name !== "string" || !entry.name.trim() || !Number.isSafeInteger(weight) || weight < 1 ||
+        (entry.description !== undefined && typeof entry.description !== "string") ||
+        (entry.noEncounter !== undefined && typeof entry.noEncounter !== "boolean")) {
+      throw new Error(`Invalid wandering monster entry for "${floorName}".`);
+    }
+    totalWeight += weight;
+    return { name: entry.name, description: entry.description ?? "", noEncounter: entry.noEncounter === true, weight };
+  });
+  if (!Number.isSafeInteger(totalWeight)) throw new Error(`Wandering monster weights are too large for "${floorName}".`);
+  return { chance, entries, totalWeight };
+}
+
 function readAdventure(data, url) {
   if (data?.version !== 2) throw new Error("Use a version 2 tile adventure manifest.");
   if (!validId(data.id) || typeof data.title !== "string" || !data.title.trim() ||
@@ -120,7 +142,10 @@ function readAdventure(data, url) {
       throw new Error(`Ingress for "${floor.name}" must name a tile on that floor.`);
     }
     const ingress = floor.ingress ?? floorTiles.find(tile => tile.revealed === true)?.id ?? floorTiles[0].id;
-    floors.set(floor.id, { ...floor, ingress, tiles: floorTiles });
+    floors.set(floor.id, {
+      ...floor, ingress, tiles: floorTiles,
+      wanderingMonsters: readWanderingMonsters(floor.wanderingMonsters, floor.name)
+    });
   }
 
   const secrets = new Map();
@@ -752,6 +777,7 @@ function showTileActions(id, clickedEntity) {
   addAction("Add marker", () => openMarkerEditor(id));
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
+    addAction("Check for wandering monsters", () => openWanderingCheck(id));
     for (const secret of adventure.secrets.values()) {
       if (!secret.endpoints.includes(id) || Object.hasOwn(state.secretEntrances, secret.id)) continue;
       const kind = secret.path.length === 2 ? "door" : "passage";
@@ -775,6 +801,57 @@ function showTileActions(id, clickedEntity) {
   }
   dialog.showModal();
 }
+
+let wanderingTile;
+let wanderingEncounter;
+
+function openWanderingCheck(id) {
+  wanderingTile = id;
+  wanderingEncounter = undefined;
+  const floor = adventure.floors.get(adventure.tiles.get(id).floorId);
+  ui["wandering-chance"].value = floor.wanderingMonsters?.chance ?? "";
+  ui["wandering-result"].hidden = true;
+  ui["place-wandering"].hidden = true;
+  ui["wandering-dialog"].showModal();
+}
+
+function rollEncounter(table) {
+  if (!table?.totalWeight) return undefined;
+  let roll = Math.random() * table.totalWeight;
+  for (const entry of table.entries) {
+    roll -= entry.weight;
+    if (roll < 0) return entry;
+  }
+}
+
+ui["wandering-form"].addEventListener("submit", event => {
+  event.preventDefault();
+  const chance = ui["wandering-chance"].valueAsNumber;
+  if (!ui["wandering-form"].reportValidity()) return;
+  const roll = Math.floor(Math.random() * 100) + 1;
+  const hit = roll <= chance;
+  const floor = adventure.floors.get(adventure.tiles.get(wanderingTile).floorId);
+  const result = hit ? rollEncounter(floor.wanderingMonsters) : undefined;
+  wanderingEncounter = result && !result.noEncounter ? result : undefined;
+  ui["wandering-outcome"].textContent = !hit || result?.noEncounter
+    ? "No encounter"
+    : (wanderingEncounter?.name ?? "Encounter indicated");
+  ui["wandering-roll"].textContent = `Rolled ${roll} against ${chance}%.`;
+  const description = result?.description || (hit && !result ? "There’s no table for this floor. Choose what appears." : "");
+  ui["wandering-description"].textContent = description;
+  ui["wandering-description"].hidden = !description;
+  ui["wandering-result"].hidden = false;
+  ui["place-wandering"].hidden = !wanderingEncounter;
+});
+ui["close-wandering"].addEventListener("click", () => ui["wandering-dialog"].close());
+ui["place-wandering"].addEventListener("click", () => {
+  if (!wanderingEncounter) return;
+  ui["wandering-dialog"].close();
+  openMarkerEditor(wanderingTile);
+  ui["marker-type"].value = "monster";
+  ui["marker-name"].value = wanderingEncounter.name;
+  ui["marker-description"].value = wanderingEncounter.description;
+});
 
 function openMarkerEditor(tile, entity) {
   placingOn = tile;

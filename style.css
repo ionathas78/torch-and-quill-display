@@ -102,7 +102,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 @media (max-width: 760px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
 
 .tile { user-select: none; -webkit-touch-callout: none; }
-#tile-actions, #marker-editor {
+#tile-actions, #marker-editor, #wandering-dialog {
   width: min(24rem, calc(100% - 2rem));
   color: inherit;
   background: #20241d;
@@ -110,7 +110,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
   border-radius: .6rem;
   padding: 1.25rem;
 }
-#tile-actions::backdrop, #marker-editor::backdrop { background: #1118; }
+#tile-actions::backdrop, #marker-editor::backdrop, #wandering-dialog::backdrop { background: #1118; }
 #action-buttons { display: grid; gap: .5rem; margin-bottom: .75rem; }
 #action-buttons button { text-align: left; }
 
@@ -157,3 +157,9 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #adventure-notes-title { color: var(--gold); margin: 0; }
 #adventure-note-entries h5 { margin: .6rem 0 .2rem; font-size: .95rem; }
 #adventure-note-entries p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+
+
+#wandering-chance { margin-bottom: .65rem; }
+#wandering-result { margin-top: 1rem; border-top: 1px solid var(--line); }
+#wandering-outcome { margin: .75rem 0 .4rem; }
+#wandering-roll { color: var(--muted); }

@@ -54,3 +54,10 @@ The GM can right-click or hold an explored endpoint and choose **Reveal secret d
 Choose **Trap** when adding a marker. Give it an optional trigger and choose **Armed**, **Disarmed**, or **Sprung**. The GM Inspector lists trap names on explored tiles. Select a trap to inspect its state and trigger. Moving a Party or PC token into a tile with an armed trap shows a **Check trap trigger** alert. The GM decides what happens and can update the trap through **Edit marker**. Trap details and alerts are visible only in GM view.
 
 In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, and an optional `trapState` of `armed`, `disarmed`, or `sprung`. The default is Armed. The Lantern Keep includes a sample on the East Stair.
+
+
+### Wandering monsters
+
+Right-click or hold an explored tile and choose **Check for wandering monsters**. Enter a percentage from 0 to 100, then roll. The display rolls 1–100 and an encounter is indicated when the roll is at or below the chance. If the floor has a table, a successful check automatically picks a weighted result. You can prepare a Monster marker from that result and confirm placement on the selected tile.
+
+An optional floor-level `wanderingMonsters` object provides a default integer `chance` and an optional `table`. Each entry has a `name` and may include a `description`, positive integer `weight` (default 1), or `noEncounter: true` for a harmless result. A successful check on a floor without a table leaves the encounter choice to the GM.

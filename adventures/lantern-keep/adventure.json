@@ -18,6 +18,13 @@
     {
       "id": "keep",
       "name": "Ground floor",
+      "wanderingMonsters": {
+        "chance": 20,
+        "table": [
+          {"name": "Lantern Rat","description": "A large rat noses out from behind a bench, drawn by the smell of food.","weight": 2},
+          {"name": "Lantern Rat Pack","description": "A cluster of lantern rats streams out of a crack in the wall."}
+        ]
+      },
       "ingress": "entry",
       "size": [12, 9],
       "tiles": [
