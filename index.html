@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=tile-actions">
-<script type="module" src="./engine.js?v=tile-actions"></script>
+<link rel="stylesheet" href="./style.css?v=session-markers">
+<script type="module" src="./engine.js?v=session-markers"></script>
 </head>
 <body>
 <header class="masthead">
@@ -39,6 +39,7 @@
         <label for="entity">Map entity</label>
         <select id="entity"></select>
         <img id="portrait" hidden alt="">
+        <p id="marker-category" class="hint" hidden></p>
         <p id="description"></p>
         <label for="notes">GM notes</label>
         <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
@@ -50,6 +51,23 @@
       <h2 id="action-title"></h2>
       <div id="action-buttons"></div>
       <button autofocus>Close</button>
+    </form>
+  </dialog>
+  <dialog id="marker-editor" aria-labelledby="marker-editor-title">
+    <form id="marker-form">
+      <h2 id="marker-editor-title">Add marker</h2>
+      <label for="marker-type">Type</label>
+      <select id="marker-type"></select>
+      <label for="marker-name">Name</label>
+      <input id="marker-name" maxlength="80" required autofocus>
+      <label for="marker-description">Description (optional)</label>
+      <textarea id="marker-description" rows="3" maxlength="2000"></textarea>
+      <label for="marker-image">Image URL (optional)</label>
+      <input id="marker-image" type="url">
+      <div class="tools">
+        <button type="submit">Add marker</button>
+        <button id="cancel-marker" type="button">Cancel</button>
+      </div>
     </form>
   </dialog>
 </main>

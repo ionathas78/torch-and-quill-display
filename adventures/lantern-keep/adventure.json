@@ -38,7 +38,7 @@
     {
       "id": "party",
       "name": "The Company",
-      "type": "token",
+      "type": "party",
       "tile": "entry",
       "description": "The party waits in the passage below the keep."
     },

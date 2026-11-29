@@ -2,7 +2,17 @@ const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
-const marker = { token: "●", flag: "⚑", pin: "◆" };
+const marker = {
+  token: { label: "Token", icon: "●" },
+  party: { label: "Party", icon: "●" },
+  pc: { label: "PC", icon: "♙" },
+  npc: { label: "NPC", icon: "♟" },
+  monster: { label: "Monster", icon: "✦" },
+  flag: { label: "Flag", icon: "⚑" },
+  pin: { label: "Pin", icon: "◆" },
+  sticker: { label: "Sticker", icon: "★" }
+};
+const markerTypes = Object.keys(marker).filter(type => type !== "token");
 let adventure;
 let state;
 let storageKey;
@@ -11,6 +21,7 @@ let selectedTile;
 let activeFloor;
 let playerView = false;
 let movingId;
+let placingOn;
 let history = [];
 let tileButtons = [];
 let pendingLoad;
@@ -137,6 +148,8 @@ function initialState() {
   const entities = [...adventure.entities.values()];
   return {
     revealed: [...adventure.defaultRevealed],
+    addedMarkers: [],
+    removedMarkers: [],
     positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
     notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
   };
@@ -169,13 +182,43 @@ function restoreState(manifestURL) {
     const revealed = legacy ? saved.revealed.map(legacyTile) : saved.revealed;
     fresh.revealed = [...new Set(revealed.filter(id => adventure.tiles.has(id)))];
   }
-  for (const id of adventure.entities.keys()) {
+  const occupiedIds = new Set(adventure.entities.keys());
+  if (Array.isArray(saved.addedMarkers)) {
+    for (const entity of saved.addedMarkers) {
+      if (!namedRecord(entity) || occupiedIds.has(entity.id) || !markerTypes.includes(entity.type) ||
+          !adventure.tiles.has(saved.positions?.[entity.id]) || typeof entity.description !== "string") continue;
+      let image = null;
+      if (typeof entity.image === "string" && entity.image) {
+        try {
+          image = webURL(entity.image, manifestURL).href;
+        } catch {
+          // Keep the marker when its saved image URL is unusable.
+        }
+      }
+      occupiedIds.add(entity.id);
+      fresh.addedMarkers.push({ id: entity.id, name: entity.name, type: entity.type, description: entity.description, image });
+    }
+  }
+  if (Array.isArray(saved.removedMarkers)) {
+    fresh.removedMarkers = [...new Set(saved.removedMarkers.filter(id => adventure.entities.has(id)))];
+  }
+  for (const id of occupiedIds) {
     const oldPosition = saved.positions?.[id];
     const tile = legacy && Array.isArray(oldPosition) ? legacyTile(oldPosition.join(",")) : oldPosition;
     if (adventure.tiles.has(tile)) fresh.positions[id] = tile;
-    if (typeof saved.notes?.[id] === "string") fresh.notes[id] = saved.notes[id];
+    fresh.notes[id] = typeof saved.notes?.[id] === "string" ? saved.notes[id] : "";
   }
   return fresh;
+}
+
+function sessionMarkers() {
+  const removed = new Set(state.removedMarkers);
+  return [...adventure.entities.values()].filter(entity => !removed.has(entity.id)).concat(state.addedMarkers);
+}
+
+function sessionMarker(id) {
+  if (state.removedMarkers.includes(id)) return undefined;
+  return adventure.entities.get(id) ?? state.addedMarkers.find(entity => entity.id === id);
 }
 
 function saveState(message = "Saved on this device") {
@@ -228,7 +271,7 @@ function updateMap() {
   const shadows = shadowTiles(revealed);
   const markersByTile = new Map();
   if (!playerView) {
-    for (const entity of adventure.entities.values()) {
+    for (const entity of sessionMarkers()) {
       const location = state.positions[entity.id];
       if (!markersByTile.has(location)) markersByTile.set(location, []);
       markersByTile.get(location).push(entity);
@@ -256,7 +299,7 @@ function updateMap() {
       badge.className = `marker ${entity.type}`;
       badge.dataset.entity = entity.id;
       badge.title = entity.name;
-      badge.textContent = marker[entity.type];
+      badge.textContent = marker[entity.type].icon;
       badges.append(badge);
     }
     button.replaceChildren(name, badges);
@@ -283,13 +326,16 @@ function updateLocation() {
 
 function updateDetails() {
   updateLocation();
-  const entity = adventure.entities.get(selectedId);
+  const entity = sessionMarker(selectedId);
+  const entities = sessionMarkers();
   const options = new Option("Choose a marker", "");
   options.disabled = true;
-  ui.entity.replaceChildren(options, ...Array.from(adventure.entities.values(), item =>
+  ui.entity.replaceChildren(options, ...entities.map(item =>
     new Option(item.name, item.id)
   ));
-  ui.entity.disabled = adventure.entities.size === 0;
+  ui.entity.disabled = entities.length === 0;
+  ui["marker-category"].hidden = !entity;
+  ui["marker-category"].textContent = entity ? marker[entity.type].label : "";
   ui.notes.disabled = !entity;
   ui.entity.value = entity?.id ?? "";
   ui.description.textContent = entity?.description ?? "";
@@ -309,7 +355,7 @@ function setMoving(id) {
   if (playerView) {
     ui.hint.textContent = "Select an explored location.";
   } else if (id) {
-    ui.hint.textContent = `Moving ${adventure.entities.get(id).name}. Choose an explored destination.`;
+    ui.hint.textContent = `Moving ${sessionMarker(id).name}. Choose an explored destination.`;
   } else {
     ui.hint.textContent = "Tap to reveal or inspect. Right-click or hold for actions.";
   }
@@ -377,18 +423,77 @@ function showTileActions(id, clickedEntity) {
     buttons.append(button);
   }
 
+  addAction("Add marker", () => openMarkerEditor(id));
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
-    for (const entity of adventure.entities.values()) {
+    for (const entity of sessionMarkers()) {
       if (state.positions[entity.id] !== id || (clickedEntity && clickedEntity !== entity.id)) continue;
       addAction(`Move ${entity.name}`, () => {
         selectLocation(id, entity.id);
         setMoving(entity.id);
       });
+      addAction(`Remove ${entity.name}`, () => removeMarker(entity.id, id));
     }
   }
   dialog.showModal();
 }
+
+function openMarkerEditor(tile) {
+  placingOn = tile;
+  ui["marker-form"].reset();
+  ui["marker-name"].setCustomValidity("");
+  ui["marker-image"].setCustomValidity("");
+  ui["marker-editor"].showModal();
+}
+
+function removeMarker(id, tile) {
+  recordChange();
+  if (movingId === id) setMoving(undefined);
+  if (adventure.entities.has(id)) {
+    state.removedMarkers.push(id);
+  } else {
+    state.addedMarkers = state.addedMarkers.filter(entity => entity.id !== id);
+  }
+  delete state.positions[id];
+  delete state.notes[id];
+  saveState("Marker removed");
+  selectLocation(tile, undefined);
+}
+
+ui["marker-type"].replaceChildren(...markerTypes.map(type => new Option(marker[type].label, type)));
+ui["cancel-marker"].addEventListener("click", () => ui["marker-editor"].close());
+for (const field of [ui["marker-name"], ui["marker-image"]]) {
+  field.addEventListener("input", () => field.setCustomValidity(""));
+}
+ui["marker-form"].addEventListener("submit", event => {
+  event.preventDefault();
+  const name = ui["marker-name"].value.trim();
+  if (!name) {
+    ui["marker-name"].setCustomValidity("Enter a name for this marker.");
+    ui["marker-name"].reportValidity();
+    return;
+  }
+  let image = null;
+  if (ui["marker-image"].value.trim()) {
+    try {
+      image = webURL(ui["marker-image"].value.trim()).href;
+    } catch (error) {
+      ui["marker-image"].setCustomValidity(error.message);
+      ui["marker-image"].reportValidity();
+      return;
+    }
+  }
+  const id = `session-${crypto.randomUUID()}`;
+  const type = ui["marker-type"].value;
+  const description = ui["marker-description"].value.trim();
+  recordChange();
+  state.addedMarkers.push({ id, name, type, description, image });
+  state.positions[id] = placingOn;
+  state.notes[id] = "";
+  ui["marker-editor"].close();
+  saveState("Marker added");
+  selectLocation(placingOn, id);
+});
 
 function bindTileActions(button, id) {
   let press;
@@ -534,6 +639,7 @@ ui.notes.addEventListener("input", () => {
   saveState();
 });
 function refreshSelection() {
+  if (selectedId && !sessionMarker(selectedId)) selectedId = undefined;
   if (selectedId) {
     selectedTile = state.positions[selectedId];
     selectFloor(adventure.tiles.get(selectedTile).floorId);
@@ -550,7 +656,7 @@ ui.undo.addEventListener("click", () => {
   saveState("Change undone");
 });
 ui.reset.addEventListener("click", () => {
-  if (!confirm("Reset fog, marker positions, and GM notes for this adventure?")) return;
+  if (!confirm("Reset fog, markers, and GM notes for this adventure?")) return;
   recordChange();
   state = initialState();
   refreshSelection();

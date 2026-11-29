@@ -96,13 +96,13 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 .tile-name { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 1.1; }
 .markers { display: flex; justify-content: center; flex-wrap: wrap; gap: .25em; }
 .marker { border: 1px solid currentColor; border-radius: .25rem; padding: .05em .25em; font-weight: 700; }
-.marker.token { background: #214841; color: #ddfbef; border-radius: 50%; }
+.marker.token, .marker.party, .marker.pc, .marker.npc, .marker.monster { background: #214841; color: #ddfbef; border-radius: 50%; }
 .marker.flag { background: #733d36; color: #ffdfc1; }
 .marker.pin { background: #674d24; color: #fff0be; }
 @media (max-width: 760px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
 
 .tile { user-select: none; -webkit-touch-callout: none; }
-#tile-actions {
+#tile-actions, #marker-editor {
   width: min(24rem, calc(100% - 2rem));
   color: inherit;
   background: #20241d;
@@ -110,6 +110,12 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
   border-radius: .6rem;
   padding: 1.25rem;
 }
-#tile-actions::backdrop { background: #1118; }
+#tile-actions::backdrop, #marker-editor::backdrop { background: #1118; }
 #action-buttons { display: grid; gap: .5rem; margin-bottom: .75rem; }
 #action-buttons button { text-align: left; }
+
+.marker.pc { background: #375176; color: #e9f2ff; }
+.marker.npc { background: #4f426c; color: #f6eeff; }
+.marker.monster { background: #603835; color: #ffe6da; }
+.marker.sticker { background: #3e5532; color: #e6faca; }
+#marker-form :is(input, select, textarea) { margin-bottom: .65rem; }

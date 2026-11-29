@@ -10,9 +10,9 @@ From the repository root, run `python3 -m http.server 8000` and open [localhost:
 - Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows reveal no names, artwork, or markers.
 - Tap or click an explored tile to see its description and illustration. Select a marker for its details and GM notes. The **Map entity** picker also lets you find a marker without exploring its tile.
 - Click a tile to inspect the location, or click a marker to open its notes. Use **Show players** when sharing your screen. Players see the active floor and can inspect explored locations. The view hides GM controls, notes, and markers.
-- Right-click or hold a marker to move it, then select an explored destination tile. Focus a tile and press Shift+F10 to open its action menu with the keyboard. You can switch floors between those two steps. Multiple markers can share a tile.
+- Right-click or hold a tile and choose **Add marker** to place a Party, PC, NPC, Monster, Flag, Pin, or Sticker. Right-click or hold a marker to remove it or choose **Move**, then select an explored destination tile. Focus a tile and press Shift+F10 to open its action menu with the keyboard. You can switch floors between those two steps. Multiple markers can share a tile.
 - **Undo** the last change in the current tab. A continuous edit in the notes field counts as one change. **Reset** restores adventure defaults and can be undone.
-- Fog, marker locations, and notes autosave in the current browser, separately for each manifest URL and adventure ID. Undo history is tab-local.
+- Fog, marker additions and removals, locations, and notes autosave in the current browser, separately for each manifest URL and adventure ID. Undo history is tab-local.
 
 ## Load a separate adventure
 
@@ -24,7 +24,7 @@ Copy [the sample adventure folder](adventures/lantern-keep/) as a starting point
 | --- | --- |
 | Floor | Unique `id`, display `name`, `size` as `[width, height]`, an `ingress` tile ID on that floor, and a list of `tiles` |
 | Tile | Adventure-wide unique `id`, display `name`, `kind` of `room` or `corridor`, `bounds` as `[left, top, width, height]`, a text `description`, `image` and `imageAlt` for rooms, optional `links`, and optional `revealed: true` |
-| Entity | Unique `id`, display `name`, `type` of `token`, `flag`, or `pin`, starting `tile` ID, `description`, and optional `image` and `imageAlt` |
+| Entity | Unique `id`, display `name`, `type` of `party`, `pc`, `npc`, `monster`, `flag`, `pin`, `sticker`, or legacy `token`, starting `tile` ID, `description`, and optional `image` and `imageAlt` |
 
 Bounds are drawing coordinates measured from the top left of a floor. They can be fractional. Tiles must fit within the floor and may touch without overlapping. A fresh adventure reveals the first floor’s ingress and shows its neighbors as Fog. Other floors begin with only their ingress visible as Fog. Revealing an ingress exposes its neighbors. Older manifests without an ingress keep their authored starting reveals and use the first revealed tile or first listed tile as ingress. Tiles sharing an edge on a floor are adjacent. Optional `links` list adjacent tile IDs across gaps or floors, such as the two ends of a stairway. Links work in both directions. Every tile in the template has a description, and every room has dedicated art. Set `corridorImage` on the floor or adventure for a shared hallway image. The template uses a separate shared image on stair tiles through their `image` fields. Relative image paths resolve against the manifest.
 
