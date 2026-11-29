@@ -60,4 +60,13 @@ In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, a
 
 Right-click or hold an explored tile and choose **Check for wandering monsters**. Enter a percentage from 0 to 100, then roll. The display rolls 1–100 and an encounter is indicated when the roll is at or below the chance. If the floor has a table, a successful check automatically picks a weighted result. You can prepare a Monster marker from that result and confirm placement on the selected tile.
 
-An optional floor-level `wanderingMonsters` object provides a default integer `chance` and an optional `table`. Each entry has a `name` and may include a `description`, positive integer `weight` (default 1), or `noEncounter: true` for a harmless result. A successful check on a floor without a table leaves the encounter choice to the GM.
+An optional floor-level `wanderingMonsters` object provides a default integer `chance` and an optional `table`. Each entry has a `name` and may include a `description`, positive integer `weight` (default 1), or `noEncounter: true` for a harmless result. On a floor without a table, a successful check rolls on the built-in suggestion table:
+
+| d6 | Suggestion |
+| --- | --- |
+| 1 | Interesting phenomenon, plant, or mineral |
+| 2 | Interesting NPC(s) |
+| 3 | Discovered trap or passive threat |
+| 4 | Minor threat |
+| 5 | Moderate threat |
+| 6 | Deadly threat |
