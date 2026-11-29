@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torch &amp; Quill</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./engine.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <span class="brand">Torch <i>&amp;</i> Quill</span>
+  <form id="loader">
+    <label for="source">Adventure manifest</label>
+    <div class="load-controls"><input id="source" required placeholder="Adventure URL" spellcheck="false"><button>Load</button></div>
+  </form>
+</header>
+<main>
+  <div class="title-row"><h1 id="title">Loading adventure…</h1><p id="status" role="status"></p></div>
+  <div id="workspace" class="workspace" hidden>
+    <section class="table" aria-label="Adventure map">
+      <div class="toolbar">
+        <div class="tools" role="group" aria-label="Map tool">
+          <button type="button" data-mode="inspect" aria-pressed="true">Inspect</button>
+          <button type="button" data-mode="reveal" aria-pressed="false">Reveal</button>
+          <button type="button" data-mode="conceal" aria-pressed="false">Conceal</button>
+          <button type="button" data-mode="move" aria-pressed="false">Move</button>
+        </div>
+        <div class="tools"><button id="undo" type="button" disabled>Undo</button><button id="reset" type="button">Reset</button></div>
+      </div>
+      <p id="hint" class="hint"></p>
+      <div class="map-scroll"><div id="map" aria-label="Map cells"></div></div>
+    </section>
+    <aside aria-labelledby="detail-title">
+      <h2 id="detail-title">Field notes</h2>
+      <label for="entity">Map entity</label>
+      <select id="entity"></select>
+      <img id="portrait" hidden alt="">
+      <p id="description"></p>
+      <label for="notes">GM notes</label>
+      <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

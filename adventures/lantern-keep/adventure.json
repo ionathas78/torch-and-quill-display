@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "lantern-keep",
+  "title": "The Lantern Keep",
+  "map": {
+    "rows": [
+      "############",
+      "#....#.....#",
+      "#....#.....#",
+      "#..........#",
+      "###.###.####",
+      "#....#.....#",
+      "#....#.....#",
+      "#..........#",
+      "############"
+    ],
+    "revealed": [[2, 6], [3, 6], [2, 7], [3, 7]]
+  },
+  "entities": [
+    {
+      "id": "party",
+      "name": "The Company",
+      "type": "token",
+      "position": [2, 7],
+      "description": "The party waits in the passage below the keep."
+    },
+    {
+      "id": "watch",
+      "name": "Watch Post",
+      "type": "flag",
+      "position": [8, 2],
+      "description": "A dry bell rope still hangs beside the eastern approach."
+    },
+    {
+      "id": "tollhouse",
+      "name": "Old Tollhouse",
+      "type": "pin",
+      "position": [8, 6],
+      "description": "A brass lantern burns above the arch. Someone has swept the threshold clean.",
+      "image": "./tollhouse.webp",
+      "imageAlt": "Lantern light falls across a mossy stone arch."
+    }
+  ]
+}
