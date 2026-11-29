@@ -101,7 +101,11 @@ function readAdventure(data, url) {
       tiles.set(record.id, record);
       floorTiles.push(record);
     }
-    floors.set(floor.id, { ...floor, tiles: floorTiles });
+    if (floor.ingress !== undefined && !floorTiles.some(tile => tile.id === floor.ingress)) {
+      throw new Error(`Ingress for "${floor.name}" must name a tile on that floor.`);
+    }
+    const ingress = floor.ingress ?? floorTiles.find(tile => tile.revealed === true)?.id ?? floorTiles[0].id;
+    floors.set(floor.id, { ...floor, ingress, tiles: floorTiles });
   }
 
   const neighbors = new Map([...tiles.keys()].map(id => [id, new Set()]));
@@ -130,13 +134,18 @@ function readAdventure(data, url) {
     }
     entities.set(entity.id, { ...entity, image: entity.image ? webURL(entity.image, url).href : null });
   }
-  return { id: data.id, title: data.title, floors, tiles, neighbors, entities, migrateGridSave: data.migrateGridSave === true };
+  const defaultRevealed = data.floors.flatMap((floor, index) => {
+    if (floor.ingress !== undefined) return index === 0 ? [floor.ingress] : [];
+    const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
+    return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
+  });
+  return { id: data.id, title: data.title, floors, tiles, neighbors, entities, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
 }
 
 function initialState() {
   const entities = [...adventure.entities.values()];
   return {
-    revealed: [...adventure.tiles.values()].filter(tile => tile.revealed === true).map(tile => tile.id),
+    revealed: [...adventure.defaultRevealed],
     positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
     notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
   };
@@ -194,10 +203,13 @@ function recordChange() {
 }
 
 function shadowTiles(revealed) {
-  const shadows = new Set();
+  const shadows = new Set([...adventure.floors.values()].map(floor => floor.ingress));
+  const exploredFloors = new Set([...revealed].map(id => adventure.tiles.get(id).floorId));
   for (const id of revealed) {
     for (const neighbor of adventure.neighbors.get(id)) {
-      if (!revealed.has(neighbor)) shadows.add(neighbor);
+      if (!revealed.has(neighbor) && exploredFloors.has(adventure.tiles.get(neighbor).floorId)) {
+        shadows.add(neighbor);
+      }
     }
   }
   return shadows;
@@ -218,10 +230,10 @@ function updateMap() {
     const explored = revealed.has(tile.id);
     button.hidden = !explored && !shadows.has(tile.id);
     button.disabled = !explored && playerView;
-    button.className = `tile ${explored ? tile.kind : "shadow"}${explored && tile.id === selectedTile ? " active" : ""}`;
+    button.className = `tile ${explored ? tile.kind : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
     if (!explored) {
-      button.setAttribute("aria-label", "Unexplored shadow");
-      button.replaceChildren();
+      button.setAttribute("aria-label", "Fog");
+      button.textContent = button.hidden ? "" : "Fog";
       continue;
     }
     const entities = markersByTile.get(tile.id) ?? [];
@@ -246,9 +258,11 @@ function updateMap() {
 function updateLocation() {
   const tile = state.revealed.includes(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
   const art = ui["location-art"];
-  ui.location.hidden = !tile;
-  ui.location.textContent = tile?.name ?? "";
-  ui["location-description"].textContent = tile?.description ?? "Select an explored location.";
+  const fog = !tile && selectedTile && shadowTiles(new Set(state.revealed)).has(selectedTile);
+  ui.location.hidden = !tile && !fog;
+  ui.location.textContent = tile?.name ?? (fog ? "Fog" : "");
+  ui["location-description"].textContent = tile?.description ??
+    (fog ? "This location has not been explored." : "Select a location on the map.");
   art.hidden = !tile?.image;
   if (tile?.image) {
     art.alt = tile.imageAlt || tile.name;
@@ -309,7 +323,7 @@ function actOnTile(id, clickedEntity) {
     return;
   }
   if (mode === "inspect") {
-    selectLocation(id, state.revealed.includes(id) ? entityId : undefined);
+    selectLocation(id, state.revealed.includes(id) ? clickedEntity : undefined);
     return;
   }
   if (mode === "move") {
@@ -333,15 +347,14 @@ function actOnTile(id, clickedEntity) {
     return;
   }
   const revealed = state.revealed.includes(id);
-  if (revealed === (mode === "reveal")) return;
+  if (revealed === (mode === "reveal")) {
+    selectLocation(id, undefined);
+    return;
+  }
   recordChange();
   state.revealed = revealed ? state.revealed.filter(tile => tile !== id) : [...state.revealed, id];
   saveState();
-  if (mode === "reveal") selectLocation(id, entityId);
-  else {
-    updateLocation();
-    updateMap();
-  }
+  selectLocation(id, undefined);
 }
 
 function buildMap() {
@@ -371,7 +384,7 @@ async function loadAdventure(input) {
   ui.status.textContent = "Loading adventure…";
   try {
     const url = webURL(input, document.baseURI);
-    const response = await fetch(url, { signal: request.signal });
+    const response = await fetch(url, { signal: request.signal, cache: "no-cache" });
     if (!response.ok) throw new Error(`Manifest request failed (HTTP ${response.status}).`);
     const manifestURL = webURL(response.url, url);
     manifestURL.hash = "";
@@ -382,11 +395,12 @@ async function loadAdventure(input) {
     storageKey = `torch-and-quill:v2:${JSON.stringify([manifestURL.href, adventure.id])}`;
     state = restoreState(manifestURL.href);
     history = [];
-    selectedId = adventure.entities.keys().next().value;
-    selectedTile = selectedId ? state.positions[selectedId] : undefined;
+    const entryFloor = adventure.floors.values().next().value;
+    selectedId = undefined;
+    selectedTile = entryFloor.ingress;
     ui.title.textContent = adventure.title;
     ui.floor.replaceChildren(...Array.from(adventure.floors.values(), floor => new Option(floor.name, floor.id)));
-    selectFloor(adventure.tiles.get(selectedTile)?.floorId ?? adventure.floors.keys().next().value);
+    selectFloor(entryFloor.id);
     setMode("inspect");
     updateDetails();
     ui.workspace.hidden = false;
@@ -409,7 +423,7 @@ ui.loader.addEventListener("submit", event => {
 for (const tool of tools) tool.addEventListener("click", () => setMode(tool.dataset.mode));
 ui.floor.addEventListener("change", () => {
   selectFloor(ui.floor.value);
-  selectLocation(undefined, undefined);
+  selectLocation(adventure.floors.get(activeFloor).ingress, undefined);
 });
 ui.view.addEventListener("click", () => {
   playerView = !playerView;

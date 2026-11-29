@@ -88,7 +88,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
   font-size: clamp(.75rem, 1.5vw, 1.05rem);
 }
 .tile.corridor { background: #9d9276; }
-.tile.shadow { background: #2a3026; border-color: #555d4e; box-shadow: inset 0 0 1rem #151913; }
+.tile.shadow { background: #2a3026; color: #eee6d1; border-color: #555d4e; box-shadow: inset 0 0 1rem #151913; }
 .tile.shadow:hover:enabled { background: #424a39; }
 .tile.shadow:disabled { opacity: 1; }
 .tile.active { box-shadow: inset 0 0 0 2px #f3cb81; }
