@@ -41,6 +41,14 @@ function webURL(input, base) {
   return url;
 }
 
+function readImage(image, url) {
+  if (image === undefined) return null;
+  if (typeof image !== "string" || !image.trim()) {
+    throw new Error("An adventure image must be a nonempty URL or file path.");
+  }
+  return webURL(image, url).href;
+}
+
 function validId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value);
 }
@@ -99,14 +107,11 @@ function readAdventure(data, url) {
         throw new Error("Invalid tile description, GM notes, or links.");
       }
       const image = tile.image ?? (tile.kind === "corridor" ? floor.corridorImage ?? data.corridorImage : undefined);
-      if (image !== undefined && (typeof image !== "string" || !image.trim())) {
-        throw new Error("Invalid location image.");
-      }
       const record = {
         ...tile,
         floorId: floor.id,
         description: tile.description ?? (tile.kind === "corridor" ? "A stone corridor." : "A room in the dungeon."),
-        image: image ? webURL(image, url).href : null
+        image: readImage(image, url)
       };
       tiles.set(record.id, record);
       floorTiles.push(record);
@@ -167,6 +172,19 @@ function readAdventure(data, url) {
     }
   }
 
+  const imageDefaults = data.markerImages ?? {};
+  if (typeof imageDefaults !== "object" || Array.isArray(imageDefaults)) {
+    throw new Error("Marker images must be keyed by token type.");
+  }
+  const markerImages = new Map();
+  for (const [type, art] of Object.entries(imageDefaults)) {
+    if (!Object.hasOwn(marker, type) || !art?.image ||
+        (art.imageAlt !== undefined && typeof art.imageAlt !== "string")) {
+      throw new Error(`Invalid image default for marker type "${type}".`);
+    }
+    markerImages.set(type, { image: readImage(art.image, url), imageAlt: art.imageAlt });
+  }
+
   const entities = new Map();
   for (const entity of data.entities ?? []) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
@@ -179,7 +197,7 @@ function readAdventure(data, url) {
     entities.set(entity.id, {
       ...entity,
       fixed: entity.type === "room" || entity.fixed === true,
-      image: entity.image ? webURL(entity.image, url).href : null
+      image: readImage(entity.image || undefined, url)
     });
   }
   const defaultRevealed = data.floors.flatMap((floor, index) => {
@@ -187,7 +205,7 @@ function readAdventure(data, url) {
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
     return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
   });
-  return { id: data.id, title: data.title, floors, tiles, neighbors, secrets, secretTiles, entities, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
+  return { id: data.id, title: data.title, floors, tiles, neighbors, secrets, secretTiles, entities, markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
 }
 
 function initialState() {
@@ -279,7 +297,7 @@ function editedMarker(entity) {
   if (!entity || !Object.hasOwn(state.markerEdits, entity.id)) return entity;
   const details = state.markerEdits[entity.id];
   const { name, type, description, image } = details;
-  const imageAlt = image === entity.image ? entity.imageAlt : undefined;
+  const imageAlt = image === entity.image && (image || type === entity.type) ? entity.imageAlt : undefined;
   return { ...entity, name, type, description, image, imageAlt, trigger: details.trigger, trapState: details.trapState };
 }
 
@@ -636,10 +654,12 @@ function updateDetails() {
   ui.entity.value = entity?.id ?? "";
   ui.description.textContent = entity?.description ?? "";
   ui.notes.value = entity ? state.notes[entity.id] : "";
-  ui.portrait.hidden = !entity?.image;
-  if (entity?.image) {
-    ui.portrait.alt = entity.imageAlt || entity.name;
-    if (ui.portrait.src !== entity.image) ui.portrait.src = entity.image;
+  const defaultArt = adventure.markerImages.get(entity?.type);
+  const image = entity?.image ?? defaultArt?.image;
+  ui.portrait.hidden = !image;
+  if (image) {
+    ui.portrait.alt = entity.imageAlt || (!entity.image && defaultArt?.imageAlt) || entity.name;
+    if (ui.portrait.src !== image) ui.portrait.src = image;
   } else {
     ui.portrait.removeAttribute("src");
   }

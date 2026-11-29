@@ -31,6 +31,18 @@ Bounds are drawing coordinates measured from the top left of a floor. They can b
 To convert a version 1 adventure, define room and corridor tiles for each floor, replace each entity's starting coordinates with its tile ID, and set the starting fog on individual tiles. For the bundled adventure, prior saves at the same URL carry forward notes and mapped marker locations. A previously revealed square reveals the whole tile containing it. Authors converting an adventure can set `migrateGridSave: true` when the first floor's tile bounds still match the original grid coordinates.
 
 
+### Token images
+
+Use `image` and `imageAlt` on a token, just as on a tile. Paths are relative to `adventure.json`. For shared art, add an optional top-level `markerImages` object keyed by token type, with the same two fields. An individual image takes precedence over its type’s default. The shared image also applies to tokens created during play. Token images appear in the GM Inspector.
+
+```json
+{
+  "markerImages": {
+    "party": { "image": "images/party.webp", "imageAlt": "The company’s banner" }
+  }
+}
+```
+
 ### Secret doors and passages
 
 Add an optional top-level `secrets` list to the adventure manifest. Each entry has a unique `id`, a display `name`, and an ordered `path` of tile IDs. Two IDs define a secret door. Put unique, initially unexplored corridor tiles between the two endpoints to make a secret passage. Passage interiors cannot be floor ingress tiles. Secret routes control their own fog connections, including where tile edges touch.
