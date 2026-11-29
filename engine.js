@@ -25,6 +25,7 @@ let placingOn;
 let history = [];
 let tileButtons = [];
 let pendingLoad;
+let suppressLongPressClick = false;
 
 function webURL(input, base) {
   const url = new URL(input, base);
@@ -201,7 +202,7 @@ function restoreState(manifestURL) {
     }
   }
   if (Array.isArray(saved.removedMarkers)) {
-    fresh.removedMarkers = [...new Set(saved.removedMarkers.filter(id => adventure.entities.has(id) && !adventure.entities.get(id).fixed))];
+    fresh.removedMarkers = [...new Set(saved.removedMarkers.filter(id => occupiedIds.has(id) && !adventure.entities.get(id)?.fixed))];
   }
   for (const id of occupiedIds) {
     const oldPosition = saved.positions?.[id];
@@ -214,7 +215,7 @@ function restoreState(manifestURL) {
 
 function sessionMarkers() {
   const removed = new Set(state.removedMarkers);
-  return [...adventure.entities.values()].filter(entity => !removed.has(entity.id)).concat(state.addedMarkers);
+  return [...adventure.entities.values(), ...state.addedMarkers].filter(entity => !removed.has(entity.id));
 }
 
 function sessionMarker(id) {
@@ -337,8 +338,7 @@ function updateTileMarkers(entities) {
     button.type = "button";
     button.textContent = entity.name;
     button.addEventListener("click", () => {
-      selectLocation(selectedTile, entity.id);
-      ui.entity.focus();
+      inspectMarker(selectedTile, entity.id);
     });
     item.append(button);
     if (entity.description) {
@@ -396,6 +396,11 @@ function selectLocation(id, entityId) {
   updateMap();
 }
 
+function inspectMarker(tile, id) {
+  selectLocation(tile, id);
+  ui["detail-title"].focus();
+}
+
 function selectFloor(id) {
   activeFloor = id;
   ui.floor.value = id;
@@ -426,7 +431,8 @@ function actOnTile(id, clickedEntity) {
     }
     selectLocation(id, moving);
   } else if (explored) {
-    selectLocation(id, clickedEntity);
+    if (clickedEntity) inspectMarker(id, clickedEntity);
+    else selectLocation(id, undefined);
   } else {
     changeExploration(id, true);
   }
@@ -455,7 +461,9 @@ function showTileActions(id, clickedEntity) {
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
     for (const entity of sessionMarkers()) {
-      if (entity.fixed || state.positions[entity.id] !== id || (clickedEntity && clickedEntity !== entity.id)) continue;
+      if (state.positions[entity.id] !== id || (clickedEntity && clickedEntity !== entity.id)) continue;
+      addAction(`Inspect ${entity.name}`, () => inspectMarker(id, entity.id));
+      if (entity.fixed) continue;
       addAction(`Move ${entity.name}`, () => {
         selectLocation(id, entity.id);
         setMoving(entity.id);
@@ -524,10 +532,18 @@ ui["marker-form"].addEventListener("submit", event => {
   selectLocation(placingOn, id);
 });
 
+// A long press can open the dialog beneath the finger before the touch ends.
+document.addEventListener("pointerdown", () => { suppressLongPressClick = false; }, true);
+document.addEventListener("click", event => {
+  if (!suppressLongPressClick || !event.detail) return;
+  suppressLongPressClick = false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+
 function bindTileActions(button, id) {
   let press;
   let timer;
-  let suppressTapUntil = 0;
   const clickedMarker = event => event.target.closest("[data-entity]")?.dataset.entity;
 
   function cancelPress() {
@@ -536,14 +552,14 @@ function bindTileActions(button, id) {
   }
 
   button.addEventListener("click", event => {
-    if ((event.detail && performance.now() < suppressTapUntil) || ui["tile-actions"].open) return;
+    if (ui["tile-actions"].open) return;
     actOnTile(id, clickedMarker(event));
   });
   button.addEventListener("contextmenu", event => {
     if (playerView) return;
     event.preventDefault();
+    if (press || event.pointerType === "touch") suppressLongPressClick = true;
     cancelPress();
-    if (event.pointerType === "touch") suppressTapUntil = performance.now() + 1000;
     showTileActions(id, clickedMarker(event));
   });
   button.addEventListener("keydown", event => {
@@ -552,12 +568,11 @@ function bindTileActions(button, id) {
     showTileActions(id);
   });
   button.addEventListener("pointerdown", event => {
-    suppressTapUntil = 0;
     if (playerView || event.pointerType === "mouse" || !event.isPrimary || event.button !== 0) return;
     press = { x: event.clientX, y: event.clientY, id: event.pointerId };
     const entity = clickedMarker(event);
     timer = setTimeout(() => {
-      suppressTapUntil = performance.now() + 1000;
+      suppressLongPressClick = true;
       cancelPress();
       showTileActions(id, entity);
     }, 500);
@@ -646,9 +661,11 @@ ui.view.addEventListener("click", () => {
   ui.view.textContent = playerView ? "Back to GM view" : "Show players";
   if (playerView) {
     selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
+  } else {
+    updateMap();
+    updateTileMarkers(sessionMarkers());
   }
   setMoving(undefined);
-  updateTileMarkers(sessionMarkers());
 });
 ui.entity.addEventListener("change", () => {
   const id = ui.entity.value;
@@ -685,12 +702,28 @@ ui.undo.addEventListener("click", () => {
   refreshSelection();
   saveState("Change undone");
 });
-ui.reset.addEventListener("click", () => {
-  if (!confirm("Reset fog, markers, and GM notes for this adventure?")) return;
+ui["restore-fog"].addEventListener("click", () => {
   recordChange();
-  state = initialState();
+  state.revealed = [...adventure.defaultRevealed];
   refreshSelection();
-  saveState("Session reset");
+  saveState("Fog restored");
+});
+
+ui["clear-markers"].addEventListener("click", () => {
+  const movable = sessionMarkers().filter(entity => !entity.fixed);
+  if (!movable.length || !confirm("Clear all movable tokens, flags, pins, and stickers?")) return;
+  recordChange();
+  state.removedMarkers.push(...movable.map(entity => entity.id));
+  refreshSelection();
+  saveState("Tokens and flags cleared");
+});
+
+ui["reset-notes"].addEventListener("click", () => {
+  if (!Object.values(state.notes).some(Boolean) || !confirm("Erase all GM notes for this adventure?")) return;
+  recordChange();
+  state.notes = Object.fromEntries(Object.keys(state.notes).map(id => [id, ""]));
+  refreshSelection();
+  saveState("GM notes reset");
 });
 
 const requestedManifest = new URLSearchParams(location.search).get("adventure")?.trim();

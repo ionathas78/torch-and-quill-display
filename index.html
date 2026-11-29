@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=fixed-landmarks">
-<script type="module" src="./engine.js?v=fixed-landmarks"></script>
+<link rel="stylesheet" href="./style.css?v=inspect-and-reset">
+<script type="module" src="./engine.js?v=inspect-and-reset"></script>
 </head>
 <body>
 <header class="masthead">
@@ -21,7 +21,13 @@
   <div id="workspace" class="workspace" hidden>
     <section class="table" aria-label="Adventure map">
       <div class="toolbar" data-gm-only>
-        <div class="tools"><button id="undo" type="button" disabled>Undo</button><button id="reset" type="button">Reset</button><button id="cancel-move" type="button" hidden>Cancel move</button></div>
+        <div class="tools">
+          <button id="undo" type="button" disabled>Undo</button>
+          <button id="restore-fog" type="button">Restore Fog</button>
+          <button id="clear-markers" type="button">Clear Tokens and Flags</button>
+          <button id="reset-notes" type="button">Reset GM Notes</button>
+          <button id="cancel-move" type="button" hidden>Cancel move</button>
+        </div>
       </div>
       <div class="map-controls" data-gm-only>
         <label for="floor">Dungeon floor</label>
@@ -31,7 +37,7 @@
       <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
     </section>
     <aside aria-labelledby="detail-title">
-      <h2 id="detail-title">Inspector</h2>
+      <h2 id="detail-title" tabindex="-1">Inspector</h2>
       <h3 id="location" class="location" hidden></h3>
       <img id="location-art" hidden alt="">
       <p id="location-description"></p>
