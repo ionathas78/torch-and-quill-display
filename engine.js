@@ -215,6 +215,23 @@ function shadowTiles(revealed) {
   return shadows;
 }
 
+function fitTileName(label, fullName) {
+  label.textContent = fullName;
+  if (label.scrollWidth > label.clientWidth) {
+    label.textContent = fullName.split(/[\s-]+/u).map(word => [...word][0]).join("");
+  }
+}
+
+function fitMapLabels() {
+  for (const { button, tile } of tileButtons) {
+    const label = button.querySelector(".tile-name");
+    if (label) fitTileName(label, tile.name);
+  }
+}
+
+new ResizeObserver(fitMapLabels).observe(ui.map);
+window.addEventListener("resize", fitMapLabels);
+
 function updateMap() {
   const revealed = new Set(state.revealed);
   const shadows = shadowTiles(revealed);
@@ -240,7 +257,7 @@ function updateMap() {
     button.setAttribute("aria-label", [tile.name, ...entities.map(entity => entity.name)].join(" · "));
     const name = document.createElement("span");
     name.className = "tile-name";
-    name.textContent = tile.name;
+    name.title = tile.name;
     const badges = document.createElement("span");
     badges.className = "markers";
     for (const entity of entities) {
@@ -252,6 +269,7 @@ function updateMap() {
       badges.append(badge);
     }
     button.replaceChildren(name, badges);
+    fitTileName(name, tile.name);
   }
 }
 
