@@ -122,6 +122,13 @@ export class Session {
     });
   }
 
+  explorationActions() {
+    return this.#changeLog.slice(0, this.#cursor)
+      .map(entry => entry.action)
+      .filter(action => action.type === "reveal-tile" || (action.type === "move-marker" && action.category === "party"))
+      .map(action => ({ ...action }));
+  }
+
   moveMarker(id, destination) {
     const entity = this.marker(id);
     const from = this.#state.positions[id];

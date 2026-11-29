@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=wandering-monsters">
-<script type="module" src="./engine.js?v=session-structure"></script>
+<link rel="stylesheet" href="./style.css?v=session-recap">
+<script type="module" src="./engine.js?v=session-recap"></script>
 </head>
 <body>
 <header class="masthead">
@@ -24,6 +24,7 @@
         <div class="tools">
           <button id="undo" type="button" disabled>Undo</button>
           <button id="redo" type="button" disabled>Redo</button>
+          <button id="open-recap" type="button">Session recap</button>
           <button id="restore-fog" type="button">Restore Fog</button>
           <button id="clear-markers" type="button">Clear Tokens and Flags</button>
           <button id="reset-notes" type="button">Reset GM Notes</button>
@@ -81,6 +82,18 @@
       </section>
     </aside>
   </div>
+  <dialog id="session-recap" data-gm-only aria-labelledby="recap-title">
+    <form method="dialog">
+      <h2 id="recap-title">Session recap</h2>
+      <p id="recap-empty" hidden>No Party moves or tile reveals recorded yet.</p>
+      <textarea id="recap-text" aria-label="Exploration timeline" rows="10" readonly hidden></textarea>
+      <div class="tools">
+        <button id="copy-recap" type="button">Copy recap</button>
+        <button autofocus>Close</button>
+      </div>
+      <p id="recap-status" role="status"></p>
+    </form>
+  </dialog>
   <dialog id="tile-actions" aria-labelledby="action-title">
     <form method="dialog">
       <h2 id="action-title"></h2>

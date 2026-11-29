@@ -1,6 +1,7 @@
 import { marker, markerTypes, readAdventure, trapFields, trapStates, webURL } from "./adventure.js";
 import { checkWandering } from "./rules.js";
-import { Session } from "./session.js";
+import { Session } from "./session.js?v=session-recap";
+import { bindSessionRecap } from "./recap.js";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -659,6 +660,8 @@ ui["reset-notes"].addEventListener("click", () => {
   saveState("GM notes reset");
   refreshSelection();
 });
+
+bindSessionRecap(ui, () => !playerView && session ? { adventure, actions: session.explorationActions() } : undefined);
 
 const requestedManifest = new URLSearchParams(location.search).get("adventure")?.trim();
 ui.source.value = requestedManifest || defaultManifest;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { formatSessionRecap } from "../recap.js";
 import { readAdventure } from "../adventure.js";
 import { Session } from "../session.js";
 
@@ -44,4 +45,28 @@ test("a version 2 save made before Session can replay the same movement entry", 
   assert.equal(session.noteFor("party"), "Keep the group together.");
   assert.equal(session.positionOf("party"), "east-stairs");
   assert.deepEqual(JSON.parse(session.serialize()).changeLog.entries, oldLog);
+});
+
+test("the recap follows the cursor and separates Party movement from GM reveals", () => {
+  const session = new Session(adventure, manifestURL, emptyStorage);
+  assert.equal(formatSessionRecap(adventure, session.explorationActions()), "");
+  session.changeExploration("west-stairs", true);
+  session.editNote("party", "GM-only note outside the timeline.");
+  session.moveMarker("party", "west-stairs");
+  session.undo();
+
+  const undone = formatSessionRecap(adventure, session.explorationActions());
+  assert.match(undone, /1\. Revealed Western Stairwell \(Ground floor\)\./);
+  assert.doesNotMatch(undone, /moved|GM-only note/);
+
+  const restored = new Session(adventure, manifestURL, () => session.serialize());
+  restored.redo();
+  const redone = formatSessionRecap(adventure, restored.explorationActions());
+  assert.match(redone, /2\. The Company moved from Entry Passage \(Ground floor\) to Western Stairwell \(Ground floor\)\./);
+  restored.undo();
+  restored.changeExploration("toll-passage", true);
+  assert.equal(restored.canRedo, false);
+  const updated = formatSessionRecap(adventure, restored.explorationActions());
+  assert.match(updated, /2\. Revealed South Passage/);
+  assert.doesNotMatch(updated, /moved/);
 });

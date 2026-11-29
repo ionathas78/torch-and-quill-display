@@ -1,0 +1,47 @@
+function locationName(adventure, tileId) {
+  const tile = adventure.tiles.get(tileId);
+  if (!tile) return "an unknown location";
+  const floor = adventure.floors.get(tile.floorId);
+  return floor ? `${tile.name} (${floor.name})` : tile.name;
+}
+
+export function formatSessionRecap(adventure, actions) {
+  if (!actions.length) return "";
+  const timeline = actions.map((action, index) => {
+    const text = action.type === "reveal-tile"
+      ? `Revealed ${locationName(adventure, action.tile)}.`
+      : `${action.name || "Party"} moved from ${locationName(adventure, action.from)} to ${locationName(adventure, action.to)}.`;
+    return `${index + 1}. ${text}`;
+  });
+  return [`${adventure.title} — Session recap`, "", ...timeline].join("\n");
+}
+
+export function bindSessionRecap(ui, getRecap) {
+  const dialog = ui["session-recap"];
+  const text = ui["recap-text"];
+  const status = ui["recap-status"];
+
+  ui["open-recap"].addEventListener("click", () => {
+    const recap = getRecap();
+    if (!recap) return;
+    text.value = formatSessionRecap(recap.adventure, recap.actions);
+    text.hidden = !text.value;
+    ui["recap-empty"].hidden = Boolean(text.value);
+    ui["copy-recap"].hidden = !text.value;
+    status.textContent = "";
+    dialog.showModal();
+  });
+
+  ui["copy-recap"].addEventListener("click", async () => {
+    const recap = text.value;
+    try {
+      await navigator.clipboard.writeText(recap);
+      if (dialog.open && text.value === recap) status.textContent = "Recap copied.";
+    } catch {
+      if (!dialog.open || text.value !== recap) return;
+      text.focus();
+      text.select();
+      status.textContent = "Recap selected. Use your device’s Copy command.";
+    }
+  });
+}
