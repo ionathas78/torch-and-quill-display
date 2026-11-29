@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=session-recap">
-<script type="module" src="./engine.js?v=marker-editor"></script>
+<script type="module" src="./engine.js?v=inspector"></script>
 </head>
 <body>
 <header class="masthead">
@@ -45,7 +45,7 @@
       </div>
       <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
     </section>
-    <aside aria-labelledby="detail-title">
+    <aside id="inspector" aria-labelledby="detail-title">
       <h2 id="detail-title" tabindex="-1">Inspector</h2>
       <h3 id="location" class="location" hidden></h3>
       <img id="location-art" hidden alt="">

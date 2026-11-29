@@ -1,9 +1,10 @@
-import { marker, readAdventure, trapFields, trapStates, webURL } from "./adventure.js";
+import { readAdventure, trapFields, webURL } from "./adventure.js";
 import { checkWandering } from "./rules.js";
 import { Session } from "./session.js?v=session-recap";
 import { bindSessionRecap } from "./recap.js";
 import { MapView } from "./map-view.js";
 import { MarkerEditor } from "./marker-editor.js";
+import { Inspector } from "./inspector.js";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -25,6 +26,26 @@ const mapView = new MapView(ui.map, {
 });
 
 const markerEditor = new MarkerEditor(ui["marker-editor"], saveMarker);
+const inspector = new Inspector(ui.inspector, {
+  onInspect(id) {
+    inspectMarker(selectedTile, id);
+  },
+  onSelect(id) {
+    const tile = session.positionOf(id);
+    selectFloor(adventure.tiles.get(tile).floorId);
+    selectLocation(tile, id);
+  },
+  onEdit() {
+    const entity = session.marker(selectedId);
+    if (entity && !entity.fixed) markerEditor.open(session.positionOf(entity.id), entity);
+  },
+  onNoteInput(note) {
+    if (session.editNote(selectedId, note)) saveState();
+  },
+  onNoteBlur() {
+    session?.finishEditingNote();
+  }
+});
 
 function updateHistoryControls() {
   ui.undo.disabled = !session.canUndo;
@@ -55,73 +76,6 @@ function updateMap() {
   mapView.render({ revealed, shadows, markersByTile, selectedTile, playerView });
 }
 
-function updateSecretExits(tile) {
-  const list = ui["secret-exit-list"];
-  list.replaceChildren();
-  if (tile) {
-    for (const { secret, path } of session.discoveredRoutes()) {
-      const exit = path.at(-1);
-      const reachedExit = path.length === 2 || session.isExplored(path.at(-2));
-      if (tile.id !== path[0] && !(tile.id === exit && reachedExit)) continue;
-      const item = document.createElement("li");
-      item.textContent = secret.name;
-      list.append(item);
-    }
-  }
-  ui["secret-exits"].hidden = !list.childElementCount;
-}
-
-function updateImageVisibility(image) {
-  image.hidden = !image.complete || image.naturalWidth === 0;
-}
-
-function showInspectorImage(element, image, alt) {
-  element.alt = image ? alt : "";
-  if (!image) {
-    element.hidden = true;
-    element.removeAttribute("src");
-    return;
-  }
-  if (element.getAttribute("src") !== image) element.src = image;
-  updateImageVisibility(element);
-}
-
-function updateLocation() {
-  const tile = session.isExplored(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
-  updateSecretExits(tile);
-  const art = ui["location-art"];
-  const fog = !tile && selectedTile && session.shadowTiles().has(selectedTile);
-  ui.location.hidden = !tile && !fog;
-  ui.location.textContent = tile?.name ?? (fog ? "Fog" : "");
-  ui["location-description"].textContent = tile?.description ??
-    (fog ? "This location has not been explored." : "Select a location on the map.");
-  showInspectorImage(art, tile?.image, tile?.imageAlt || tile?.name);
-}
-
-function updateTileMarkers(entities) {
-  const visible = !playerView && session.isExplored(selectedTile);
-  const occupants = visible ? entities.filter(entity => entity.type !== "trap" && session.positionOf(entity.id) === selectedTile) : [];
-  const list = ui["tile-marker-list"];
-  list.replaceChildren();
-  ui["tile-markers"].hidden = occupants.length === 0;
-  for (const entity of occupants) {
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = entity.name;
-    button.addEventListener("click", () => {
-      inspectMarker(selectedTile, entity.id);
-    });
-    item.append(button);
-    if (entity.description) {
-      const description = document.createElement("p");
-      description.textContent = entity.description;
-      item.append(description);
-    }
-    list.append(item);
-  }
-}
-
 function renderEntryTrapAlert(labels = []) {
   ui["trap-entry-list"].replaceChildren(...labels.map(label => {
     const item = document.createElement("li");
@@ -143,70 +97,37 @@ function showEntryTrapAlert(traps) {
   }));
 }
 
-function updateTrapNotice(entities) {
-  const tile = selectedTile;
-  const traps = !playerView && session.isExplored(tile) ? session.trapsAt(tile, entities) : [];
-  ui["tile-trap-list"].replaceChildren(...traps.map(trap => {
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = trap.name;
-    button.addEventListener("click", () => inspectMarker(tile, trap.id));
-    item.append(button);
-    return item;
-  }));
-  ui["tile-traps"].hidden = !traps.length;
-}
-
-function updateInspectedTrap(entity) {
-  const trap = entity?.type === "trap" ? trapFields(entity) : undefined;
-  ui["trap-details"].hidden = !trap;
-  ui["inspected-trap-state"].textContent = trap ? trapStates[trap.trapState] : "";
-  ui["inspected-trigger-row"].hidden = !trap?.trigger;
-  ui["inspected-trap-trigger"].textContent = trap?.trigger ?? "";
-}
-
-function updateAdventureNotes(entity) {
-  const tile = session.isExplored(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
-  const records = playerView ? [] : [tile, entity].filter(record => record?.gmNotes?.trim());
-  const entries = ui["adventure-note-entries"];
-  entries.replaceChildren();
-  for (const record of records) {
-    const heading = document.createElement("h5");
-    heading.textContent = record.name;
-    const text = document.createElement("p");
-    text.textContent = record.gmNotes;
-    entries.append(heading, text);
+function revealedEntrances(tile) {
+  if (!tile) return [];
+  const names = [];
+  for (const { secret, path } of session.discoveredRoutes()) {
+    const exit = path.at(-1);
+    const reachedExit = path.length === 2 || session.isExplored(path.at(-2));
+    if (tile.id === path[0] || (tile.id === exit && reachedExit)) names.push(secret.name);
   }
-  ui["adventure-notes"].hidden = !records.length;
+  return names;
 }
 
-function updateDetails() {
-  updateLocation();
+function updateInspector() {
+  const tile = session.isExplored(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
   const entity = session.marker(selectedId);
   const entities = session.markers();
+  const showTileMarkers = tile && !playerView;
   renderEntryTrapAlert();
-  updateTrapNotice(entities);
-  updateAdventureNotes(entity);
-  updateInspectedTrap(entity);
-  updateTileMarkers(entities);
-  const options = new Option("Choose a marker", "");
-  options.disabled = true;
-  ui.entity.replaceChildren(options, ...entities.map(item =>
-    new Option(item.name, item.id)
-  ));
-  ui.entity.disabled = entities.length === 0;
-  ui["marker-category"].hidden = !entity;
-  ui["marker-category"].textContent = entity?.fixed && entity.type !== "room" ? "Fixed landmark" : entity ? marker[entity.type].label : "";
-  ui["edit-marker"].hidden = !entity || Boolean(entity.fixed);
-  ui.notes.disabled = !entity;
-  ui.entity.value = entity?.id ?? "";
-  ui.description.textContent = entity?.description ?? "";
-  ui.notes.value = entity ? session.noteFor(entity.id) : "";
-  const defaultArt = adventure.markerImages.get(entity?.type);
-  const image = entity?.image ?? defaultArt?.image;
-  const alt = entity?.imageAlt || (!entity?.image && defaultArt?.imageAlt) || entity?.name;
-  showInspectorImage(ui.portrait, image, alt);
+  inspector.render({
+    tile,
+    fog: !tile && selectedTile && session.shadowTiles().has(selectedTile),
+    secretExits: revealedEntrances(tile),
+    entity,
+    entities,
+    occupants: showTileMarkers ? entities.filter(entity =>
+      entity.type !== "trap" && session.positionOf(entity.id) === tile.id
+    ) : [],
+    traps: showTileMarkers ? session.trapsAt(tile.id, entities) : [],
+    adventureNotes: playerView ? [] : [tile, entity].filter(record => record?.gmNotes?.trim()),
+    note: entity ? session.noteFor(entity.id) : "",
+    markerArt: adventure.markerImages.get(entity?.type)
+  });
 }
 
 function setMoving(id) {
@@ -225,13 +146,13 @@ function setMoving(id) {
 function selectLocation(id, entityId) {
   selectedTile = id;
   selectedId = entityId;
-  updateDetails();
+  updateInspector();
   updateMap();
 }
 
 function inspectMarker(tile, id) {
   selectLocation(tile, id);
-  ui["detail-title"].focus();
+  inspector.focus();
 }
 
 function selectFloor(id) {
@@ -362,11 +283,6 @@ function removeMarker(id, tile) {
   selectLocation(tile, undefined);
 }
 
-ui["edit-marker"].addEventListener("click", () => {
-  const entity = session.marker(selectedId);
-  if (entity && !entity.fixed) markerEditor.open(session.positionOf(entity.id), entity);
-});
-
 function saveMarker(tile, markerId, details) {
   if (markerId) {
     if (session.editMarker(markerId, details)) saveState("Marker updated");
@@ -402,7 +318,7 @@ async function loadAdventure(input) {
     ui.floor.replaceChildren(...Array.from(adventure.floors.values(), floor => new Option(floor.name, floor.id)));
     selectFloor(entryFloor.id);
     setMoving(undefined);
-    updateDetails();
+    updateInspector();
     ui.workspace.hidden = false;
     ui.view.hidden = false;
     updateHistoryControls();
@@ -432,27 +348,11 @@ ui.view.addEventListener("click", () => {
   if (playerView) {
     selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
   } else {
-    updateDetails();
+    updateInspector();
     updateMap();
   }
   setMoving(undefined);
 });
-ui.entity.addEventListener("change", () => {
-  const id = ui.entity.value;
-  const tile = session.positionOf(id);
-  selectFloor(adventure.tiles.get(tile).floorId);
-  selectLocation(tile, id);
-});
-for (const image of [ui.portrait, ui["location-art"]]) {
-  image.addEventListener("load", () => updateImageVisibility(image));
-  image.addEventListener("error", () => updateImageVisibility(image));
-}
-
-ui.notes.addEventListener("blur", () => session?.finishEditingNote());
-ui.notes.addEventListener("input", () => {
-  if (session.editNote(selectedId, ui.notes.value)) saveState();
-});
-
 function refreshSelection() {
   if (selectedId && !session.marker(selectedId)) selectedId = undefined;
   if (selectedId) {
@@ -460,7 +360,7 @@ function refreshSelection() {
     selectFloor(adventure.tiles.get(selectedTile).floorId);
   }
   setMoving(undefined);
-  updateDetails();
+  updateInspector();
   updateMap();
 }
 
