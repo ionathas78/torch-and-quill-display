@@ -86,6 +86,16 @@
       "description": "A large brown rat nests among the remains of the guardroom benches."
     },
     {
+      "id": "toll-purse",
+      "name": "Tollkeeper’s Purse",
+      "type": "sticker",
+      "tile": "toll-room",
+      "description": "A worn leather purse holds a few silver toll coins.",
+      "gmNotes": "The purse is tucked beneath the old tally book.",
+      "image": "./toll-purse.webp",
+      "imageAlt": "A worn leather purse spills silver coins onto stone flagstones."
+    },
+    {
       "id": "stair-trap",
       "name": "False Tread",
       "type": "trap",
