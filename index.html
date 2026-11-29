@@ -49,10 +49,6 @@
       <h3 id="location" class="location" hidden></h3>
       <img id="location-art" hidden alt="">
       <p id="location-description"></p>
-      <section id="tile-traps" data-gm-only aria-labelledby="tile-traps-title" hidden>
-        <h4 id="tile-traps-title">Trap present</h4>
-        <ul id="tile-trap-list"></ul>
-      </section>
       <section id="secret-exits" aria-labelledby="secret-exits-title" hidden>
         <h4 id="secret-exits-title">Revealed entrances</h4>
         <ul id="secret-exit-list"></ul>
@@ -72,6 +68,10 @@
           <div id="inspected-trigger-row"><dt>Trigger</dt><dd id="inspected-trap-trigger"></dd></div>
         </dl>
         <button id="edit-marker" type="button" hidden>Edit marker</button>
+        <section id="tile-traps" aria-labelledby="tile-traps-title" hidden>
+          <h4 id="tile-traps-title">Trap present</h4>
+          <ul id="tile-trap-list"></ul>
+        </section>
         <label for="notes">GM notes</label>
         <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
       </section>
