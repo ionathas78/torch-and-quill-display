@@ -37,6 +37,10 @@ export class CharacterRoller {
     ui["character-race"].addEventListener("change", () => this.#refreshChoices());
     ui["character-class"].addEventListener("change", () => this.#refreshChoices());
     ui["character-image"].addEventListener("input", event => event.target.setCustomValidity(""));
+    ui["character-image"].addEventListener("change", () => this.#updatePortrait());
+    const preview = ui["character-preview"];
+    preview.addEventListener("load", () => { if (preview.hasAttribute("src")) preview.hidden = false; });
+    preview.addEventListener("error", () => { preview.hidden = true; });
     ui["character-name"].addEventListener("input", event => event.target.setCustomValidity(""));
     ui["character-form"].addEventListener("submit", event => {
       event.preventDefault();
@@ -52,7 +56,9 @@ export class CharacterRoller {
     ui["character-form"].reset();
     ui["character-name"].setCustomValidity("");
     ui["character-image"].setCustomValidity("");
-    ui["character-title"].textContent = `Roll a character for ${party.name}`;
+    ui["character-party"].textContent = party.name;
+    this.#updatePortrait();
+    ui["character-scores"].hidden = true;
     ui["character-result"].textContent = "";
     ui["character-choices"].hidden = true;
     ui["character-join"].disabled = true;
@@ -65,7 +71,7 @@ export class CharacterRoller {
     this.#ui["character-roll"].textContent = this.#rolled.length ? "Reroll scores" : "Roll scores";
     this.#ui["character-method-help"].textContent = method === "I"
       ? "Roll 3d6 for each ability, in order."
-      : "Roll 4d6 six times, drop the lowest die each time, and assign the six totals.";
+      : "Roll 4d6 six times, drop each lowest die, then swap scores to assign them.";
   }
 
   #roll() {
@@ -77,6 +83,7 @@ export class CharacterRoller {
     this.#onRoll("Character ability scores", `Method ${method} · ${notation} · ${results}`);
     this.#ui["character-result"].textContent = `Method ${method} · ${notation}`;
     this.#ui["character-choices"].hidden = false;
+    this.#ui["character-scores"].hidden = false;
     this.#renderScores(method);
     this.#updateRollControls();
     this.#refreshChoices();
@@ -86,7 +93,15 @@ export class CharacterRoller {
     const rows = Object.entries(abilities).map(([key, label], index) => {
       const row = document.createElement("div");
       const name = document.createElement(method === "V" ? "label" : "span");
-      name.textContent = label;
+      const fullName = document.createElement("span");
+      fullName.className = "character-ability-name";
+      fullName.textContent = label;
+      const abbreviation = document.createElement("abbr");
+      abbreviation.className = "character-ability-short";
+      abbreviation.title = label;
+      abbreviation.setAttribute("aria-hidden", "true");
+      abbreviation.textContent = key.toUpperCase();
+      name.append(fullName, abbreviation);
       const adjusted = document.createElement("span");
       adjusted.dataset.adjustedAbility = key;
       if (method === "I") {
@@ -97,7 +112,7 @@ export class CharacterRoller {
         const select = document.createElement("select");
         select.id = `character-score-${key}`;
         name.htmlFor = select.id;
-        this.#rolled.forEach(({ score }, slot) => select.add(new Option(`${score} · Roll ${slot + 1}`, slot)));
+        this.#rolled.forEach(({ score }, slot) => select.add(new Option(`${score} · #${slot + 1}`, slot)));
         select.value = index;
         select.addEventListener("change", () => {
           const slot = Number(select.value);
@@ -138,6 +153,19 @@ export class CharacterRoller {
       : !hasEligibleClass ? "No class qualifies. Reassign or reroll the scores."
       : qualifiesForExceptionalStrength(scores, race.value, chosenClass.value) ? "Exceptional Strength will be rolled when this PC joins." : "";
     ui["character-join"].disabled = !chosenClass.value;
+  }
+
+  #updatePortrait() {
+    const preview = this.#ui["character-preview"];
+    preview.hidden = true;
+    preview.removeAttribute("src");
+    const value = this.#ui["character-image"].value;
+    if (!value) return;
+    try {
+      preview.src = webURL(value).href;
+    } catch {
+      // Joining the party reports invalid portrait URLs.
+    }
   }
 
   #join() {

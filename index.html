@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=character-roller">
-<script type="module" src="./engine.js?v=character-options"></script>
+<link rel="stylesheet" href="./style.css?v=recruitment-hall">
+<script type="module" src="./engine.js?v=recruitment-hall"></script>
 </head>
 <body>
 <header class="masthead">
@@ -154,28 +154,43 @@
   </dialog>
   <dialog id="character-roller" aria-labelledby="character-title">
     <form id="character-form">
-      <h2 id="character-title"></h2>
-      <label for="character-method">AD&amp;D 2e rolling method</label>
-      <select id="character-method" aria-describedby="character-method-help">
-        <option value="V">Method V · 4d6, drop lowest</option>
-        <option value="I">Method I · 3d6 in order</option>
-      </select>
-      <p id="character-method-help"></p>
-      <button id="character-roll" type="button">Roll scores</button>
-      <p id="character-result" role="status"></p>
-      <div id="character-choices" hidden>
-        <div id="character-scores" aria-label="Ability scores" role="group"></div>
-        <label for="character-race">Race</label>
-        <select id="character-race" required></select>
-        <label for="character-class">Class</label>
-        <select id="character-class" required></select>
-        <p id="character-feedback" role="status"></p>
-        <label for="character-name">Character name</label>
-        <input id="character-name" maxlength="80" required>
-        <label for="character-image">Portrait URL (optional)</label>
-        <input id="character-image" type="url">
+      <header class="recruitment-header">
+        <h2 id="character-title">Recruitment Hall</h2>
+        <p id="character-party"></p>
+      </header>
+      <div class="recruitment-panels">
+        <section class="recruitment-panel" aria-labelledby="character-abilities-title">
+          <h3 id="character-abilities-title">Ability scores</h3>
+          <label for="character-method">AD&amp;D 2e rolling method</label>
+          <select id="character-method" aria-describedby="character-method-help">
+            <option value="V">Method V · 4d6, drop lowest</option>
+            <option value="I">Method I · 3d6 in order</option>
+          </select>
+          <p id="character-method-help"></p>
+          <p id="character-result" role="status"></p>
+          <div id="character-scores" aria-label="Rolled ability scores" role="group" hidden></div>
+          <button id="character-roll" type="button">Roll scores</button>
+        </section>
+        <section id="character-choices" class="recruitment-panel" aria-labelledby="character-record-title" hidden>
+          <div class="recruitment-record-heading">
+            <h3 id="character-record-title">Character record</h3>
+            <div class="recruitment-portrait">
+              <img id="character-preview" alt="Character portrait preview" hidden>
+              <span>No portrait</span>
+            </div>
+          </div>
+          <label for="character-race">Race</label>
+          <select id="character-race" required></select>
+          <label for="character-class">Class</label>
+          <select id="character-class" required></select>
+          <p id="character-feedback" role="status"></p>
+          <label for="character-name">Character name</label>
+          <input id="character-name" maxlength="80" required>
+          <label for="character-image">Portrait URL (optional)</label>
+          <input id="character-image" type="url">
+        </section>
       </div>
-      <div class="tools">
+      <div class="tools recruitment-actions">
         <button id="character-join" type="submit" disabled>Join the Party</button>
         <button id="character-cancel" type="button">Cancel</button>
       </div>
