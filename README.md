@@ -93,9 +93,13 @@ For additional entrances and exits, or to mark a stairway without an ordinary cr
 
 When Party or PC markers occupy an explored stair tile, its action menu offers **Go Up Stairs** or **Go Down Stairs**. The group travels together and the destination is explored. When they occupy an entrance or exit tile, **Exit** takes that group off the map. Undo restores the group to the exit.
 
+### Party roster
+
+Select a PC token on the same tile as a Party token and choose **Rejoin Party**. If multiple parties share the tile, choose a party by name. The PC stays in that party’s roster while it travels and its individual token comes off the map. Select the Party token and choose **Detach [PC name]** to place that PC on the party’s current tile. Both commands are available in the GM Inspector and the right-click or long-press menu. The roster, PC details, and notes are saved in the browser, and both commands support Undo and Redo. Removing a Party token or changing its type puts its roster back on that tile.
+
 ### Restarting an adventure
 
-**Restart Adventure** restores adventure markers, including defeated monsters and resolved traps. The current Party returns to the first floor’s entry with its name and edits. If a party has left through an exit, it can return there as well. When no Party marker remains, the adventure’s original Party marker is restored. PC markers are folded into the Party and disappear from the map, including PCs added during play. Other added markers keep their positions and states. The GM’s notes, rolls, awards, and map exploration stay in the session. The opening plays again, and Undo can reverse the marker reset in one step.
+**Restart Adventure** restores adventure markers, including defeated monsters and resolved traps. The current Party returns to the first floor’s entry with its name and edits. If a party has left through an exit, it can return there as well. When no Party marker remains, the adventure’s original Party marker is restored. Movable PC markers, including ones added during play, return to a Party roster. They can be detached again at the entry with their details and notes intact. Other added markers keep their positions and states. The GM’s notes, rolls, awards, and map exploration stay in the session. The opening plays again, and Undo can reverse the marker reset in one step.
 
 ### Opening and closing sequences
 

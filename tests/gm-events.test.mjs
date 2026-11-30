@@ -190,6 +190,7 @@ test("restart returns a renamed party, folds away PCs, and restores authored enc
   assert.equal(restored.marker("scout"), undefined);
   assert.equal(restored.marker("away-scout"), undefined);
   assert.equal(restored.noteFor("scout"), "Keep this note");
+  assert.deepEqual(restored.rosterFor("party").map(pc => pc.id), ["scout", "away-scout", "guest"]);
   assert.equal(restored.marker("cellar-rat-pack").type, "monster");
   assert.equal(restored.marker("stair-trap").trapState, "armed");
   assert.equal(restored.marker("guest"), undefined);
@@ -225,4 +226,100 @@ test("restart preserves an added replacement and restores the default only when 
   assert.equal(session.marker("party").name, "The Fellowship");
   assert.equal(session.positionOf("party"), "entry");
   assert.equal(session.marker("replacement"), undefined);
+});
+
+test("a PC rejoins a co-located party and detaches with their data after cross-floor travel and reload", () => {
+  const session = freshSession();
+  const pc = { id: "scout", type: "pc", name: "Scout", description: "Keeps watch", image: "https://example.test/scout.webp" };
+  session.addMarker(pc, "entry");
+  session.editMarker(pc.id, { ...pc, name: "Rowan" });
+  session.editNote(pc.id, "Carries the spare key");
+  session.changeExploration("west-stairs", true);
+  session.addMarker({ id: "away-party", type: "party", name: "Away Party", description: "", image: null }, "west-stairs");
+
+  assert.deepEqual(session.partiesToRejoin(pc.id).map(party => party.id), ["party"]);
+  assert.equal(session.rejoinParty(pc.id, "away-party"), false);
+  assert.equal(session.rejoinParty(pc.id, "party"), true);
+  assert.equal(session.marker(pc.id), undefined);
+  assert.equal(session.markers().some(entity => entity.id === pc.id), false);
+  assert.deepEqual(session.travelersAt("entry").map(marker => marker.id), ["party"]);
+  assert.equal(session.moveMarker(pc.id, "west-stairs"), undefined);
+  session.moveMarker("party", "west-stairs");
+  assert.ok(session.traverseStairs("west-stairs", "cellar-stairs"));
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.positionOf(pc.id), "cellar-stairs");
+  assert.equal(restored.detachPC("away-party", pc.id), false);
+  assert.equal(restored.detachPC("party", pc.id), true);
+  assert.equal(restored.positionOf(pc.id), "cellar-stairs");
+  assert.equal(restored.marker(pc.id).name, "Rowan");
+  assert.equal(restored.marker(pc.id).description, pc.description);
+  assert.equal(restored.marker(pc.id).image, pc.image);
+  assert.equal(restored.noteFor(pc.id), "Carries the spare key");
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker(pc.id), undefined);
+
+  const reloaded = new Session(adventure, url, () => restored.serialize());
+  assert.equal(reloaded.redo(), true);
+  assert.equal(reloaded.marker(pc.id).name, "Rowan");
+  for (let step = 0; step < 4; step += 1) assert.equal(reloaded.undo(), true);
+  assert.equal(reloaded.marker(pc.id).name, "Rowan");
+  assert.equal(reloaded.positionOf(pc.id), "entry");
+  assert.equal(reloaded.redo(), true);
+  assert.equal(reloaded.marker(pc.id), undefined);
+});
+
+test("party rosters survive exits and restart, while deleting or retyping a party frees its PCs", () => {
+  const session = freshSession();
+  const pc = { id: "scout", type: "pc", name: "Scout", description: "", image: null };
+  const backup = { id: "backup", type: "party", name: "Backup", description: "", image: null };
+  session.addMarker(pc, "entry");
+  session.addMarker(backup, "entry");
+  assert.deepEqual(session.partiesToRejoin(pc.id).map(party => party.id), ["party", backup.id]);
+  assert.equal(session.rejoinParty(pc.id, backup.id), true);
+  assert.equal(session.exitDungeon("entry"), true);
+  assert.equal(session.marker(pc.id), undefined);
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.restartAdventure(), true);
+  assert.equal(restored.rosterFor(backup.id)[0].id, pc.id);
+  assert.equal(restored.rosterFor("party").length, 0);
+  assert.equal(restored.editMarker(backup.id, { ...backup, type: "npc" }), true);
+  assert.equal(restored.marker(pc.id).name, pc.name);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.rosterFor(backup.id)[0].id, pc.id);
+  assert.equal(restored.removeMarker(backup.id), true);
+  assert.equal(restored.marker(pc.id).name, pc.name);
+  assert.equal(restored.positionOf(pc.id), "entry");
+  const afterRemoval = new Session(adventure, url, () => restored.serialize());
+  assert.equal(afterRemoval.undo(), true);
+  assert.equal(afterRemoval.rosterFor(backup.id)[0].id, pc.id);
+  assert.equal(afterRemoval.clearMarkers(), true);
+  assert.equal(afterRemoval.marker(pc.id), undefined);
+  assert.equal(afterRemoval.undo(), true);
+  assert.equal(afterRemoval.rosterFor(backup.id)[0].id, pc.id);
+});
+
+test("restart recovers PCs folded by the old restart without reviving manually deleted PCs", () => {
+  const draft = structuredClone(data);
+  for (const id of ["deleted", "scout"]) {
+    draft.entities.push({ id, name: id, type: "pc", tile: "entry", description: "" });
+  }
+  const prepared = readAdventure(draft, url);
+  const session = new Session(prepared, url, () => null);
+  session.editNote("scout", "Kept in the old save");
+  session.removeMarker("deleted");
+  const old = JSON.parse(session.serialize());
+  delete old.partyMembership;
+  old.removedMarkers.push("scout");
+  old.changeLog.entries.push({
+    action: { type: "restart-adventure" },
+    changes: [{ field: "removedMarkers", id: null, before: ["deleted"], after: ["deleted", "scout"] }]
+  });
+  old.changeLog.cursor += 1;
+  const restored = new Session(prepared, url, () => JSON.stringify(old));
+  assert.equal(restored.restartAdventure(), true);
+  assert.deepEqual(restored.rosterFor("party").map(pc => pc.id), ["scout"]);
+  assert.equal(restored.detachPC("party", "scout"), true);
+  assert.equal(restored.noteFor("scout"), "Kept in the old save");
+  assert.equal(restored.marker("deleted"), undefined);
 });

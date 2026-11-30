@@ -16,6 +16,7 @@ function initialState(adventure) {
     addedMarkers: [],
     removedMarkers: [],
     markerEdits: {},
+    partyMembership: {},
     positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
     notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
   };
@@ -50,6 +51,9 @@ function validChange(adventure, change) {
   if (field === "markerEdits") {
     return validId(id) && !adventure.entities.get(id)?.fixed &&
       values.every(value => value === null || validMarkerDetails(value));
+  }
+  if (field === "partyMembership") {
+    return validId(id) && values.every(value => value === null || validId(value) && value !== id);
   }
   if (field === "positions") {
     return validId(id) && !adventure.entities.get(id)?.fixed &&
@@ -120,7 +124,8 @@ export class Session {
   }
 
   positionOf(marker) {
-    return this.#state.positions[marker];
+    const carrier = Object.hasOwn(this.#state.partyMembership, marker) ? this.#state.partyMembership[marker] : marker;
+    return this.#state.positions[carrier];
   }
 
   noteFor(marker) {
@@ -241,9 +246,48 @@ export class Session {
     keys.delete("eventFieldsEdited");
     if (![...keys].some(key => JSON.stringify(next[key]) !== JSON.stringify(previous[key]))) return false;
     const changes = [this.#change("markerEdits", next, id)];
+    if (entity.type === "party" && next.type !== "party") {
+      changes.push(...this.rosterFor(id).flatMap(pc => this.#detachChanges(pc.id, id)));
+    }
     if (Object.hasOwn(this.#state.trapResolutions, id)) changes.push(this.#change("trapResolutions", null, id));
     this.#recordChange({ type: "edit-marker", marker: id }, changes);
     return true;
+  }
+
+  partiesToRejoin(id) {
+    const pc = this.marker(id);
+    if (pc?.type !== "pc" || pc.fixed) return [];
+    const tile = this.positionOf(id);
+    return this.travelersAt(tile).filter(entity => entity.type === "party");
+  }
+
+  rosterFor(partyId) {
+    if (this.marker(partyId)?.type !== "party") return [];
+    return Object.entries(this.#state.partyMembership)
+      .filter(([, carrier]) => carrier === partyId)
+      .map(([id]) => this.#storedMarker(id))
+      .filter(entity => entity?.type === "pc");
+  }
+
+  rejoinParty(pcId, partyId) {
+    if (!this.partiesToRejoin(pcId).some(party => party.id === partyId)) return false;
+    this.#recordChange({ type: "rejoin-party", marker: pcId, party: partyId }, [
+      this.#change("partyMembership", partyId, pcId)
+    ]);
+    return true;
+  }
+
+  detachPC(partyId, pcId) {
+    if (!this.rosterFor(partyId).some(pc => pc.id === pcId)) return false;
+    this.#recordChange({ type: "detach-pc", marker: pcId, party: partyId }, this.#detachChanges(pcId, partyId));
+    return true;
+  }
+
+  #detachChanges(pcId, partyId) {
+    return [
+      this.#change("partyMembership", null, pcId),
+      this.#change("positions", this.positionOf(partyId), pcId)
+    ];
   }
 
   #removalChanges(id) {
@@ -251,6 +295,7 @@ export class Session {
       ? this.#change("removedMarkers", [...this.#state.removedMarkers, id])
       : this.#change("addedMarkers", this.#state.addedMarkers.filter(item => item.id !== id));
     const changes = [changeMarkers, this.#change("positions", null, id), this.#change("notes", null, id)];
+    changes.push(...this.rosterFor(id).flatMap(pc => this.#detachChanges(pc.id, id)));
     if (Object.hasOwn(this.#state.markerEdits, id)) changes.push(this.#change("markerEdits", null, id));
     if (Object.hasOwn(this.#state.trapResolutions, id)) changes.push(this.#change("trapResolutions", null, id));
     return changes;
@@ -399,39 +444,58 @@ export class Session {
     return true;
   }
 
+  #previouslyFoldedPCs() {
+    const folded = new Set();
+    for (const { action, changes, inconsistent } of this.#changeLog.slice(0, this.#cursor)) {
+      if (inconsistent) continue;
+      const removal = changes.find(change => change.field === "removedMarkers");
+      if (!removal) continue;
+      for (const id of folded) if (!removal.after.includes(id)) folded.delete(id);
+      if (action.type === "restart-adventure") {
+        const before = new Set(removal.before);
+        for (const id of removal.after) if (!before.has(id)) folded.add(id);
+      }
+    }
+    return folded;
+  }
+
   restartAdventure() {
     const { entities, floors } = this.#adventure;
     const entry = floors.values().next().value.ingress;
     const authored = [...entities.values()];
-    const added = this.#state.addedMarkers.map(entity => this.#resolvedMarker(entity));
+    const records = [...authored, ...this.#state.addedMarkers].map(entity => this.#resolvedMarker(entity));
     const removed = new Set(this.#state.removedMarkers);
     // Departed parties can return. Deleted parties only return as the authored fallback.
-    const currentParties = [...authored.map(entity => this.#resolvedMarker(entity)), ...added]
-      .filter(entity => entity.type === "party" && !removed.has(entity.id));
+    const currentParties = records.filter(entity => entity.type === "party" && !entity.fixed && !removed.has(entity.id));
     const preservedParties = new Set(currentParties.map(entity => entity.id));
-    const fallback = currentParties.length ? undefined : authored.find(entity => entity.type === "party");
+    const fallback = currentParties.length ? undefined : authored.find(entity => entity.type === "party" && !entity.fixed);
     const parties = new Set([...preservedParties, ...(fallback ? [fallback.id] : [])]);
 
-    const collapse = new Set([
-      ...authored.filter(entity => ["pc", "party"].includes(entity.type)),
-      ...added.filter(entity => entity.type === "pc")
-    ].filter(entity => !parties.has(entity.id)).map(entity => entity.id));
-    const reset = authored.filter(entity => !collapse.has(entity.id) && !preservedParties.has(entity.id));
-    const returning = new Set([...reset.map(entity => entity.id), ...parties]);
+    const oldFolded = records.some(entity => entity.type === "pc" && removed.has(entity.id))
+      ? this.#previouslyFoldedPCs() : new Set();
+    const pcs = records.filter(entity => entity.type === "pc" && !entity.fixed && !parties.has(entity.id) &&
+      (!removed.has(entity.id) || oldFolded.has(entity.id)));
+    const pcIds = new Set(pcs.map(entity => entity.id));
+    const reset = authored.filter(entity => !["pc", "party"].includes(entity.type) &&
+      !pcIds.has(entity.id) && !preservedParties.has(entity.id));
+    if (fallback) reset.push(fallback);
+    const returning = new Set([...reset.map(entity => entity.id), ...parties, ...(parties.size ? pcIds : [])]);
 
     const changes = [];
-    const nextRemoved = new Set([...removed].filter(id => !returning.has(id)));
-    for (const id of collapse) nextRemoved.add(id);
-    if (nextRemoved.size !== removed.size || [...nextRemoved].some(id => !removed.has(id))) {
-      changes.push(this.#change("removedMarkers", [...nextRemoved]));
-    }
-    const departed = this.#state.departed.filter(id => !returning.has(id) && !collapse.has(id));
+    const nextRemoved = [...removed].filter(id => !returning.has(id));
+    if (nextRemoved.length !== removed.size) changes.push(this.#change("removedMarkers", nextRemoved));
+    const departed = this.#state.departed.filter(id => !returning.has(id));
     if (departed.length !== this.#state.departed.length) changes.push(this.#change("departed", departed));
 
+    for (const pc of pcs) {
+      const membership = Object.hasOwn(this.#state.partyMembership, pc.id) ? this.#state.partyMembership[pc.id] : null;
+      if (parties.has(membership)) continue;
+      const carrier = currentParties.find(party => this.positionOf(party.id) === this.positionOf(pc.id))?.id ??
+        parties.values().next().value ?? null;
+      if (membership !== carrier) changes.push(this.#change("partyMembership", carrier, pc.id));
+    }
     for (const id of parties) {
-      if (this.positionOf(id) !== entry && !entities.get(id)?.fixed) {
-        changes.push(this.#change("positions", entry, id));
-      }
+      if (this.positionOf(id) !== entry) changes.push(this.#change("positions", entry, id));
     }
     for (const entity of reset) {
       const { id } = entity;
@@ -450,8 +514,12 @@ export class Session {
   clearMarkers() {
     const movable = this.markers().filter(entity => !entity.fixed);
     if (!movable.length) return false;
-    const removed = [...this.#state.removedMarkers, ...movable.map(entity => entity.id)];
-    this.#recordChange({ type: "clear-markers" }, [this.#change("removedMarkers", removed)]);
+    const roster = movable.flatMap(entity => this.rosterFor(entity.id));
+    const removed = [...this.#state.removedMarkers, ...movable.map(entity => entity.id), ...roster.map(pc => pc.id)];
+    this.#recordChange({ type: "clear-markers" }, [
+      this.#change("removedMarkers", removed),
+      ...roster.map(pc => this.#change("partyMembership", null, pc.id))
+    ]);
     return true;
   }
 
@@ -502,6 +570,19 @@ export class Session {
     if (["edit-note", "edit-marker", "move-marker"].includes(type) && !this.marker(marker)) return undefined;
 
     const additions = entry.changes.find(change => change.field === "addedMarkers");
+    const membership = entry.changes.filter(change => change.field === "partyMembership" && change[direction] !== null);
+    if (membership.length) {
+      const records = new Map(this.#adventure.entities);
+      for (const entity of additions?.[direction] ?? this.#state.addedMarkers) records.set(entity.id, entity);
+      const edits = new Map(entry.changes.filter(change => change.field === "markerEdits")
+        .map(change => [change.id, change[direction]]));
+      const hasType = (id, type) => {
+        const entity = records.get(id);
+        const edit = edits.has(id) ? edits.get(id) : this.#state.markerEdits[id];
+        return entity && !entity.fixed && (edit?.type ?? entity.type) === type;
+      };
+      if (!membership.every(change => hasType(change.id, "pc") && hasType(change[direction], "party"))) return undefined;
+    }
     if (!additions) return entry.changes;
     const opposite = direction === "before" ? "after" : "before";
     const existing = new Set(additions[opposite].map(entity => entity.id));
@@ -541,11 +622,16 @@ export class Session {
   markers() {
     const removed = new Set([...this.#state.removedMarkers, ...this.#state.departed]);
     return [...this.#adventure.entities.values(), ...this.#state.addedMarkers]
-      .filter(entity => !removed.has(entity.id))
+      .filter(entity => !removed.has(entity.id) && !Object.hasOwn(this.#state.partyMembership, entity.id))
       .map(entity => this.#resolvedMarker(entity));
   }
 
   marker(id) {
+    if (Object.hasOwn(this.#state.partyMembership, id)) return undefined;
+    return this.#storedMarker(id);
+  }
+
+  #storedMarker(id) {
     if (this.#state.removedMarkers.includes(id) || this.#state.departed.includes(id)) return undefined;
     const entity = this.#adventure.entities.get(id) ?? this.#state.addedMarkers.find(item => item.id === id);
     return this.#resolvedMarker(entity);
@@ -633,6 +719,17 @@ export class Session {
       if (resolution === "disarmed" || resolution === "sprung") fresh.trapResolutions[id] = resolution;
       const edit = saved.markerEdits?.[id];
       if (!adventure.entities.get(id)?.fixed && validMarkerDetails(edit)) fresh.markerEdits[id] = edit;
+    }
+    const records = new Map([...adventure.entities.values(), ...fresh.addedMarkers].map(entity => [entity.id, entity]));
+    const removed = new Set(fresh.removedMarkers);
+    for (const [id, carrier] of Object.entries(saved.partyMembership ?? {})) {
+      const pc = records.get(id);
+      const party = records.get(carrier);
+      if (!pc || !party || id === carrier || pc.fixed || party.fixed || removed.has(id) || removed.has(carrier)) continue;
+      if ((Object.hasOwn(fresh.markerEdits, id) ? fresh.markerEdits[id].type : pc.type) === "pc" &&
+          (Object.hasOwn(fresh.markerEdits, carrier) ? fresh.markerEdits[carrier].type : party.type) === "party") {
+        fresh.partyMembership[id] = carrier;
+      }
     }
     return fresh;
   }

@@ -1,7 +1,7 @@
 import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=exit-scenes";
 import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=restart-party";
+import { Session } from "./session.js?v=party-roster";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
@@ -513,6 +513,29 @@ function completeRewardEvent(entity) {
 
 function markerCommands(entity) {
   if (!entity) return [];
+  if (entity.type === "pc") {
+    const parties = session.partiesToRejoin(entity.id);
+    return parties.map(party => ({
+      label: parties.length === 1 ? "Rejoin Party" : `Rejoin ${party.name}`,
+      run: () => {
+        if (!session.rejoinParty(entity.id, party.id)) return;
+        if (movingId === entity.id) setMoving(undefined);
+        selectLocation(session.positionOf(party.id), party.id);
+        saveState(`${entity.name} rejoined ${party.name}`);
+      }
+    }));
+  }
+  if (entity.type === "party") {
+    return session.rosterFor(entity.id).map(pc => ({
+      label: `Detach ${pc.name}`,
+      run: () => {
+        if (!session.detachPC(entity.id, pc.id)) return;
+        setMoving(undefined);
+        selectLocation(session.positionOf(pc.id), pc.id);
+        saveState(`${pc.name} detached from ${entity.name}`);
+      }
+    }));
+  }
   if (entity.type === "monster" && !entity.fixed) {
     return [{ label: "Defeat Monster", run: () => openRewardEvent(entity) }];
   }
