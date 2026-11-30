@@ -2,19 +2,21 @@ import { parseDice, rollDice } from "./event-data.js";
 
 // Starter equipment is a curated draw from the PHB, not a starting-gold purchase.
 // Damage uses the PHB weapon table (S/M, then Large). Mace is the footman’s mace.
+const flightArrows = { name: "flight arrows", quantity: 12 };
+
 const weaponList = {
   Club: { size: "M", melee: true, thrown: true, damage: ["1d6", "1d3"] },
   Dagger: { size: "S", melee: true, thrown: true, damage: ["1d4", "1d3"] },
   Dart: { size: "S", thrown: true, damage: ["1d3", "1d2"] },
   "Hand axe": { size: "M", melee: true, thrown: true, damage: ["1d6", "1d4"] },
-  "Long bow": { size: "L", missile: true, twoHands: true, ammunition: "flight arrows", elfBonus: true, damage: ["1d6"] },
+  "Long bow": { size: "L", missile: true, twoHands: true, ammunition: flightArrows, elfBonus: true, damage: ["1d6"] },
   "Long sword": { size: "M", melee: true, elfBonus: true, damage: ["1d8", "1d12"] },
   Mace: { size: "M", melee: true, damage: ["1d6+1", "1d6"] },
   Scimitar: { size: "M", melee: true, damage: ["1d8"] },
-  "Short bow": { size: "M", missile: true, twoHands: true, ammunition: "flight arrows", elfBonus: true, damage: ["1d6"] },
+  "Short bow": { size: "M", missile: true, twoHands: true, ammunition: flightArrows, elfBonus: true, damage: ["1d6"] },
   "Short sword": { size: "S", melee: true, elfBonus: true, damage: ["1d6", "1d8"] },
   Sickle: { size: "S", melee: true, damage: ["1d4+1", "1d4"] },
-  Sling: { size: "S", missile: true, ammunition: "sling bullets", damage: ["1d4+1", "1d6+1"] },
+  Sling: { size: "S", missile: true, ammunition: { name: "sling bullets", quantity: 10 }, damage: ["1d4+1", "1d6+1"] },
   Spear: { size: "M", melee: true, thrown: true, damage: ["1d6", "1d8"] },
   Staff: { size: "L", melee: true, twoHands: true, damage: ["1d6"] },
   "War hammer": { size: "M", melee: true, thrown: true, damage: ["1d4+1", "1d4"] }
@@ -34,7 +36,8 @@ const thiefExpendables = [
 ].map(name => ({ name }));
 
 function weaponDescription(weapon) {
-  return weapon.ammunition ? `${weapon.name} with ${weapon.ammunition}` : weapon.name;
+  const { name, ammunition } = weapon;
+  return ammunition ? `${name} with ${ammunition.quantity} ${ammunition.name}` : name;
 }
 
 // PHB Tables 1 and 2, limited to the values available at character creation.
@@ -88,7 +91,7 @@ function defenseAdjustment(dexterity) {
 
 function racialAttackBonus(race, weapon, ranged) {
   if (race === "Elf") return Number(Boolean(weapon.elfBonus));
-  return Number(race === "Halfling" && ranged && (weapon.thrown || weapon.ammunition === "sling bullets"));
+  return Number(race === "Halfling" && ranged && (weapon.thrown || weapon.ammunition?.name === "sling bullets"));
 }
 
 function pick(options, label, results, random) {

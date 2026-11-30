@@ -136,12 +136,12 @@ test("starter gear uses eligible weapons and armor, including for multiclass pri
   for (let index = 0; index < 100; index += 1) {
     const random = () => index / 100;
     const cleric = rollStartingGear("Fighter/Cleric", "Dwarf", scores, null, undefined, random);
-    assert.match(cleric.weapon, /^(Club|Mace|Sling with sling bullets|Staff|War hammer)$/);
+    assert.match(cleric.weapon, /^(Club|Mace|Sling with 10 sling bullets|Staff|War hammer)$/);
     const druid = rollStartingGear("Fighter/Druid", "Half-elf", scores, null, undefined, random);
     assert.match(druid.armor, /^(Padded|Leather|Hide) armor(?: and wooden shield)?$/);
     const wizard = rollStartingGear("Cleric/Illusionist", "Gnome", scores, null, "Illusionist", random);
     assert.equal(wizard.armor, "No armor");
-    assert.match(wizard.weapon, /^(Club|Mace|Sling with sling bullets|War hammer)$/);
+    assert.match(wizard.weapon, /^(Club|Mace|Sling with 10 sling bullets|War hammer)$/);
     const halfling = rollStartingGear("Fighter", "Halfling", scores, null, undefined, random);
     assert.doesNotMatch(halfling.weapon, /Long bow|Staff/);
     if (/Long sword|Hand axe/.test(halfling.weapon)) assert.equal(halfling.shield, false);
@@ -160,7 +160,7 @@ test("equipped AC and THAC0 include shield, race and ability bonuses for each at
   assert.match(elf.result, /Weapon d19 = 19/);
 
   const halfling = rollStartingGear("Thief", "Halfling", { str: 17, dex: 19 }, null, undefined, () => 0.999);
-  assert.equal(halfling.weapon, "Sling with sling bullets");
+  assert.equal(halfling.weapon, "Sling with 10 sling bullets");
   assert.equal(halfling.ranged, 16);
 
   const thrown = rollStartingGear("Mage", "Human", { str: 18, dex: 17 }, null, "Mage", () => 0);
@@ -217,7 +217,7 @@ test("fighters roll a distinct backup weapon and ranged-only primaries get melee
       assert.equal(item.label, "Secondary weapon");
       assert.notEqual(item.name, gear.weapon);
       if (race === "Halfling") assert.doesNotMatch(item.name, /Long bow|Staff/);
-      if (chosenClass === "Fighter/Cleric") assert.match(item.name, /^(Club|Mace|War hammer|Sling with sling bullets)$/);
+      if (chosenClass === "Fighter/Cleric") assert.match(item.name, /^(Club|Mace|War hammer|Sling with 10 sling bullets)$/);
       if (gear.melee === null) {
         backups.add(item.name);
         assert.doesNotMatch(item.name, /bow|sling|dart/i);
@@ -272,4 +272,14 @@ test("weapon damage codes add flat bonuses and account for target size and Stren
   for (const [percentile, bonus] of exceptional) {
     assert.equal(weaponDamageCode("Dagger", 18, percentile), `1d4+${bonus} S/M, 1d3+${bonus} L`);
   }
+});
+
+test("primary and backup ranged weapons include starter ammunition quantities", () => {
+  const scores = { str: 13, dex: 12 };
+  assert.equal(rollStartingGear("Fighter", "Human", scores, null, undefined, () => 0.3).weapon, "Long bow with 12 flight arrows");
+  assert.equal(rollStartingGear("Thief", "Human", scores, null, undefined, () => 0.55).weapon, "Short bow with 12 flight arrows");
+  assert.equal(rollStartingGear("Mage", "Human", scores, null, "Mage", () => 0.5).weapon, "Sling with 10 sling bullets");
+  assert.equal(rollStartingSecondary("Fighter", "Human", "Long sword", undefined, () => 0.4).name, "Long bow with 12 flight arrows");
+  assert.equal(rollStartingSecondary("Fighter", "Human", "Long sword", undefined, () => 0.77).name, "Sling with 10 sling bullets");
+  assert.equal(rollStartingGear("Mage", "Human", scores, null, "Mage", () => 0.25).weapon, "Dart");
 });

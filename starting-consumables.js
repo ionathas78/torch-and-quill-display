@@ -1,5 +1,5 @@
 import { rollDice } from "./event-data.js";
-import { rollSecondaryGear } from "./starting-gear.js?v=weapon-damage";
+import { rollSecondaryGear } from "./starting-gear.js?v=ammunition-count";
 import { firstLevelSpellsFor } from "./starting-spells.js?v=starting-consumables";
 
 const wizardScrolls = [
