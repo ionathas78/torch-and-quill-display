@@ -21,10 +21,17 @@ let playerView = false;
 let movingId;
 let pendingLoad;
 const settingsKey = "torch-and-quill:settings";
+const settingControls = {
+  revealEgress: ui["reveal-egress"],
+  goldBoxCharacterCreation: ui["gold-box-character-creation"]
+};
 try {
-  ui["reveal-egress"].checked = JSON.parse(localStorage.getItem(settingsKey))?.revealEgress === true;
+  const settings = JSON.parse(localStorage.getItem(settingsKey));
+  for (const [key, control] of Object.entries(settingControls)) {
+    control.checked = settings?.[key] === true;
+  }
 } catch {
-  ui["reveal-egress"].checked = false;
+  // Use the page defaults if settings cannot be loaded.
 }
 let saveBaseline;
 let pendingSave;
@@ -554,7 +561,10 @@ function markerCommands(entity) {
         saveState(`${pc.name} detached from ${entity.name}`);
       }
     }));
-    return [...detach, { label: "Roll a character", run: () => characterRoller.open(entity) }];
+    if (settingControls.goldBoxCharacterCreation.checked) {
+      detach.push({ label: "Roll a character", run: () => characterRoller.open(entity) });
+    }
+    return detach;
   }
   if (entity.type === "monster" && !entity.fixed) {
     return [{ label: "Defeat Monster", run: () => openRewardEvent(entity) }];
@@ -777,13 +787,22 @@ async function loadAdventure(input, remember = false) {
 }
 
 ui["open-settings"].addEventListener("click", () => ui.settings.showModal());
-ui["reveal-egress"].addEventListener("change", () => {
+function saveSettings() {
   try {
-    localStorage.setItem(settingsKey, JSON.stringify({ revealEgress: ui["reveal-egress"].checked }));
+    const settings = Object.fromEntries(Object.entries(settingControls).map(([key, control]) => [key, control.checked]));
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
   } catch {
     ui.status.textContent = "The setting could not be saved on this device.";
   }
-  updateMap();
+}
+
+settingControls.revealEgress.addEventListener("change", () => {
+  saveSettings();
+  if (session) updateMap();
+});
+settingControls.goldBoxCharacterCreation.addEventListener("change", () => {
+  saveSettings();
+  if (session) updateInspector();
 });
 ui["open-rolls"].addEventListener("click", () => {
   updateRollLog();

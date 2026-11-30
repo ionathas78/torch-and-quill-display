@@ -99,7 +99,7 @@ Select a PC token on the same tile as a Party token and choose **Rejoin Party**.
 
 ### AD&D 2e character roller
 
-Select a Party token in GM view and choose **Roll a character** from the Inspector or action menu. Method V rolls 4d6 and drops the lowest die. Each score selector swaps two rolls so you can assign the six totals. Method I rolls 3d6 in ability order. The roller checks race requirements against the original scores, applies racial adjustments, then uses the adjusted scores to check class, multiclass, and specialist options. Qualifying warriors roll for exceptional Strength when they join.
+Turn on **Gold Box Character Creation** in **Settings**. This browser-local setting is off by default. Select a Party token in GM view and choose **Roll a character** from the Inspector or action menu. Method V rolls 4d6 and drops the lowest die. Each score selector swaps two rolls so you can assign the six totals. Method I rolls 3d6 in ability order. The roller checks race requirements against the original scores, applies racial adjustments, then uses the adjusted scores to check class, multiclass, and specialist options. Qualifying warriors roll for exceptional Strength when they join.
 
 Enter a character name and optionally a portrait URL. **Join the Party** saves the race, class, and final scores in the description of a new PC in the roster. Undo removes the new PC in one step. The dice log keeps the rolls, including rerolls. Finish equipment, spells, and the rest of the character sheet at the table.
 
