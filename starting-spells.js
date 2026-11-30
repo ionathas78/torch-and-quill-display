@@ -34,6 +34,12 @@ const specialties = {
   Transmuter: { school: "Alteration", opposed: ["Abjuration", "Necromancy"] }
 };
 
+export function firstLevelSpellsFor(wizard) {
+  const specialty = specialties[wizard];
+  return firstLevel.filter(({ schools }) =>
+    !specialty || !schools.length || schools.some(school => !specialty.opposed.includes(school)));
+}
+
 // PHB Table 4, Intelligence 9–19. A rolled PC cannot start above 19.
 const spellLimits = [6, 7, 7, 7, 9, 9, 11, 11, 14, 18, Infinity];
 const learnChances = [35, 40, 45, 50, 55, 60, 65, 70, 75, 85, 95];
@@ -45,8 +51,7 @@ export function rollStartingSpellbook(wizard, intelligence, random = Math.random
   const limit = Math.min(total, spellLimits[intelligence - 9]);
   const specialty = specialties[wizard];
   const spells = ["Read Magic", "Detect Magic"];
-  const pool = firstLevel.filter(({ name, schools }) =>
-    !spells.includes(name) && (!specialty || !schools.length || schools.some(school => !specialty.opposed.includes(school))));
+  const pool = firstLevelSpellsFor(wizard).filter(({ name }) => !spells.includes(name));
   const results = [`3d4 [${rolls.join(", ")}] = ${total} · target ${limit} including Read Magic and Detect Magic`];
 
   function draw(options) {

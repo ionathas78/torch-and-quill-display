@@ -1,7 +1,8 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
 import { rollStartingGear } from "./starting-gear.js?v=character-record";
-import { rollStartingSpellbook } from "./starting-spells.js?v=starting-details";
+import { rollStartingSpellbook } from "./starting-spells.js?v=starting-consumables";
+import { rollStartingConsumable } from "./starting-consumables.js?v=starting-consumables";
 import {
   abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet,
   startingHitPoints, startingSpellcasting
@@ -218,6 +219,11 @@ export class CharacterRoller {
       const { spells, result } = rollStartingSpellbook(wizard, scores.int);
       record.push(`Starting spellbook · ${spells.join(", ")}`);
       logs.push({ label: "Starting spellbook", result });
+    }
+    const consumable = rollStartingConsumable(chosenClass, wizard);
+    if (consumable) {
+      record.push(`Consumable · ${consumable.name} ×1`);
+      logs.push({ label: "Starting consumable", result: consumable.result });
     }
     const description = record.join("\n");
     if (!this.#onJoin(this.#partyId, { name, description, image }, logs)) {

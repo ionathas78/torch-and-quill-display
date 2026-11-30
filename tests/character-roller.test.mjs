@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { readAdventure } from "../adventure.js";
 import { adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet, startingHitPoints, startingSpellcasting } from "../character-rules.js";
+import { rollStartingConsumable } from "../starting-consumables.js";
 import { rollStartingGear } from "../starting-gear.js";
 import { rollStartingSpellbook } from "../starting-spells.js";
 import { Session } from "../session.js";
@@ -172,4 +173,36 @@ test("equipped AC and THAC0 include shield, race and ability bonuses for each at
   assert.equal(weak.melee, 23);
   assert.equal(weak.ranged, 26);
   assert.equal(weak.ac, 14);
+});
+
+test("starter consumables roll one item from a d10 wizard table or d6 cleric and bard tables", () => {
+  for (const [chosenClass, wizard, sides] of [["Mage", "Mage", 10], ["Cleric", undefined, 6], ["Bard", undefined, 6]]) {
+    const items = Array.from({ length: sides }, (_, index) => {
+      const item = rollStartingConsumable(chosenClass, wizard, () => (index + 0.5) / sides);
+      assert.equal(item.result, `d${sides} = ${index + 1} → ${item.name} ×1`);
+      return item.name;
+    });
+    assert.equal(new Set(items).size, sides);
+    if (chosenClass === "Mage") {
+      for (const spell of ["Magic Missile", "Burning Hands", "Sleep"]) {
+        assert.ok(items.includes(`Wizard scroll of ${spell} (deciphered)`));
+      }
+    }
+  }
+  assert.equal(rollStartingConsumable("Fighter", undefined), undefined);
+  assert.equal(rollStartingConsumable("Druid", undefined), undefined);
+  assert.equal(rollStartingConsumable("Cleric/Mage", "Mage", () => 0).name,
+    "Wizard scroll of Magic Missile (deciphered)");
+  assert.equal(rollStartingConsumable("Fighter/Cleric", undefined, () => 0).name, "Vial of holy water");
+});
+
+test("all specialties receive usable combat scrolls and illusionists cannot roll evocation or abjuration", () => {
+  for (const wizard of ["Abjurer", "Conjurer", "Diviner", "Enchanter", "Illusionist", "Invoker", "Necromancer", "Transmuter"]) {
+    const scroll = rollStartingConsumable(wizard, wizard, () => 0.99);
+    assert.match(scroll.name, /Wizard scroll of .* \(deciphered\)/);
+  }
+  const illusionist = Array.from({ length: 100 }, (_, index) =>
+    rollStartingConsumable("Cleric/Illusionist", "Illusionist", () => index / 100).name);
+  assert.ok(illusionist.some(item => item.includes("Phantasmal Force")));
+  assert.ok(illusionist.every(item => !/Magic Missile|Shield|Wall of Fog|Protection from Evil/.test(item)));
 });

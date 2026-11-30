@@ -107,6 +107,8 @@ Wizard spellbooks use the *Dungeon Master Guide* [random starting-spell option](
 
 Undo removes the new PC in one step. The dice log keeps the rolls, including rerolls. The roller draws one proficient weapon and an armor outfit from a curated set of mundane starter gear. It gives permitted racial weapon favorites an extra chance in the draw. The record shows equipped AC, base THAC0, and weapon-specific THAC0 with ability and racial adjustments. A shield gets a separate AC value. Multiclass wizards start with gear they can cast in, and rangers and thieves start with armor that preserves their class abilities.
 
+As a house rule, the Hall rolls one single-use item for a wizard, cleric, or bard. Wizards get one already-deciphered first-level combat scroll from a d10 table, filtered for specialist opposition schools. Clerics roll d6 for holy water, a healing potion, or a priest scroll. Bards roll d6 for a potion. Multiclass wizard/clerics draw once from the wizard table. The item and quantity appear on the character record, and the draw goes into the dice log.
+
 Choose which spells to prepare and finish the rest of the sheet at the table.
 
 Rules reference is the *AD&D 2nd Edition Player’s Handbook*, Chapters 1–3. See [character generation](https://regalgoblins.com/2erules/PHB/DD01420.htm), [race eligibility](https://regalgoblins.com/2erules/PHB/DD01439.htm), [class minimums](https://regalgoblins.com/2erules/PHB/DD02352.htm), and [specialist requirements](https://regalgoblins.com/2erules/PHB/DD01474.htm).
