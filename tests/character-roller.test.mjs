@@ -206,3 +206,32 @@ test("all specialties receive usable combat scrolls and illusionists cannot roll
   assert.ok(illusionist.some(item => item.includes("Phantasmal Force")));
   assert.ok(illusionist.every(item => !/Magic Missile|Shield|Wall of Fog|Protection from Evil/.test(item)));
 });
+
+test("fighters roll one distinct backup weapon that meets size and multiclass restrictions", () => {
+  const scores = { str: 13, dex: 12 };
+  for (let index = 0; index < 100; index += 1) {
+    const random = () => index / 100;
+    const dwarf = rollStartingGear("Fighter/Cleric", "Dwarf", scores, null, undefined, random);
+    assert.match(dwarf.secondary.name, /^(Club|War hammer|Sling with sling bullets)$/);
+    assert.notEqual(dwarf.secondary.name, dwarf.weapon);
+    assert.equal(dwarf.secondary.expendable, false);
+    const halfling = rollStartingGear("Fighter", "Halfling", scores, null, undefined, random);
+    assert.doesNotMatch(halfling.secondary.name, /Long bow|Staff/);
+    assert.notEqual(halfling.secondary.name, halfling.weapon);
+  }
+  const mage = rollStartingGear("Mage", "Human", scores, null, "Mage", () => 0.99);
+  assert.equal(mage.secondary, undefined);
+});
+
+test("a thief or fighter/thief draws either a thief expendable or a backup weapon", () => {
+  for (const chosenClass of ["Thief", "Fighter/Thief"]) {
+    const item = rollStartingGear(chosenClass, "Dwarf", { str: 13, dex: 12 }, null, undefined, () => 0);
+    assert.deepEqual(item.secondary, { name: "Vial of aniseed", expendable: true });
+    assert.match(item.result, /Thief secondary d2 = 1 → expendable.*Thief expendable d6 = 1/);
+    const armed = rollStartingGear(chosenClass, "Dwarf", { str: 13, dex: 12 }, null, undefined, () => 0.99);
+    assert.deepEqual(armed.secondary, {
+      name: chosenClass === "Thief" ? "Sling with sling bullets" : "Spear", expendable: false
+    });
+    assert.match(armed.result, /Thief secondary d2 = 2 → weapon.*Secondary weapon/);
+  }
+});

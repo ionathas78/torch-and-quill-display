@@ -1,6 +1,6 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
-import { rollStartingGear } from "./starting-gear.js?v=character-record";
+import { rollStartingGear } from "./starting-gear.js?v=secondary-gear";
 import { rollStartingSpellbook } from "./starting-spells.js?v=starting-consumables";
 import { rollStartingConsumable } from "./starting-consumables.js?v=starting-consumables";
 import {
@@ -213,6 +213,10 @@ export class CharacterRoller {
     if (gear.melee !== null) attacks.push(`${gear.melee} melee`);
     if (gear.ranged !== null) attacks.push(`${gear.ranged} ranged`);
     record.push(`THAC0 · ${gear.thac0} base / ${attacks.join(" / ")} with ${gear.weaponName}`);
+    if (gear.secondary) {
+      const { name, expendable } = gear.secondary;
+      record.push(expendable ? `Thief expendable · ${name} ×1` : `Secondary weapon · ${name}`);
+    }
     logs.push({ label: "Starting gear", result: gear.result });
     if (daily.length) record.push(`Spells per day · ${daily.join(" + ")}`);
     if (wizard) {

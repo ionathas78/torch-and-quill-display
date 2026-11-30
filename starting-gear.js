@@ -27,6 +27,15 @@ const priestWeapons = {
 const thiefWeapons = ["Club", "Dagger", "Dart", "Long sword", "Short bow", "Short sword", "Sling", "Staff"];
 const wizardWeapons = ["Dagger", "Dart", "Sling", "Staff"];
 
+const thiefExpendables = [
+  "Vial of aniseed", "Bag of marbles", "Packet of dog pepper", "Vial of catstink",
+  "Vial of weaponblack", "Block of wax"
+].map(name => ({ name }));
+
+function weaponDescription(weapon) {
+  return weapon.ammunition ? `${weapon.name} with ${weapon.ammunition}` : weapon.name;
+}
+
 // PHB Tables 1 and 2, limited to the values available at character creation.
 function meleeAdjustment(strength, exceptionalStrength) {
   if (strength === 18 && exceptionalStrength !== null) {
@@ -63,6 +72,26 @@ function pick(options, label, results, random) {
   const selection = options[total - 1];
   results.push(`${label} ${code} = ${total} → ${selection.name}`);
   return selection;
+}
+
+function secondaryItem(components, weapons, primary, results, random) {
+  const thief = components.includes("Thief");
+  if (!thief && !components.includes("Fighter")) return undefined;
+
+  if (thief) {
+    const { total } = rollDice("d2", random);
+    results.push(`Thief secondary d2 = ${total} → ${total === 1 ? "expendable" : "weapon"}`);
+    if (total === 1) {
+      const { name } = pick(thiefExpendables, "Thief expendable", results, random);
+      return { name, expendable: true };
+    }
+  }
+
+  const options = weapons.filter(weapon => weapon.name !== primary.name &&
+    (weapon.missile || weapon.thrown ||
+      (weapon.melee && weapon.size === "S" && (!primary.melee || primary.size !== "S"))));
+  const weapon = pick(options, "Secondary weapon", results, random);
+  return { name: weaponDescription(weapon), expendable: false };
 }
 
 function armorOptions(components, wizard, shieldPossible) {
@@ -109,7 +138,8 @@ export function rollStartingGear(chosenClass, race, scores, exceptionalStrength,
     : null;
   return {
     weaponName: weapon.name,
-    weapon: weapon.ammunition ? `${weapon.name} with ${weapon.ammunition}` : weapon.name, armor: armor.name,
-    ac, shield: armor.shield === true, thac0, melee, ranged, result: results.join(" · ")
+    weapon: weaponDescription(weapon), armor: armor.name,
+    ac, shield: armor.shield === true, thac0, melee, ranged,
+    secondary: secondaryItem(components, weapons, weapon, results, random), result: results.join(" · ")
   };
 }

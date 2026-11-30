@@ -5,7 +5,7 @@ import { Session } from "./session.js?v=character-roller";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
-import { CharacterRoller } from "./character-roller.js?v=starting-consumables";
+import { CharacterRoller } from "./character-roller.js?v=secondary-gear";
 import { Inspector } from "./inspector.js?v=adventure-flow";
 
 const ui = Object.fromEntries(
