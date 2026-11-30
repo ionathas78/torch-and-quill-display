@@ -225,15 +225,22 @@ export class Session {
     return true;
   }
 
-  addMarker(entity, tile) {
+  addMarker(entity, tile, partyId) {
     if (!this.#adventure.tiles.has(tile) || !namedRecord(entity) || !markerTypes.includes(entity.type) ||
         !validMarkerDetails(entity) || this.#adventure.entities.has(entity.id) ||
         this.#state.addedMarkers.some(item => item.id === entity.id)) return false;
-    this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, [
+    const changes = [
       this.#change("addedMarkers", [...this.#state.addedMarkers, entity]),
       this.#change("positions", tile, entity.id),
       this.#change("notes", "", entity.id)
-    ]);
+    ];
+    if (partyId !== undefined) {
+      const party = this.marker(partyId);
+      if (entity.type !== "pc" || party?.type !== "party" || party.fixed ||
+          this.positionOf(partyId) !== tile || !this.isExplored(tile)) return false;
+      changes.push(this.#change("partyMembership", partyId, entity.id));
+    }
+    this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, changes);
     return true;
   }
 

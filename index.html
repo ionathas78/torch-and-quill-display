@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=gm-events">
-<script type="module" src="./engine.js?v=party-roster"></script>
+<link rel="stylesheet" href="./style.css?v=character-roller">
+<script type="module" src="./engine.js?v=character-roller"></script>
 </head>
 <body>
 <header class="masthead">
@@ -151,6 +151,35 @@
       <select id="event-destination"></select>
     </div>
     <div id="event-actions" class="tools"></div>
+  </dialog>
+  <dialog id="character-roller" aria-labelledby="character-title">
+    <form id="character-form">
+      <h2 id="character-title"></h2>
+      <label for="character-method">AD&amp;D 2e rolling method</label>
+      <select id="character-method" aria-describedby="character-method-help">
+        <option value="V">Method V · 4d6, drop lowest</option>
+        <option value="I">Method I · 3d6 in order</option>
+      </select>
+      <p id="character-method-help"></p>
+      <button id="character-roll" type="button">Roll scores</button>
+      <p id="character-result" role="status"></p>
+      <div id="character-choices" hidden>
+        <div id="character-scores" aria-label="Ability scores" role="group"></div>
+        <label for="character-race">Race</label>
+        <select id="character-race" required></select>
+        <label for="character-class">Class</label>
+        <select id="character-class" required></select>
+        <p id="character-feedback" role="status"></p>
+        <label for="character-name">Character name</label>
+        <input id="character-name" maxlength="80" required>
+        <label for="character-image">Portrait URL (optional)</label>
+        <input id="character-image" type="url">
+      </div>
+      <div class="tools">
+        <button id="character-join" type="submit" disabled>Join the Party</button>
+        <button id="character-cancel" type="button">Cancel</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="marker-editor" aria-labelledby="marker-editor-title">
     <form id="marker-form">

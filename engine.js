@@ -1,10 +1,11 @@
 import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=exit-scenes";
 import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=party-roster";
+import { Session } from "./session.js?v=character-roller";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
+import { CharacterRoller } from "./character-roller.js?v=character-roller";
 import { Inspector } from "./inspector.js?v=adventure-flow";
 
 const ui = Object.fromEntries(
@@ -56,6 +57,24 @@ const inspector = new Inspector(ui.inspector, {
   },
   onNoteBlur() {
     session?.finishEditingNote();
+  }
+});
+
+const characterRoller = new CharacterRoller(ui["character-roller"], {
+  onRoll(label, result) {
+    session.logRoll(label, result);
+    saveState("Character scores rolled");
+  },
+  onJoin(partyId, details, percentile) {
+    const tile = session.positionOf(partyId);
+    const pc = { id: `session-${crypto.randomUUID()}`, type: "pc", ...details };
+    if (playerView || !session.addMarker(pc, tile, partyId)) return false;
+    if (percentile !== null) session.logRoll(`${pc.name} · Exceptional Strength`,
+      `d100 = ${percentile}`);
+    setMoving(undefined);
+    selectLocation(tile, partyId);
+    saveState(`${pc.name} joined ${session.marker(partyId).name}`);
+    return true;
   }
 });
 
@@ -525,8 +544,8 @@ function markerCommands(entity) {
       }
     }));
   }
-  if (entity.type === "party") {
-    return session.rosterFor(entity.id).map(pc => ({
+  if (entity.type === "party" && !entity.fixed) {
+    const detach = session.rosterFor(entity.id).map(pc => ({
       label: `Detach ${pc.name}`,
       run: () => {
         if (!session.detachPC(entity.id, pc.id)) return;
@@ -535,6 +554,7 @@ function markerCommands(entity) {
         saveState(`${pc.name} detached from ${entity.name}`);
       }
     }));
+    return [...detach, { label: "Roll a character", run: () => characterRoller.open(entity) }];
   }
   if (entity.type === "monster" && !entity.fixed) {
     return [{ label: "Defeat Monster", run: () => openRewardEvent(entity) }];

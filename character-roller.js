@@ -1,0 +1,174 @@
+import { webURL } from "./adventure.js?v=exit-scenes";
+import { rollDice } from "./event-data.js";
+import {
+  abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet
+} from "./character-rules.js?v=character-roller";
+
+function fillChoices(select, placeholder, choices, preferred) {
+  select.replaceChildren(new Option(placeholder, ""));
+  for (const { name, missing } of choices) {
+    const option = new Option(missing.length ? `${name} (needs ${missing.join(", ")})` : name, name);
+    option.disabled = missing.length > 0;
+    select.add(option);
+  }
+  select.value = choices.some(({ name, missing }) => name === preferred && !missing.length) ? preferred : "";
+}
+
+export class CharacterRoller {
+  #dialog;
+  #ui;
+  #onRoll;
+  #onJoin;
+  #partyId;
+  #rolled = [];
+  #assignment = [];
+
+  constructor(dialog, { onRoll, onJoin }) {
+    this.#dialog = dialog;
+    this.#ui = Object.fromEntries([...dialog.querySelectorAll("[id]")].map(element => [element.id, element]));
+    this.#onRoll = onRoll;
+    this.#onJoin = onJoin;
+    const ui = this.#ui;
+    ui["character-cancel"].addEventListener("click", () => dialog.close());
+    ui["character-roll"].addEventListener("click", () => this.#roll());
+    ui["character-method"].addEventListener("change", () => this.#updateRollControls());
+    ui["character-race"].addEventListener("change", () => this.#refreshChoices());
+    ui["character-class"].addEventListener("change", () => this.#refreshChoices());
+    ui["character-image"].addEventListener("input", event => event.target.setCustomValidity(""));
+    ui["character-name"].addEventListener("input", event => event.target.setCustomValidity(""));
+    ui["character-form"].addEventListener("submit", event => {
+      event.preventDefault();
+      this.#join();
+    });
+  }
+
+  open(party) {
+    const ui = this.#ui;
+    this.#partyId = party.id;
+    this.#rolled = [];
+    this.#assignment = [];
+    ui["character-form"].reset();
+    ui["character-name"].setCustomValidity("");
+    ui["character-image"].setCustomValidity("");
+    ui["character-title"].textContent = `Roll a character for ${party.name}`;
+    ui["character-result"].textContent = "";
+    ui["character-choices"].hidden = true;
+    ui["character-join"].disabled = true;
+    this.#updateRollControls();
+    this.#dialog.showModal();
+  }
+
+  #updateRollControls() {
+    const method = this.#ui["character-method"].value;
+    this.#ui["character-roll"].textContent = this.#rolled.length ? "Reroll scores" : "Roll scores";
+    this.#ui["character-method-help"].textContent = method === "I"
+      ? "Roll 3d6 for each ability, in order."
+      : "Roll 4d6 six times, drop the lowest die each time, and assign the six totals.";
+  }
+
+  #roll() {
+    const method = this.#ui["character-method"].value;
+    this.#rolled = rollAbilitySet(method);
+    this.#assignment = this.#rolled.map((_, index) => index);
+    const notation = method === "I" ? "3d6 in order" : "4d6, drop lowest";
+    const results = this.#rolled.map(({ rolls, score }) => `[${rolls.join(", ")}] → ${score}`).join(" · ");
+    this.#onRoll("Character ability scores", `Method ${method} · ${notation} · ${results}`);
+    this.#ui["character-result"].textContent = `Method ${method} · ${notation}`;
+    this.#ui["character-choices"].hidden = false;
+    this.#renderScores(method);
+    this.#updateRollControls();
+    this.#refreshChoices();
+  }
+
+  #renderScores(method) {
+    const rows = Object.entries(abilities).map(([key, label], index) => {
+      const row = document.createElement("div");
+      const name = document.createElement(method === "V" ? "label" : "span");
+      name.textContent = label;
+      const adjusted = document.createElement("span");
+      adjusted.dataset.adjustedAbility = key;
+      if (method === "I") {
+        const score = document.createElement("span");
+        score.textContent = this.#rolled[index].score;
+        row.append(name, score, adjusted);
+      } else {
+        const select = document.createElement("select");
+        select.id = `character-score-${key}`;
+        name.htmlFor = select.id;
+        this.#rolled.forEach(({ score }, slot) => select.add(new Option(`${score} · Roll ${slot + 1}`, slot)));
+        select.value = index;
+        select.addEventListener("change", () => {
+          const slot = Number(select.value);
+          const other = this.#assignment.indexOf(slot);
+          this.#assignment[other] = this.#assignment[index];
+          this.#assignment[index] = slot;
+          const selects = this.#ui["character-scores"].querySelectorAll("select");
+          selects[other].value = this.#assignment[other];
+          this.#refreshChoices();
+        });
+        row.append(name, select, adjusted);
+      }
+      return row;
+    });
+    this.#ui["character-scores"].replaceChildren(...rows);
+  }
+
+  #baseScores() {
+    return Object.fromEntries(Object.keys(abilities).map((key, index) => [key, this.#rolled[this.#assignment[index]].score]));
+  }
+
+  #refreshChoices() {
+    const ui = this.#ui;
+    const base = this.#baseScores();
+    const race = ui["character-race"];
+    const chosenClass = ui["character-class"];
+    fillChoices(race, "Choose a race", raceOptions(base), race.value || "Human");
+    const scores = adjustedScores(base, race.value);
+    const classes = classOptions(scores, race.value);
+    fillChoices(chosenClass, "Choose a class", classes, chosenClass.value);
+    chosenClass.disabled = !race.value || !classes.some(({ missing }) => !missing.length);
+    for (const element of ui["character-scores"].querySelectorAll("[data-adjusted-ability]")) {
+      const key = element.dataset.adjustedAbility;
+      element.textContent = scores[key] === base[key] ? "" : `→ ${scores[key]}`;
+    }
+    ui["character-feedback"].textContent = !race.value ? "Choose a race that meets the rolled score requirements."
+      : chosenClass.disabled ? "No class qualifies. Reassign or reroll the scores."
+      : qualifiesForExceptionalStrength(scores, race.value, chosenClass.value) ? "Exceptional Strength will be rolled when this PC joins." : "";
+    ui["character-join"].disabled = !chosenClass.value;
+  }
+
+  #join() {
+    const ui = this.#ui;
+    if (ui["character-join"].disabled) return;
+    const nameField = ui["character-name"];
+    const name = nameField.value.trim();
+    if (!name) {
+      nameField.setCustomValidity("Enter a character name.");
+      nameField.reportValidity();
+      return;
+    }
+    const imageField = ui["character-image"];
+    let image = null;
+    if (imageField.value) {
+      try {
+        image = webURL(imageField.value).href;
+      } catch {
+        imageField.setCustomValidity("Enter an HTTP or HTTPS portrait URL.");
+        imageField.reportValidity();
+        return;
+      }
+    }
+    const race = ui["character-race"].value;
+    const chosenClass = ui["character-class"].value;
+    const scores = adjustedScores(this.#baseScores(), race);
+    const percentile = qualifiesForExceptionalStrength(scores, race, chosenClass) ? rollDice("d100").total : null;
+    const strength = percentile === null ? scores.str : `18/${String(percentile % 100).padStart(2, "0")}`;
+    const sheet = Object.keys(abilities).map(key => `${key.toUpperCase()} ${key === "str" ? strength : scores[key]}`).join(" · ");
+    const description = `${race} ${chosenClass} (AD&D 2e)\n${sheet}`;
+    if (!this.#onJoin(this.#partyId, { name, description, image }, percentile)) {
+      ui["character-feedback"].textContent = "This Party token is unavailable.";
+      return;
+    }
+    this.#dialog.close();
+  }
+}

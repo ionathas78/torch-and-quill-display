@@ -97,6 +97,14 @@ When Party or PC markers occupy an explored stair tile, its action menu offers *
 
 Select a PC token on the same tile as a Party token and choose **Rejoin Party**. If multiple parties share the tile, choose a party by name. The PC stays in that party’s roster while it travels and its individual token comes off the map. Select the Party token and choose **Detach [PC name]** to place that PC on the party’s current tile. Both commands are available in the GM Inspector and the right-click or long-press menu. The roster, PC details, and notes are saved in the browser, and both commands support Undo and Redo. Removing a Party token or changing its type puts its roster back on that tile.
 
+### AD&D 2e character roller
+
+Select a Party token in GM view and choose **Roll a character** from the Inspector or action menu. Method V rolls 4d6 and drops the lowest die. Each score selector swaps two rolls so you can assign the six totals. Method I rolls 3d6 in ability order. The roller checks race requirements against the original scores, applies racial adjustments, then uses the adjusted scores to check class, multiclass, and specialist options. Qualifying warriors roll for exceptional Strength when they join.
+
+Enter a character name and optionally a portrait URL. **Join the Party** saves the race, class, and final scores in the description of a new PC in the roster. Undo removes the new PC in one step. The dice log keeps the rolls, including rerolls. Finish equipment, spells, and the rest of the character sheet at the table.
+
+Rules reference is the *AD&D 2nd Edition Player’s Handbook*, Chapters 1–3. See [character generation](https://regalgoblins.com/2erules/PHB/DD01420.htm), [race eligibility](https://regalgoblins.com/2erules/PHB/DD01439.htm), [class minimums](https://regalgoblins.com/2erules/PHB/DD02352.htm), and [specialist requirements](https://regalgoblins.com/2erules/PHB/DD01474.htm).
+
 ### Restarting an adventure
 
 **Restart Adventure** restores adventure markers, including defeated monsters and resolved traps. The current Party returns to the first floor’s entry with its name and edits. If a party has left through an exit, it can return there as well. When no Party marker remains, the adventure’s original Party marker is restored. Movable PC markers, including ones added during play, return to a Party roster. They can be detached again at the entry with their details and notes intact. Other added markers keep their positions and states. The GM’s notes, rolls, awards, and map exploration stay in the session. The opening plays again, and Undo can reverse the marker reset in one step.
