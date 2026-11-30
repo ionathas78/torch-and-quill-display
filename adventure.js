@@ -264,11 +264,25 @@ export function readAdventure(data, url) {
     connect(a, b);
   }
 
+  const imageDefaults = data.markerImages ?? {};
+  if (typeof imageDefaults !== "object" || Array.isArray(imageDefaults)) {
+    throw new Error("Marker images must be keyed by token type.");
+  }
+  const markerImages = new Map();
+  for (const [type, art] of Object.entries(imageDefaults)) {
+    if (!Object.hasOwn(marker, type) || !art?.image ||
+        (art.imageAlt !== undefined && typeof art.imageAlt !== "string")) {
+      throw new Error(`Invalid image default for marker type "${type}".`);
+    }
+    markerImages.set(type, { image: readImage(art.image, url), imageAlt: art.imageAlt });
+  }
+
   const entities = new Map();
   for (const entity of data.entities ?? []) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
         typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
         !tiles.has(entity.tile) || (entity.image != null && typeof entity.image !== "string") ||
+        !validImageChoice(entity) ||
         (entity.fixed !== undefined && typeof entity.fixed !== "boolean") ||
         (entity.gmNotes !== undefined && typeof entity.gmNotes !== "string") || !validTrapFields(entity)) {
       throw new Error("Invalid map entity or unknown starting tile.");
@@ -284,7 +298,7 @@ export function readAdventure(data, url) {
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
     return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
   });
-  return { id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
+  return { id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities, markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
 }
 
 export function validTrapFields(entity) {
@@ -300,8 +314,19 @@ export function trapFields(entity) {
   } : {};
 }
 
+function validImageChoice(entity) {
+  return (entity.useDefaultImage === undefined || typeof entity.useDefaultImage === "boolean") &&
+    (entity.useDefaultImage !== true || entity.image == null);
+}
+
+export function markerPortrait(entity, defaults) {
+  if (!entity) return {};
+  const art = entity.useDefaultImage ? defaults.get(entity.type) : entity;
+  return { image: art?.image, imageAlt: art?.imageAlt || entity.name };
+}
+
 export function validMarkerDetails(details) {
   return details && typeof details.name === "string" && details.name.trim() &&
-    Object.hasOwn(marker, details.type) && typeof details.description === "string" && validTrapFields(details) &&
+    Object.hasOwn(marker, details.type) && typeof details.description === "string" && validTrapFields(details) && validImageChoice(details) &&
     (details.image === null || (typeof details.image === "string" && /^https?:[/][/]/i.test(details.image)));
 }

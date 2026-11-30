@@ -14,6 +14,7 @@ export class MarkerEditor {
       [...dialog.querySelectorAll("[id]")].map(element => [element.id, element])
     );
 
+    fields["marker-image-mode"].addEventListener("change", () => this.#updateImageFields());
     fields["marker-type"].addEventListener("change", () => this.#updateTrapFields());
     fields["cancel-marker"].addEventListener("click", () => dialog.close());
     for (const field of [fields["marker-name"], fields["marker-image"]]) {
@@ -37,17 +38,28 @@ export class MarkerEditor {
     fields["marker-name"].value = values.name ?? "";
     fields["marker-description"].value = values.description ?? "";
     fields["marker-image"].value = values.image ?? "";
+    fields["marker-image-mode"].value = values.useDefaultImage ? "default" : values.image ? "custom" : "none";
     fields["trap-trigger"].value = values.trigger ?? "";
     fields["trap-state"].value = values.trapState ?? "armed";
     fields["marker-name"].setCustomValidity("");
     fields["marker-image"].setCustomValidity("");
     this.#updateTrapFields();
+    this.#updateImageFields();
     this.#dialog.showModal();
   }
 
   #updateTrapFields() {
     const fields = this.#fields;
     fields["trap-fields"].hidden = fields["marker-type"].value !== "trap";
+  }
+
+  #updateImageFields() {
+    const fields = this.#fields;
+    const custom = fields["marker-image-mode"].value === "custom";
+    const input = fields["marker-image"];
+    fields["marker-image-fields"].hidden = !custom;
+    input.disabled = !custom;
+    input.required = custom;
   }
 
   #submit() {
@@ -62,10 +74,10 @@ export class MarkerEditor {
     }
 
     let image = null;
-    const imageURL = imageField.value.trim();
-    if (imageURL) {
+    const imageMode = fields["marker-image-mode"].value;
+    if (imageMode === "custom") {
       try {
-        image = webURL(imageURL).href;
+        image = webURL(imageField.value.trim()).href;
       } catch (error) {
         imageField.setCustomValidity(error.message);
         imageField.reportValidity();
@@ -79,7 +91,7 @@ export class MarkerEditor {
     const trapState = fields["trap-state"].value;
     this.#dialog.close();
     this.#onSave(this.#tile, this.#markerId, {
-      name, type, description, image,
+      name, type, description, image, useDefaultImage: imageMode === "default",
       ...trapFields({ type, trigger, trapState })
     });
   }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=session-recap">
-<script type="module" src="./engine.js?v=marker-art-only"></script>
+<script type="module" src="./engine.js?v=marker-image-choice"></script>
 </head>
 <body>
 <header class="masthead">
@@ -137,8 +137,16 @@
           <option value="sprung">Sprung</option>
         </select>
       </div>
-      <label for="marker-image">Image URL (optional)</label>
-      <input id="marker-image" type="url">
+      <label for="marker-image-mode">Portrait</label>
+      <select id="marker-image-mode">
+        <option value="none">No image</option>
+        <option value="default">Use adventure default</option>
+        <option value="custom">Custom image</option>
+      </select>
+      <div id="marker-image-fields" hidden>
+        <label for="marker-image">Image URL</label>
+        <input id="marker-image" type="url" disabled>
+      </div>
       <div class="tools">
         <button id="save-marker" type="submit">Add marker</button>
         <button id="cancel-marker" type="button">Cancel</button>

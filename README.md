@@ -87,7 +87,19 @@ await writeFile("./adventures/bell-keep/adventure.json", json);
 
 ### Token images
 
-Set `image` and `imageAlt` on individual tokens in `entities`. Image paths resolve relative to `adventure.json`. Every marker type can have its own picture. An omitted or null `image` leaves the portrait hidden, as does an image that fails to load. To migrate artwork from a legacy `markerImages` section, copy the artwork fields onto each token that should show it.
+Set `image` and `imageAlt` on individual tokens in `entities`. Image paths resolve relative to `adventure.json`. To supply an optional portrait by marker type, declare it in the top-level `markerImages` object.
+
+```json
+{
+  "markerImages": {
+    "monster": { "image": "./images/goblin.webp", "imageAlt": "A goblin scout" }
+  }
+}
+```
+
+Set `"useDefaultImage": true` on an entity to use its type’s default. Omit `image` or set it to `null` when opting in. For a custom image, set `image` to its URL or path. An omitted or null image without `useDefaultImage: true` leaves the portrait hidden, including for older saves.
+
+The marker editor offers **No image**, **Use adventure default**, and **Custom image**. New markers start on **No image**. Preparing a wandering encounter with authored art selects **Custom image** and fills in its URL. The Inspector hides the portrait when the chosen image is unavailable.
 
 ### Secret doors and passages
 

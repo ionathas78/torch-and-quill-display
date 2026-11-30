@@ -1,10 +1,10 @@
-import { readAdventure, trapFields, webURL } from "./adventure.js?v=marker-art-only";
+import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=marker-image-choice";
 import { checkWandering } from "./rules.js?v=dungeon-flags";
-import { Session } from "./session.js?v=dungeon-flags";
+import { Session } from "./session.js?v=marker-image-choice";
 import { bindSessionRecap } from "./recap.js";
 import { MapView } from "./map-view.js";
-import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=marker-art-only";
+import { MarkerEditor } from "./marker-editor.js?v=marker-image-choice";
+import { Inspector } from "./inspector.js?v=marker-image-choice";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -200,7 +200,8 @@ function updateInspector() {
     ) : [],
     traps: showTileMarkers ? session.trapsAt(tile.id, entities) : [],
     adventureNotes: playerView ? [] : [tile, entity].filter(record => record?.gmNotes?.trim()),
-    note: entity ? session.noteFor(entity.id) : ""
+    note: entity ? session.noteFor(entity.id) : "",
+    portrait: markerPortrait(entity, adventure.markerImages)
   });
 }
 

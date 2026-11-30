@@ -1,4 +1,4 @@
-import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=dungeon-flags";
+import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=marker-image-choice";
 import { discoveredRoutes, entryTraps, shadowTiles, tilePresentation, trapsAt } from "./rules.js?v=dungeon-flags";
 
 function initialState(adventure) {
@@ -203,9 +203,10 @@ export class Session {
   editMarker(id, details) {
     const entity = this.marker(id);
     if (!entity || entity.fixed || !validMarkerDetails(details) || details.type === "room") return false;
-    const previous = { ...entity, ...trapFields(entity) };
-    if (!Object.keys(details).some(key => details[key] !== previous[key])) return false;
-    this.#recordChange({ type: "edit-marker", marker: id }, [this.#change("markerEdits", details, id)]);
+    const previous = { ...entity, useDefaultImage: entity.useDefaultImage === true, ...trapFields(entity) };
+    const next = { ...details, useDefaultImage: details.useDefaultImage === true };
+    if (!Object.keys(next).some(key => next[key] !== previous[key])) return false;
+    this.#recordChange({ type: "edit-marker", marker: id }, [this.#change("markerEdits", next, id)]);
     return true;
   }
 
@@ -330,7 +331,10 @@ export class Session {
     const details = this.#state.markerEdits[entity.id];
     const { name, type, description, image } = details;
     const imageAlt = image === entity.image && (image || type === entity.type) ? entity.imageAlt : undefined;
-    return { ...entity, name, type, description, image, imageAlt, trigger: details.trigger, trapState: details.trapState };
+    return {
+      ...entity, name, type, description, image, imageAlt,
+      useDefaultImage: details.useDefaultImage === true, trigger: details.trigger, trapState: details.trapState
+    };
   }
 
   markers() {
@@ -403,6 +407,7 @@ export class Session {
         occupiedIds.add(entity.id);
         fresh.addedMarkers.push({
           id: entity.id, name: entity.name, type: entity.type, description: entity.description, image,
+          ...(entity.useDefaultImage === true && image === null ? { useDefaultImage: true } : {}),
           ...trapFields(entity)
         });
       }
