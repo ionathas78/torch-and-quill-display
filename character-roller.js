@@ -1,8 +1,8 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
-import { rollStartingGear, weaponDamageCode } from "./starting-gear.js?v=ammunition-count";
+import { rollStartingGear, weaponDamageCode } from "./starting-gear.js?v=plain-item";
 import { rollStartingSpellbook } from "./starting-spells.js?v=starting-consumables";
-import { rollStartingSecondary } from "./starting-consumables.js?v=ammunition-count";
+import { rollStartingSecondary } from "./starting-consumables.js?v=plain-item";
 import {
   abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet,
   startingHitPoints, startingSpellcasting
@@ -222,9 +222,9 @@ export class CharacterRoller {
     }
     const secondary = rollStartingSecondary(chosenClass, race, gear.weaponName, wizard);
     if (secondary) {
-      const { label, name, quantity, result, weaponName } = secondary;
+      const { name, quantity, result, weaponName } = secondary;
       const details = weaponName ? ` (${weaponDamageCode(weaponName, scores.str, percentile)})` : ` ×${quantity}`;
-      equipment.push(`${label} · ${name}${details}`);
+      equipment.push(`${name}${details}`);
       logs.push({ label: "Starting secondary item", result });
     }
     const description = [`${race} ${chosenClass} 1 (AD&D 2e)`, ...equipment, ...stats].join("\n");

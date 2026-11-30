@@ -1,5 +1,5 @@
 import { rollDice } from "./event-data.js";
-import { rollSecondaryGear } from "./starting-gear.js?v=ammunition-count";
+import { rollSecondaryGear } from "./starting-gear.js?v=plain-item";
 import { firstLevelSpellsFor } from "./starting-spells.js?v=starting-consumables";
 
 const wizardScrolls = [
@@ -30,7 +30,7 @@ function rollStartingConsumable(table, wizard, random) {
   const code = `d${options.length}`;
   const { total } = rollDice(code, random);
   const name = options[total - 1];
-  return { name, label: "Consumable", quantity: 1, result: `${code} = ${total} → ${name} ×1` };
+  return { name, quantity: 1, result: `${code} = ${total} → ${name} ×1` };
 }
 
 export function rollStartingSecondary(chosenClass, race, primaryName, wizard, random = Math.random) {

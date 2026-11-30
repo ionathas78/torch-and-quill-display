@@ -111,7 +111,7 @@ export function rollSecondaryGear(table, chosenClass, race, primaryName, random)
     results.push(`Thief secondary d2 = ${total} → ${total === 1 ? "expendable" : "weapon"}`);
     if (total === 1) {
       const { name } = pick(thiefExpendables, "Thief expendable", results, random);
-      return { name, label: "Thief expendable", quantity: 1, result: results.join(" · ") };
+      return { name, quantity: 1, result: results.join(" · ") };
     }
   }
 
@@ -126,7 +126,7 @@ export function rollSecondaryGear(table, chosenClass, race, primaryName, random)
     options = lightMelee.length ? lightMelee : melee.filter(weapon => weapon.size === "M");
   }
   const weapon = pick(options, "Secondary weapon", results, random);
-  return { name: weaponDescription(weapon), weaponName: weapon.name, label: "Secondary weapon", result: results.join(" · ") };
+  return { name: weaponDescription(weapon), weaponName: weapon.name, result: results.join(" · ") };
 }
 
 function armorOptions(components, wizard, shieldPossible) {

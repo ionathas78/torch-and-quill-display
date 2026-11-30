@@ -214,7 +214,7 @@ test("fighters roll a distinct backup weapon and ranged-only primaries get melee
       const gear = rollStartingGear(chosenClass, race, scores, null, wizard, random);
       const choices = [chosenClass === "Thief" ? 0.99 : 0, random()];
       const item = rollStartingSecondary(chosenClass, race, gear.weaponName, wizard, () => choices.shift());
-      assert.equal(item.label, "Secondary weapon");
+      assert.ok(item.weaponName);
       assert.notEqual(item.name, gear.weapon);
       if (race === "Halfling") assert.doesNotMatch(item.name, /Long bow|Staff/);
       if (chosenClass === "Fighter/Cleric") assert.match(item.name, /^(Club|Mace|War hammer|Sling with 10 sling bullets)$/);
@@ -235,7 +235,7 @@ test("a thief table can produce either a thief expendable or a backup weapon", (
     assert.equal(item.quantity, 1);
     assert.match(item.result, /Thief secondary d2 = 1 → expendable.*Thief expendable d6 = 1/);
     const armed = rollStartingSecondary(chosenClass, "Dwarf", "Staff", undefined, () => 0.99);
-    assert.equal(armed.label, "Secondary weapon");
+    assert.ok(armed.weaponName);
     assert.match(armed.result, /Thief secondary d2 = 2 → weapon.*Secondary weapon/);
   }
 });
@@ -251,7 +251,7 @@ test("mixed classes roll exactly once for the eligible class table and then only
       const item = rollStartingSecondary(className, "Half-elf", "Sling", wizard, () => rolls.shift());
       assert.equal(rolls.length, 0);
       assert.ok(item.result.startsWith(`Class table d${tables.length} = ${index + 1} → ${table} · `));
-      if (table === "Fighter") assert.equal(item.label, "Secondary weapon");
+      if (table === "Fighter") assert.ok(item.weaponName);
       if (table === "Mage") assert.match(item.name, /Wizard scroll of Magic Missile/);
       if (table === "Cleric") assert.equal(item.name, "Vial of holy water");
     });
