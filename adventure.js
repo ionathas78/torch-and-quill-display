@@ -1,6 +1,8 @@
+import { eventFields, validEventFields } from "./event-data.js";
+
 export const marker = {
   token: { label: "Token", icon: "●" },
-  party: { label: "Party", icon: "●" },
+  party: { label: "Party", icon: "⚔" },
   pc: { label: "PC", icon: "♙" },
   npc: { label: "NPC", icon: "♟" },
   monster: { label: "Monster", icon: "✦" },
@@ -8,6 +10,8 @@ export const marker = {
   pin: { label: "Pin", icon: "◆" },
   sticker: { label: "Sticker", icon: "★" },
   trap: { label: "Trap", icon: "⚠" },
+  teleport: { label: "Teleport", icon: "↯" },
+  cutscene: { label: "Cutscene", icon: "▤" },
   room: { label: "Room", icon: "▣" },
   stairway: { label: "Stairway", icon: "⇅" },
   entrance: { label: "Entrance / Exit", icon: "⇥" }
@@ -68,13 +72,15 @@ function readWanderingMonsters(config, floorName, url) {
     const weight = entry?.weight ?? 1;
     if (typeof entry?.name !== "string" || !entry.name.trim() || !Number.isSafeInteger(weight) || weight < 1 ||
         (entry.description !== undefined && typeof entry.description !== "string") ||
-        (entry.noEncounter !== undefined && typeof entry.noEncounter !== "boolean")) {
+        (entry.noEncounter !== undefined && typeof entry.noEncounter !== "boolean") ||
+        !validEventFields({ ...entry, type: "monster" })) {
       throw new Error(`Invalid wandering monster entry for "${floorName}".`);
     }
     totalWeight += weight;
     return {
       name: entry.name, description: entry.description ?? "", noEncounter: entry.noEncounter === true, weight,
-      image: readImage(entry.image, url)
+      image: readImage(entry.image, url),
+      ...eventFields({ ...entry, type: "monster" })
     };
   });
   if (!Number.isSafeInteger(totalWeight)) throw new Error(`Wandering monster weights are too large for "${floorName}".`);
@@ -319,7 +325,7 @@ export function readAdventure(data, url) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
         typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
         !tiles.has(entity.tile) || (entity.image != null && typeof entity.image !== "string") ||
-        !validImageChoice(entity) ||
+        !validImageChoice(entity) || !validEventFields(entity) ||
         (entity.fixed !== undefined && typeof entity.fixed !== "boolean") ||
         (entity.gmNotes !== undefined && typeof entity.gmNotes !== "string") || !validTrapFields(entity)) {
       throw new Error("Invalid map entity or unknown starting tile.");
@@ -327,8 +333,28 @@ export function readAdventure(data, url) {
     entities.set(entity.id, {
       ...entity,
       fixed: entity.type === "room" || isEgressMarker(entity.type) || entity.fixed === true,
-      image: readImage(entity.image || undefined, url)
+      image: readImage(entity.image || undefined, url),
+      ...eventFields(entity),
+      ...(entity.type === "cutscene" && entity.slides ? {
+        slides: entity.slides.map(slide => ({
+          ...slide, ...(slide.image ? { image: readImage(slide.image, url) } : {})
+        }))
+      } : {})
     });
+  }
+  for (const entity of entities.values()) {
+    const { destination, next } = eventFields(entity);
+    if (destination && !tiles.has(destination)) throw new Error(`Unknown teleport destination for "${entity.name}".`);
+    if (next && (next === entity.id || !["monster", "cutscene"].includes(entities.get(next)?.type))) {
+      throw new Error(`Invalid transition target for "${entity.name}".`);
+    }
+  }
+  for (const floor of floors.values()) {
+    for (const encounter of floor.wanderingMonsters?.entries ?? []) {
+      if (encounter.next && !["monster", "cutscene"].includes(entities.get(encounter.next)?.type)) {
+        throw new Error(`Invalid transition target for "${encounter.name}".`);
+      }
+    }
   }
   addEgressMarkers(floors, tiles, neighbors, conditionalLinks, entities);
   const defaultRevealed = data.floors.flatMap((floor, index) => {
@@ -365,6 +391,6 @@ export function markerPortrait(entity, defaults) {
 
 export function validMarkerDetails(details) {
   return details && typeof details.name === "string" && details.name.trim() &&
-    Object.hasOwn(marker, details.type) && typeof details.description === "string" && validTrapFields(details) && validImageChoice(details) &&
+    Object.hasOwn(marker, details.type) && typeof details.description === "string" && validTrapFields(details) && validImageChoice(details) && validEventFields(details) &&
     (details.image === null || (typeof details.image === "string" && /^https?:[/][/]/i.test(details.image)));
 }

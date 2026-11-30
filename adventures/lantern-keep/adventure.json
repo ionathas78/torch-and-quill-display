@@ -58,7 +58,7 @@
   "entities": [
     {
       "id": "party",
-      "name": "The Company",
+      "name": "The Fellowship",
       "type": "party",
       "tile": "entry",
       "description": "The party waits in the passage below the keep.",
@@ -111,6 +111,11 @@
       "tile": "east-stairs",
       "description": "The middle tread looks freshly reset.",
       "trigger": "Someone puts weight on the middle tread.",
+      "disarmDC": "15",
+      "resolutionDC": "12",
+      "effect": "The tread tips into an old service chute and drops the party onto the cellar landing.",
+      "destination": "cellar-stairs",
+      "dice": "d20",
       "trapState": "armed"
     },
     {
@@ -119,9 +124,22 @@
       "type": "monster",
       "tile": "store",
       "description": "Several lantern rats rustle among the grain sacks.",
+      "loot": "A bent brass tally token among the sacks.",
+      "next": "cellar-quiet",
       "gmNotes": "The rats are feeding. A handful of food tossed toward the stairs can draw them away from the barrel rack.",
       "image": "./lantern-rat.webp",
       "imageAlt": "A brown lantern rat in a stone chamber."
+    },
+    {
+      "id": "cellar-quiet",
+      "name": "When the Cellar Falls Quiet",
+      "type": "cutscene",
+      "tile": "store",
+      "description": "After the rats scatter, the cellar falls still.",
+      "slides": [
+        {"text": "The cellar falls quiet. A grain sack settles against a barrel.", "image": "./cellar-stores.webp", "imageAlt": "Barrels and sacks in the cellar stores."},
+        {"text": "In the quiet, you hear a trickle of water behind the barrel rack."}
+      ]
     },
     {
       "id": "vault-silver-purse",

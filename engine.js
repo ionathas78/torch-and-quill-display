@@ -1,10 +1,11 @@
-import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=egress-markers";
-import { checkWandering } from "./rules.js?v=dungeon-flags";
-import { Session } from "./session.js?v=marker-image-choice";
+import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=gm-events";
+import { checkWandering, generateEncounter } from "./rules.js?v=gm-events";
+import { eventFields, rollDice } from "./event-data.js";
+import { Session } from "./session.js?v=gm-events";
 import { bindSessionRecap } from "./recap.js";
-import { MapView } from "./map-view.js?v=egress-markers";
-import { MarkerEditor } from "./marker-editor.js?v=available-marker-art";
-import { Inspector } from "./inspector.js?v=egress-markers";
+import { MapView } from "./map-view.js?v=gm-events";
+import { MarkerEditor } from "./marker-editor.js?v=gm-events";
+import { Inspector } from "./inspector.js?v=gm-events";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -18,6 +19,12 @@ let activeFloor;
 let playerView = false;
 let movingId;
 let pendingLoad;
+const settingsKey = "torch-and-quill:settings";
+try {
+  ui["reveal-egress"].checked = JSON.parse(localStorage.getItem(settingsKey))?.revealEgress === true;
+} catch {
+  ui["reveal-egress"].checked = false;
+}
 let saveBaseline;
 let pendingSave;
 const mapView = new MapView(ui.map, {
@@ -28,7 +35,7 @@ const mapView = new MapView(ui.map, {
 });
 
 const markerEditor = new MarkerEditor(
-  ui["marker-editor"], saveMarker, type => adventure.markerImages.get(type)?.image
+  ui["marker-editor"], saveMarker, type => adventure.markerImages.get(type)?.image, markerEventOptions
 );
 const inspector = new Inspector(ui.inspector, {
   onInspect(id) {
@@ -150,7 +157,10 @@ function updateMap() {
       markersByTile.get(location).push(entity);
     }
   }
-  mapView.render({ revealed, shadows, markersByTile, selectedTile, playerView });
+  mapView.render({
+    revealed, shadows, markersByTile, selectedTile, playerView,
+    revealEgress: ui["reveal-egress"].checked
+  });
 }
 
 function renderEntryTrapAlert(labels = []) {
@@ -191,6 +201,8 @@ function updateInspector() {
   const entities = session.markers();
   const showTileMarkers = tile && !playerView;
   renderEntryTrapAlert();
+  ui["marker-commands"].replaceChildren(...(!playerView ? markerCommands(entity) : [])
+    .map(({ label, run }) => actionButton(label, run)));
   inspector.render({
     tile,
     fog: !tile && selectedTile && session.shadowTiles().has(selectedTile),
@@ -265,6 +277,237 @@ function actOnTile(id, clickedEntity) {
   }
 }
 
+function destinationOptions(source, visibleOnly = false) {
+  return [...adventure.tiles.values()].filter(tile => tile.id !== source &&
+    (visibleOnly ? session.canTeleportTo(tile.id) : true))
+    .map(tile => new Option(`${adventure.floors.get(tile.floorId).name} · ${tile.name}`, tile.id));
+}
+
+function markerEventOptions(tile, markerId) {
+  return {
+    destinations: destinationOptions(tile),
+    events: session.markers().filter(entity => entity.id !== markerId && !entity.fixed &&
+      ["monster", "cutscene"].includes(entity.type)).map(entity => new Option(entity.name, entity.id))
+  };
+}
+
+function moveHere(id, tile) {
+  const traps = session.moveMarker(id, tile);
+  if (!traps) return;
+  setMoving(undefined);
+  selectLocation(tile, id);
+  showEntryTrapAlert(traps);
+  saveState("Marker moved");
+}
+
+function actionButton(label, run) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.addEventListener("click", run);
+  return button;
+}
+
+function showEvent(title, { text = "", image, alt, dice, actions = [], destination } = {}) {
+  const dialog = ui["event-dialog"];
+  ui["event-title"].textContent = title;
+  ui["event-text"].textContent = text;
+  ui["event-roll"].textContent = "";
+  const img = ui["event-image"];
+  img.hidden = !image;
+  if (image) img.src = image;
+  else img.removeAttribute("src");
+  img.alt = alt ?? "";
+  ui["event-destination-fields"].hidden = !destination;
+  if (destination) {
+    ui["event-destination"].replaceChildren(...destinationOptions(destination.source, true));
+    if (destination.tile) ui["event-destination"].value = destination.tile;
+  }
+  const buttons = actions.map(({ label, run }) => actionButton(label, run));
+  if (dice) buttons.push(actionButton(`Roll ${dice}`, () => {
+    ui["event-roll"].textContent = performDiceRoll(dice, title);
+  }));
+  buttons.push(actionButton("Close", () => dialog.close()));
+  ui["event-actions"].replaceChildren(...buttons);
+  if (!dialog.open) dialog.showModal();
+}
+
+function performDiceRoll(code, label = "GM roll") {
+  const result = rollDice(code);
+  if (!result) return "Use dice notation such as 2d6+3.";
+  const modifier = result.modifier ? ` ${result.modifier > 0 ? "+" : "−"} ${Math.abs(result.modifier)}` : "";
+  const text = `${code.trim()}: [${result.rolls.join(", ")}]${modifier} = ${result.total}`;
+  session.logRoll(label, text);
+  saveState("Dice roll recorded");
+  return text;
+}
+
+function updateRollLog() {
+  const item = text => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    return li;
+  };
+  ui["dice-log"].replaceChildren(...session.rolls.reverse().map(roll => item(`${roll.label}: ${roll.result}`)));
+  ui["award-log"].replaceChildren(...session.awards.reverse().map(award => item(`${award.name}: ${rewardText(award)}`)));
+}
+
+function rewardText(entity) {
+  return [entity.loot ? `Loot: ${entity.loot}` : "",
+    entity.xp === undefined ? "" : `XP: ${entity.xp}`].filter(Boolean).join("\n");
+}
+
+function firstTravelerAt(tile) {
+  return session.markers().find(entity => !entity.fixed && ["party", "pc"].includes(entity.type) &&
+    session.positionOf(entity.id) === tile)?.id;
+}
+
+function destinationView(tile, traveler) {
+  setMoving(undefined);
+  selectFloor(adventure.tiles.get(tile).floorId);
+  selectLocation(tile, traveler);
+}
+
+function openTeleport(source, marker) {
+  showEvent(marker?.name ?? "Teleport party and PCs", {
+    text: marker?.description || "Move every Party and PC marker on this tile directly to the destination.",
+    dice: marker?.dice,
+    destination: { source, tile: marker?.destination },
+    actions: [{ label: "Teleport", run() {
+      const tile = ui["event-destination"].value;
+      const traveler = firstTravelerAt(source);
+      if (!session.teleport(source, tile)) {
+        ui["event-roll"].textContent = "Choose a different destination with Party or PC markers at the source.";
+        return;
+      }
+      ui["event-dialog"].close();
+      destinationView(tile, traveler);
+      saveState("Party and PCs teleported");
+    } }]
+  });
+}
+
+function openTrap(entity, disarm) {
+  const trigger = () => openTrap(entity, false);
+  const tile = session.positionOf(entity.id);
+  if (disarm) {
+    showEvent(`Disarm ${entity.name}`, {
+      text: `Disarm difficulty: ${entity.disarmDC ?? "GM decides"}`,
+      dice: entity.dice,
+      actions: [
+        { label: "Mark disarmed", run() {
+          if (!session.resolveTrap(entity.id, "disarmed")) return;
+          ui["event-dialog"].close();
+          inspectMarker(tile, entity.id);
+          saveState("Trap disarmed");
+        } },
+        { label: "Trigger Trap", run: trigger }
+      ]
+    });
+    return;
+  }
+
+  showEvent(`Trigger ${entity.name}`, {
+    text: [entity.trigger, `Resolution difficulty: ${entity.resolutionDC ?? "GM decides"}`].filter(Boolean).join("\n\n"),
+    dice: entity.dice,
+    actions: [{ label: "Show Effect", run() {
+      const traveler = firstTravelerAt(tile);
+      if (!session.resolveTrap(entity.id, "sprung", entity.destination)) {
+        ui["event-roll"].textContent = "The trap is resolved already or its destination is unavailable.";
+        return;
+      }
+      if (entity.destination && traveler) destinationView(entity.destination, traveler);
+      else inspectMarker(tile, entity.id);
+      saveState("Trap triggered");
+      showEvent(entity.name, {
+        text: entity.effect || entity.description || "Resolve the effect at the table.",
+        ...(entity.destination ? { actions: [] } : {
+          actions: [{ label: "Teleport party and PCs", run: () => openTeleport(tile) }]
+        })
+      });
+    } }]
+  });
+}
+
+function openRewardEvent(entity) {
+  if (entity.type === "monster") {
+    showEvent(`Defeat ${entity.name}`, {
+      text: rewardText(entity) || "No loot or XP is listed.",
+      dice: entity.dice,
+      actions: [{ label: "Confirm defeat", run: () => completeRewardEvent(entity) }]
+    });
+    return;
+  }
+  const slides = entity.slides?.length ? entity.slides : [{ text: entity.description, image: entity.image }];
+  const showSlide = index => {
+    const slide = slides[index];
+    const actions = [];
+    if (index > 0) actions.push({ label: "Previous", run: () => showSlide(index - 1) });
+    if (index + 1 < slides.length) actions.push({ label: "Next", run: () => showSlide(index + 1) });
+    else actions.push({ label: "Finish cutscene", run: () => completeRewardEvent(entity) });
+    showEvent(slides.length > 1 ? `${entity.name} · ${index + 1}/${slides.length}` : entity.name, {
+      text: slide.text, image: slide.image, alt: slide.imageAlt, dice: entity.dice, actions
+    });
+  };
+  showSlide(0);
+}
+
+function completeRewardEvent(entity) {
+  const tile = session.positionOf(entity.id);
+  if (!session.completeEvent(entity.id)) return;
+  if (movingId === entity.id) setMoving(undefined);
+  selectLocation(tile, undefined);
+  saveState(entity.type === "monster" ? "Monster defeated" : "Cutscene completed");
+  const next = session.marker(entity.next);
+  const transition = next && ["monster", "cutscene"].includes(next.type) && !next.fixed;
+  if (transition) {
+    showEvent(entity.name, {
+      text: rewardText(entity),
+      actions: [{ label: `Continue to ${next.name}`, run: () => {
+        const destination = session.positionOf(next.id);
+        selectFloor(adventure.tiles.get(destination).floorId);
+        selectLocation(destination, next.id);
+        if (next.type === "cutscene") openRewardEvent(next);
+        else {
+          const portrait = markerPortrait(next, adventure.markerImages);
+          showEvent(next.name, {
+            text: next.description, image: portrait.image, alt: portrait.imageAlt, dice: next.dice,
+            actions: [{ label: "Defeat Monster", run: () => openRewardEvent(next) }]
+          });
+        }
+      } }]
+    });
+  } else {
+    showEvent(entity.name, { text: rewardText(entity) || "No loot or XP awarded." });
+  }
+}
+
+function markerCommands(entity) {
+  if (!entity) return [];
+  if (entity.type === "monster" && !entity.fixed) {
+    return [{ label: "Defeat Monster", run: () => openRewardEvent(entity) }];
+  }
+  if (entity.type === "cutscene" && !entity.fixed) {
+    return [{ label: "Play cutscene", run: () => openRewardEvent(entity) }];
+  }
+  if (entity.type === "teleport") {
+    return [{ label: "Activate teleport", run: () => openTeleport(session.positionOf(entity.id), entity) }];
+  }
+  if (entity.type === "trap") {
+    const state = trapFields(entity).trapState;
+    if (state === "armed") {
+      return [
+        { label: "Disarm", run: () => openTrap(entity, true) },
+        { label: "Trigger Trap", run: () => openTrap(entity, false) }
+      ];
+    }
+    if (state === "sprung" && entity.effect) {
+      return [{ label: "Show Effect", run: () => showEvent(entity.name, { text: entity.effect }) }];
+    }
+  }
+  return [];
+}
+
 function showTileActions(id, clickedEntity) {
   const dialog = ui["tile-actions"];
   if (playerView || dialog.open) return;
@@ -288,6 +531,11 @@ function showTileActions(id, clickedEntity) {
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
     addAction("Check for wandering monsters", () => openWanderingCheck(id));
+    const markers = session.markers();
+    for (const entity of markers.filter(entity => !entity.fixed && session.positionOf(entity.id) !== id)) {
+      addAction(`Move ${entity.name} here`, () => moveHere(entity.id, id));
+    }
+    if (firstTravelerAt(id)) addAction("Teleport party and PCs", () => openTeleport(id));
     const flags = session.flags;
     for (const action of adventure.tiles.get(id).flagActions) {
       const label = flags[action.flag] ? action.activeLabel : action.label;
@@ -307,6 +555,7 @@ function showTileActions(id, clickedEntity) {
     for (const entity of session.markers()) {
       if (session.positionOf(entity.id) !== id || (clickedEntity && clickedEntity !== entity.id)) continue;
       addAction(`Inspect ${entity.name}`, () => inspectMarker(id, entity.id));
+      for (const { label, run } of markerCommands(entity)) addAction(`${label} · ${entity.name}`, run);
       if (entity.fixed) continue;
       addAction(`Move ${entity.name}`, () => {
         selectLocation(id, entity.id);
@@ -331,12 +580,14 @@ function openWanderingCheck(id) {
   ui["wandering-dialog"].showModal();
 }
 
-ui["wandering-form"].addEventListener("submit", event => {
-  event.preventDefault();
-  const chance = ui["wandering-chance"].valueAsNumber;
-  if (!ui["wandering-form"].reportValidity()) return;
+function showWandering(chance) {
   const floor = adventure.floors.get(adventure.tiles.get(wanderingTile).floorId);
-  const { roll, hit, result, suggestionRoll, suggestion } = checkWandering(floor.wanderingMonsters, chance);
+  const { roll, hit, result, tableRoll, suggestionRoll, suggestion } = chance === undefined
+    ? generateEncounter(floor.wanderingMonsters) : checkWandering(floor.wanderingMonsters, chance);
+  if (roll !== undefined) session.logRoll("Wandering check", `d100 = ${roll} against ${chance}% · ${hit ? "hit" : "miss"}`);
+  if (tableRoll !== undefined) session.logRoll("Encounter table", `d${floor.wanderingMonsters.totalWeight} = ${tableRoll} · ${result.name}`);
+  if (suggestionRoll !== undefined) session.logRoll("Encounter suggestion", `d10 = ${suggestionRoll} · ${suggestion.name}`);
+  saveState("Encounter roll recorded");
   wanderingEncounter = result && !result.noEncounter ? result : undefined;
   ui["wandering-outcome"].textContent = wanderingEncounter?.name ?? suggestion?.name ?? "No encounter";
   let rollText = "";
@@ -349,7 +600,12 @@ ui["wandering-form"].addEventListener("submit", event => {
   ui["wandering-description"].hidden = !description;
   ui["wandering-result"].hidden = false;
   ui["place-wandering"].hidden = !wanderingEncounter;
+}
+ui["wandering-form"].addEventListener("submit", event => {
+  event.preventDefault();
+  if (ui["wandering-form"].reportValidity()) showWandering(ui["wandering-chance"].valueAsNumber);
 });
+ui["generate-encounter"].addEventListener("click", () => showWandering());
 ui["close-wandering"].addEventListener("click", () => ui["wandering-dialog"].close());
 ui["place-wandering"].addEventListener("click", () => {
   if (!wanderingEncounter) return;
@@ -358,7 +614,8 @@ ui["place-wandering"].addEventListener("click", () => {
     type: "monster",
     name: wanderingEncounter.name,
     description: wanderingEncounter.description,
-    image: wanderingEncounter.image
+    image: wanderingEncounter.image,
+    ...eventFields({ ...wanderingEncounter, type: "monster" })
   });
 });
 
@@ -381,7 +638,7 @@ function saveMarker(tile, markerId, details) {
 }
 
 function closeAdventureDialogs() {
-  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor"]) {
+  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "settings", "roll-dialog", "event-dialog"]) {
     if (ui[id].open) ui[id].close();
   }
   wanderingTile = undefined;
@@ -436,6 +693,27 @@ async function loadAdventure(input, remember = false) {
       : error.message;
   }
 }
+
+ui["open-settings"].addEventListener("click", () => ui.settings.showModal());
+ui["reveal-egress"].addEventListener("change", () => {
+  try {
+    localStorage.setItem(settingsKey, JSON.stringify({ revealEgress: ui["reveal-egress"].checked }));
+  } catch {
+    ui.status.textContent = "The setting could not be saved on this device.";
+  }
+  updateMap();
+});
+ui["open-rolls"].addEventListener("click", () => {
+  updateRollLog();
+  ui["dice-result"].textContent = "";
+  ui["roll-dialog"].showModal();
+});
+ui["close-rolls"].addEventListener("click", () => ui["roll-dialog"].close());
+ui["roll-form"].addEventListener("submit", event => {
+  event.preventDefault();
+  ui["dice-result"].textContent = performDiceRoll(ui["dice-code"].value);
+  updateRollLog();
+});
 
 ui.loader.addEventListener("submit", event => {
   event.preventDefault();

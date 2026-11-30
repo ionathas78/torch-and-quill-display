@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=egress-markers">
-<script type="module" src="./engine.js?v=egress-markers"></script>
+<link rel="stylesheet" href="./style.css?v=gm-events">
+<script type="module" src="./engine.js?v=gm-events"></script>
 </head>
 <body>
 <header class="masthead">
@@ -24,6 +24,8 @@
         <div class="tools">
           <button id="undo" type="button" disabled>Undo</button>
           <button id="redo" type="button" disabled>Redo</button>
+          <button id="open-settings" type="button">Settings</button>
+          <button id="open-rolls" type="button">Dice and awards</button>
           <button id="open-recap" type="button">Session recap</button>
           <button id="restore-fog" type="button">Restore Fog</button>
           <button id="clear-markers" type="button">Clear Tokens and Flags</button>
@@ -69,6 +71,7 @@
           <div id="inspected-trigger-row"><dt>Trigger</dt><dd id="inspected-trap-trigger"></dd></div>
         </dl>
         <button id="edit-marker" type="button" hidden>Edit marker</button>
+        <div id="marker-commands" class="tools"></div>
         <section id="adventure-notes" aria-labelledby="adventure-notes-title" hidden>
           <h4 id="adventure-notes-title">Adventure GM notes</h4>
           <div id="adventure-note-entries"></div>
@@ -108,6 +111,7 @@
       <input id="wandering-chance" type="number" min="0" max="100" step="1" required autofocus>
       <div class="tools">
         <button type="submit">Roll check</button>
+        <button id="generate-encounter" type="button">Generate Encounter</button>
         <button id="close-wandering" type="button">Close</button>
       </div>
       <div id="wandering-result" role="status" hidden>
@@ -117,6 +121,35 @@
       </div>
       <button id="place-wandering" type="button" hidden>Prepare monster marker</button>
     </form>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title">Settings</h2>
+      <label><input id="reveal-egress" type="checkbox"> Reveal unexplored exit and stair markers through fog of war</label>
+      <div class="tools"><button>Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="roll-dialog" aria-labelledby="roll-title">
+    <form id="roll-form">
+      <h2 id="roll-title">Dice and awards</h2>
+      <label for="dice-code">Dice expression</label>
+      <input id="dice-code" placeholder="2d6+3" required>
+      <div class="tools"><button type="submit">Roll dice</button><button id="close-rolls" type="button">Close</button></div>
+      <p id="dice-result" role="status"></p>
+      <h3>Dice log</h3><ul id="dice-log"></ul>
+      <h3>Loot and XP</h3><ul id="award-log"></ul>
+    </form>
+  </dialog>
+  <dialog id="event-dialog" aria-labelledby="event-title">
+    <h2 id="event-title"></h2>
+    <img id="event-image" hidden alt="">
+    <p id="event-text"></p>
+    <p id="event-roll" role="status"></p>
+    <div id="event-destination-fields" hidden>
+      <label for="event-destination">Destination</label>
+      <select id="event-destination"></select>
+    </div>
+    <div id="event-actions" class="tools"></div>
   </dialog>
   <dialog id="marker-editor" aria-labelledby="marker-editor-title">
     <form id="marker-form">
@@ -136,6 +169,34 @@
           <option value="disarmed">Disarmed</option>
           <option value="sprung">Sprung</option>
         </select>
+      </div>
+      <div id="trap-resolution-fields" hidden>
+        <label for="marker-disarmDC">Disarm difficulty</label>
+        <input id="marker-disarmDC" type="text">
+        <label for="marker-resolutionDC">Resolution difficulty</label>
+        <input id="marker-resolutionDC" type="text">
+        <label for="marker-effect">Effect</label>
+        <textarea id="marker-effect" rows="2"></textarea>
+      </div>
+      <div id="marker-teleport-fields" hidden>
+        <label for="marker-destination">Teleport destination</label>
+        <select id="marker-destination"></select>
+      </div>
+      <div id="marker-reward-fields" hidden>
+        <label for="marker-loot">Loot or items</label>
+        <textarea id="marker-loot" rows="2"></textarea>
+        <label for="marker-xp">XP (optional)</label>
+        <input id="marker-xp" type="number" min="0" max="9007199254740991" step="1">
+        <label for="marker-next">Next event</label>
+        <select id="marker-next"></select>
+      </div>
+      <div id="marker-slides-fields" hidden>
+        <label for="marker-slides">Slides (JSON array of text and optional image URLs)</label>
+        <textarea id="marker-slides" rows="4" placeholder='[{"text":"The gates open."}]'></textarea>
+      </div>
+      <div id="marker-dice-fields" hidden>
+        <label for="marker-dice">Suggested dice (optional)</label>
+        <input id="marker-dice" placeholder="d20+2">
       </div>
       <label for="marker-image-mode">Portrait</label>
       <select id="marker-image-mode">

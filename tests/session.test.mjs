@@ -62,7 +62,7 @@ test("the recap follows the cursor and separates Party movement from GM reveals"
   const restored = new Session(adventure, manifestURL, () => session.serialize());
   restored.redo();
   const redone = formatSessionRecap(adventure, restored.explorationActions());
-  assert.match(redone, /2\. The Company moved from Entry Passage \(Ground floor\) to Western Stairwell \(Ground floor\)\./);
+  assert.match(redone, /2\. The Fellowship moved from Entry Passage \(Ground floor\) to Western Stairwell \(Ground floor\)\./);
   restored.undo();
   restored.changeExploration("toll-passage", true);
   assert.equal(restored.canRedo, false);

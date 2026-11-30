@@ -1,19 +1,22 @@
-import { marker, markerTypes, trapFields, webURL } from "./adventure.js";
+import { eventFields, validEventFields } from "./event-data.js";
+import { marker, markerTypes, trapFields, webURL } from "./adventure.js?v=gm-events";
 
 export class MarkerEditor {
   #dialog;
   #onSave;
   #defaultImageFor;
+  #eventOptions;
   #imageCheck = 0;
   #checkingDefault = false;
   #fields;
   #tile;
   #markerId;
 
-  constructor(dialog, onSave, defaultImageFor) {
+  constructor(dialog, onSave, defaultImageFor, eventOptions) {
     this.#dialog = dialog;
     this.#onSave = onSave;
     this.#defaultImageFor = defaultImageFor;
+    this.#eventOptions = eventOptions;
     const fields = this.#fields = Object.fromEntries(
       [...dialog.querySelectorAll("[id]")].map(element => [element.id, element])
     );
@@ -24,7 +27,7 @@ export class MarkerEditor {
       this.#checkDefaultImage();
     });
     fields["cancel-marker"].addEventListener("click", () => dialog.close());
-    for (const field of [fields["marker-name"], fields["marker-image"]]) {
+    for (const field of [fields["marker-name"], fields["marker-image"], fields["marker-slides"], fields["marker-dice"]]) {
       field.addEventListener("input", () => field.setCustomValidity(""));
     }
     fields["marker-form"].addEventListener("submit", event => {
@@ -47,6 +50,16 @@ export class MarkerEditor {
     fields["marker-image"].value = values.image ?? "";
     fields["marker-image-mode"].value = values.useDefaultImage ? "default" : values.image ? "custom" : "none";
     fields["trap-trigger"].value = values.trigger ?? "";
+    for (const key of ["loot", "xp", "dice", "disarmDC", "resolutionDC", "effect"]) {
+      fields[`marker-${key}`].value = values[key] ?? "";
+    }
+    const { destinations, events } = this.#eventOptions(tile, values.id);
+    fields["marker-destination"].replaceChildren(new Option("None", ""), ...destinations);
+    fields["marker-destination"].value = [...fields["marker-destination"].options].some(option => option.value === values.destination) ? values.destination : "";
+    fields["marker-next"].replaceChildren(new Option("None", ""), ...events);
+    fields["marker-next"].value = [...fields["marker-next"].options].some(option => option.value === values.next) ? values.next : "";
+    fields["marker-slides"].value = values.slides ? JSON.stringify(values.slides, null, 2) : "";
+    for (const key of ["slides", "dice"]) fields[`marker-${key}`].setCustomValidity("");
     fields["trap-state"].value = values.trapState ?? "armed";
     fields["marker-name"].setCustomValidity("");
     fields["marker-image"].setCustomValidity("");
@@ -57,7 +70,19 @@ export class MarkerEditor {
 
   #updateTrapFields() {
     const fields = this.#fields;
-    fields["trap-fields"].hidden = fields["marker-type"].value !== "trap";
+    const type = fields["marker-type"].value;
+    fields["marker-destination"].required = type === "teleport";
+    for (const [id, visible] of Object.entries({
+      "trap-fields": type === "trap",
+      "trap-resolution-fields": type === "trap",
+      "marker-teleport-fields": ["trap", "teleport"].includes(type),
+      "marker-reward-fields": ["monster", "cutscene"].includes(type),
+      "marker-slides-fields": type === "cutscene",
+      "marker-dice-fields": ["trap", "teleport", "monster", "cutscene"].includes(type)
+    })) {
+      fields[id].hidden = !visible;
+      for (const input of fields[id].querySelectorAll("input, textarea, select")) input.disabled = !visible;
+    }
   }
 
   async #checkDefaultImage() {
@@ -121,10 +146,39 @@ export class MarkerEditor {
     const description = fields["marker-description"].value.trim();
     const trigger = fields["trap-trigger"].value.trim();
     const trapState = fields["trap-state"].value;
+    const extras = { type };
+    for (const key of ["loot", "dice", "next", "destination", "disarmDC", "resolutionDC", "effect"]) {
+      const input = fields[`marker-${key}`];
+      if (!input.disabled && input.value.trim()) extras[key] = input.value.trim();
+    }
+    if (!fields["marker-xp"].disabled && fields["marker-xp"].value) extras.xp = fields["marker-xp"].valueAsNumber;
+    const slides = fields["marker-slides"];
+    if (!slides.disabled && slides.value.trim()) {
+      try {
+        extras.slides = JSON.parse(slides.value);
+        if (!validEventFields({ type, slides: extras.slides })) throw new Error("Invalid slides");
+        extras.slides = extras.slides.map(slide => ({
+          ...slide, ...(slide.image ? { image: webURL(slide.image).href } : {})
+        }));
+      } catch {
+        slides.setCustomValidity("Use a JSON array of slides with text or an HTTP(S) image URL.");
+        slides.reportValidity();
+        return;
+      }
+    }
+    if (type === "teleport" && !extras.destination) {
+      fields["marker-destination"].reportValidity();
+      return;
+    }
+    if (!validEventFields(extras)) {
+      fields["marker-dice"].setCustomValidity("Use dice notation such as 2d6+3.");
+      fields["marker-dice"].reportValidity();
+      return;
+    }
     this.#dialog.close();
     this.#onSave(this.#tile, this.#markerId, {
-      name, type, description, image, useDefaultImage: imageMode === "default",
-      ...trapFields({ type, trigger, trapState })
+      name, type, description, image, useDefaultImage: imageMode === "default", eventFieldsEdited: true,
+      ...eventFields(extras), ...trapFields({ type, trigger, trapState })
     });
   }
 }

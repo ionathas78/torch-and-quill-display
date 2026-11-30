@@ -93,7 +93,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 .tile.shadow:disabled { opacity: 1; }
 .tile.active { box-shadow: inset 0 0 0 2px #f3cb81; }
 .tile:focus-visible { z-index: 1; }
-.tile-name { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 1.1; }
+.tile-name { flex: none; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 1.1; }
 .markers { display: flex; justify-content: center; flex-wrap: wrap; gap: .25em; }
 .marker { border: 1px solid currentColor; border-radius: .25rem; padding: .05em .25em; font-weight: 700; }
 .marker.token, .marker.party, .marker.pc, .marker.npc, .marker.monster { background: #214841; color: #ddfbef; border-radius: 50%; }
@@ -171,3 +171,15 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 
 .marker.stairway { background: #394965; color: #edf3ff; }
 .marker.entrance { background: #345447; color: #e1ffed; }
+
+
+.marker.teleport { background: #463478; color: #f4eaff; }
+.marker.cutscene { background: #54422a; color: #fff0cb; }
+#event-dialog, #roll-dialog, #settings {
+  max-width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+}
+#event-dialog img { width: 100%; max-height: 45vh; object-fit: contain; }
+#event-text { white-space: pre-wrap; }
+#dice-log, #award-log { max-height: 12rem; overflow: auto; }

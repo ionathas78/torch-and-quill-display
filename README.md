@@ -7,7 +7,7 @@ A browser-based GM map and session notebook. The engine lives in this repository
 From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). The Lantern Keep opens automatically. The site can also be served from the root of a GitHub Pages project site.
 
 - Pick a **Dungeon floor** to see its tiles.
-- Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows show Fog. In GM view, a shadowed egress tile can also show its navigation badge.
+- Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows show Fog. The browser-local **Settings** option **Reveal unexplored exit and stair markers through fog of war** is off initially. Turn it on to show navigation badges on shadowed tiles in GM view.
 - Tap or click an explored tile to see its description and illustration. The Inspector lists markers in the tile with their descriptions. Select a marker for its details and session notes. **Adventure GM notes** lists the authored notes for the explored tile and selected marker above **Session GM notes**. Editing or resetting session notes leaves the authored notes intact. **Edit marker** changes a movable marker’s name, type, description, or image for this session and supports Undo and Redo. The **Map entity** picker also lets you find a marker without exploring its tile.
 - Click a tile to inspect the location, or click a marker to open its notes. Use **Show players** when sharing your screen. Players see the active floor and can inspect explored locations. The view hides GM controls, notes, and markers.
 - Right-click or hold a tile and choose **Add marker** to place a Party, PC, NPC, Monster, Flag, Pin, Sticker, or Trap. Right-click or hold a marker for **Inspect**, **Remove**, or **Move**. After choosing Move, select an explored destination tile. Focus a tile and press Shift+F10 to open its action menu with the keyboard. You can switch floors between those two steps. Multiple markers can share a tile.
@@ -81,13 +81,13 @@ await writeFile("./adventures/bell-keep/adventure.json", json);
 
 - **IDs.** Names produce lowercase, hyphenated IDs. Set `{ id: "west-landing" }` when names repeat or need a stable reference across renames. Tile IDs must be unique across the dungeon.
 - **Layout.** Bounds are `[left, top, width, height]`. Tiles sharing an edge on a floor connect automatically. Use `link(fromTile, destination)` across gaps or floors. A destination, ingress, marker location, or secret path element can be a tile object or its ID. If a floor has no explicit ingress, export uses its first tile.
-- **Details.** Tile constructors include a default description. Add room art and alt text as you finish each room. Set `corridorImage` on a floor or dungeon for shared corridor art. Use `marker("room", name, tile, options)` for a fixed landmark and the `gmNotes` option for keyed encounters or treasure.
+- **Details.** Tile constructors include a default description. Add room art and alt text as you finish each room. Set `corridorImage` on a floor or dungeon for shared corridor art. Use `marker("room", name, tile, options)` for a fixed landmark and the `gmNotes` option for keyed encounters.
 - **Secrets.** Import `secretRoute` and append `secretRoute("Hidden Door", [entry, stores])` to `draft.secrets` to define a secret door. Include hidden corridor tiles between the endpoints to make a secret passage.
 - **Export.** `toDungeonJSON` runs the engine’s manifest validator before returning formatted JSON. It catches errors such as overlapping tiles and unknown destinations, and keeps image references relative to the manifest. With the local server running, open [the generated adventure](http://localhost:8000/?adventure=./adventures/bell-keep/adventure.json).
 
 ### Stairways and dungeon entrances
 
-The display adds a fixed **Entrance / Exit** token at the first floor’s ingress and fixed **Stairway** tokens at both ends of ordinary cross-floor links. The order of `floors` determines the up and down arrows. In GM view these tokens also appear on tiles already visible as Fog. Hidden tiles stay invisible, and automatic tokens come from ordinary links. Author landmarks on explored routes where you want a badge for another kind of connection.
+The display adds a fixed **Entrance / Exit** token at the first floor’s ingress and fixed **Stairway** tokens at both ends of ordinary cross-floor links. The order of `floors` determines the up and down arrows. In GM view, the fog setting can also show these tokens on tiles already visible as Fog. Hidden tiles stay invisible, and automatic tokens come from ordinary links. Author landmarks on explored routes where you want a badge for another kind of connection.
 
 For additional entrances and exits, or to mark a stairway without an ordinary cross-floor link, add an entity with `type: "entrance"` or `type: "stairway"` and the target tile ID. These types are always fixed. An authored token of the same type on the same tile takes the place of the generated token. An optional `icon` can set its badge text, such as `"↑"`.
 
@@ -153,9 +153,19 @@ Choose **Trap** when adding a marker. Give it an optional trigger and choose **A
 In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, and an optional `trapState` of `armed`, `disarmed`, or `sprung`. The default is Armed. The Lantern Keep includes a sample on the East Stair.
 
 
+### GM commands and scripted events
+
+- Right-click or hold an explored tile to **Move [entity] here**. A move uses the usual entry warning. **Teleport party and PCs** moves the whole group on a tile straight to a destination, including a different floor. A `teleport` marker can suggest a destination using its `destination` tile ID.
+- On a trap, **Disarm** shows its `disarmDC` and lets the GM mark it disarmed or trigger it. **Trigger Trap** shows `resolutionDC`. **Show Effect** marks it sprung, displays `effect`, and teleports Party and PC markers when `destination` is set. Trap difficulties can be numbers or short rules text.
+- Monster and cutscene markers can include `loot` text, optional integer `xp`, and `next` as another monster or cutscene marker’s ID. **Defeat Monster** and **Finish cutscene** record the awards and remove their marker in one undoable step. Follow **Continue to…** to play the next event.
+- A `cutscene` marker can include `slides`, an array of objects with `text`, `image`, and optional `imageAlt`. Include text, an image, or both on each slide. Manifest image paths resolve relative to the adventure. In the live marker editor, use HTTP(S) URLs in the slide JSON.
+- Event markers can suggest a dice expression using `dice`. The GM may roll it or resolve the action at the table. **Dice and awards** accepts expressions such as `d20`, `2d6+3`, and `1d8-1`. Rolled dice, modifiers, totals, encounter chance checks, and encounter table results are saved in the dice log. Undo reverses adventure changes and awards while keeping a record of rolls already made.
+
+Lantern Keep demonstrates the False Tread chute to the cellar and the Cellar Rat Pack’s transition to **When the Cellar Falls Quiet**.
+
 ### Wandering monsters
 
-Right-click or hold an explored tile and choose **Check for wandering monsters**. Enter a percentage from 0 to 100, then roll. The display rolls 1–100 and an encounter is indicated when the roll is at or below the chance. If the floor has a table, a successful check automatically picks a weighted result. You can prepare a Monster marker from that result and confirm placement on the selected tile.
+Right-click or hold an explored tile and choose **Check for wandering monsters**. Enter a percentage from 0 to 100, then roll. Use **Generate Encounter** to roll directly on the table or the suggestion list. The display rolls 1–100 and an encounter is indicated when the roll is at or below the chance. If the floor has a table, a successful check automatically picks a weighted result. You can prepare a Monster marker from that result and confirm placement on the selected tile.
 
 An optional floor-level `wanderingMonsters` object provides a default integer `chance` and an optional `table`. Each entry has a `name` and may include a `description`, positive integer `weight` (default 1), an `image` path relative to the manifest for the prepared Monster marker, or `noEncounter: true` for a harmless result. On a floor without a table, a successful check rolls on the built-in suggestion table:
 

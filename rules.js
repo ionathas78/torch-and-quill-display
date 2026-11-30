@@ -65,23 +65,20 @@ const wanderingSuggestions = [
   { through: 10, name: "Serious" }
 ];
 
-function rollEncounter(table, random) {
-  if (!table?.totalWeight) return undefined;
-  let roll = random() * table.totalWeight;
-  for (const entry of table.entries) {
-    roll -= entry.weight;
-    if (roll < 0) return entry;
+export function generateEncounter(table, random = Math.random) {
+  if (table?.totalWeight) {
+    const tableRoll = Math.floor(random() * table.totalWeight) + 1;
+    let remaining = tableRoll;
+    const result = table.entries.find(entry => (remaining -= entry.weight) <= 0);
+    return { hit: true, tableRoll, result };
   }
+  const suggestionRoll = Math.floor(random() * 10) + 1;
+  const suggestion = wanderingSuggestions.find(entry => suggestionRoll <= entry.through);
+  return { hit: true, suggestionRoll, suggestion };
 }
 
 export function checkWandering(table, chance, random = Math.random) {
   const roll = Math.floor(random() * 100) + 1;
   if (roll > chance) return { roll, hit: false };
-
-  const result = rollEncounter(table, random);
-  if (table?.totalWeight) return { roll, hit: true, result };
-
-  const suggestionRoll = Math.floor(random() * 10) + 1;
-  const suggestion = wanderingSuggestions.find(entry => suggestionRoll <= entry.through);
-  return { roll, hit: true, suggestionRoll, suggestion };
+  return { roll, ...generateEncounter(table, random) };
 }

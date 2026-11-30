@@ -1,4 +1,4 @@
-import { isEgressMarker, marker } from "./adventure.js?v=egress-markers";
+import { isEgressMarker, marker } from "./adventure.js?v=gm-events";
 
 function fitTileName(label, fullName) {
   label.textContent = fullName;
@@ -58,7 +58,7 @@ export class MapView {
     this.#element.replaceChildren(fragment);
   }
 
-  render({ revealed, shadows, markersByTile, selectedTile, playerView }) {
+  render({ revealed, shadows, markersByTile, selectedTile, playerView, revealEgress }) {
     this.#playerView = playerView;
     for (const { button, tile } of this.#tileButtons) {
       const explored = revealed.has(tile.id);
@@ -71,7 +71,7 @@ export class MapView {
         continue;
       }
       const markers = markersByTile.get(tile.id) ?? [];
-      const entities = explored ? markers : markers.filter(entity => isEgressMarker(entity.type));
+      const entities = explored ? markers : revealEgress ? markers.filter(entity => isEgressMarker(entity.type)) : [];
       const label = explored ? tile.name : "Fog";
       button.setAttribute("aria-label", [label, ...entities.map(entity => entity.name)].join(" · "));
       const name = document.createElement("span");

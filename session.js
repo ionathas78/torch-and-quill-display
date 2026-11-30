@@ -1,10 +1,14 @@
-import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=marker-image-choice";
+import { eventFields, validEventFields } from "./event-data.js";
+import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=gm-events";
 import { discoveredRoutes, entryTraps, shadowTiles, tilePresentation, trapsAt } from "./rules.js?v=dungeon-flags";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
   return {
     revealed: [...adventure.defaultRevealed],
+    rolls: [],
+    awards: [],
+    trapResolutions: {},
     flags: Object.fromEntries(adventure.flags),
     secretEntrances: {},
     addedMarkers: [],
@@ -31,6 +35,9 @@ function validChange(adventure, change) {
   if (field === "flags") {
     return adventure.flags.has(id) && values.every(value => typeof value === "boolean");
   }
+  if (field === "trapResolutions") {
+    return validId(id) && values.every(value => value === null || value === "disarmed" || value === "sprung");
+  }
   if (field === "notes") {
     return validId(id) && values.every(value => value === null || typeof value === "string");
   }
@@ -48,6 +55,8 @@ function validChange(adventure, change) {
   }
   if (id !== null) return false;
   switch (field) {
+    case "awards":
+      return values.every(value => Array.isArray(value) && value.every(validAward));
     case "revealed":
       return values.every(value => Array.isArray(value) && value.every(tile => adventure.tiles.has(tile)));
     case "removedMarkers":
@@ -60,6 +69,11 @@ function validChange(adventure, change) {
     default:
       return false;
   }
+}
+
+function validAward(award) {
+  return award && typeof award.name === "string" && typeof award.loot === "string" &&
+    (award.xp === undefined || Number.isSafeInteger(award.xp) && award.xp >= 0);
 }
 
 export class Session {
@@ -78,6 +92,18 @@ export class Session {
 
   get revealedTiles() {
     return new Set(this.#state.revealed);
+  }
+
+  get rolls() {
+    return this.#state.rolls.map(roll => ({ ...roll }));
+  }
+
+  get awards() {
+    return this.#state.awards.map(award => ({ ...award }));
+  }
+
+  logRoll(label, result) {
+    this.#state.rolls.push({ label, result, time: new Date().toISOString() });
   }
 
   get hasNotes() {
@@ -205,21 +231,77 @@ export class Session {
     if (!entity || entity.fixed || !validMarkerDetails(details) || details.type === "room") return false;
     const previous = { ...entity, useDefaultImage: entity.useDefaultImage === true, ...trapFields(entity) };
     const next = { ...details, useDefaultImage: details.useDefaultImage === true };
-    if (!Object.keys(next).some(key => next[key] !== previous[key])) return false;
-    this.#recordChange({ type: "edit-marker", marker: id }, [this.#change("markerEdits", next, id)]);
+    const keys = new Set([...Object.keys(next), ...(next.eventFieldsEdited ? Object.keys(eventFields(previous)) : [])]);
+    keys.delete("eventFieldsEdited");
+    if (![...keys].some(key => JSON.stringify(next[key]) !== JSON.stringify(previous[key]))) return false;
+    const changes = [this.#change("markerEdits", next, id)];
+    if (Object.hasOwn(this.#state.trapResolutions, id)) changes.push(this.#change("trapResolutions", null, id));
+    this.#recordChange({ type: "edit-marker", marker: id }, changes);
     return true;
   }
 
-  removeMarker(id) {
-    const entity = this.marker(id);
-    if (!entity || entity.fixed) return false;
-    const tile = this.#state.positions[id];
+  #removalChanges(id) {
     const changeMarkers = this.#adventure.entities.has(id)
       ? this.#change("removedMarkers", [...this.#state.removedMarkers, id])
       : this.#change("addedMarkers", this.#state.addedMarkers.filter(item => item.id !== id));
     const changes = [changeMarkers, this.#change("positions", null, id), this.#change("notes", null, id)];
     if (Object.hasOwn(this.#state.markerEdits, id)) changes.push(this.#change("markerEdits", null, id));
-    this.#recordChange({ type: "remove-marker", marker: id, tile }, changes);
+    if (Object.hasOwn(this.#state.trapResolutions, id)) changes.push(this.#change("trapResolutions", null, id));
+    return changes;
+  }
+
+  removeMarker(id) {
+    const entity = this.marker(id);
+    if (!entity || entity.fixed) return false;
+    this.#recordChange({ type: "remove-marker", marker: id, tile: this.positionOf(id) }, this.#removalChanges(id));
+    return true;
+  }
+
+  completeEvent(id) {
+    const entity = this.marker(id);
+    if (!entity || entity.fixed || !["monster", "cutscene"].includes(entity.type)) return false;
+    const changes = this.#removalChanges(id);
+    if (entity.loot || entity.xp !== undefined) {
+      const award = { name: entity.name, loot: entity.loot ?? "", xp: entity.xp };
+      changes.push(this.#change("awards", [...this.#state.awards, award]));
+    }
+    this.#recordChange({ type: "complete-event", marker: id, tile: this.positionOf(id) }, changes);
+    return true;
+  }
+
+  canTeleportTo(tile) {
+    return this.#adventure.tiles.has(tile) && (!this.#adventure.secretTiles.has(tile) ||
+      this.isExplored(tile) || this.shadowTiles().has(tile));
+  }
+
+  #teleportChanges(source, destination) {
+    if (source === destination || !this.canTeleportTo(destination)) return undefined;
+    const changes = this.markers().filter(entity => !entity.fixed &&
+      (entity.type === "party" || entity.type === "pc") && this.positionOf(entity.id) === source)
+      .map(entity => this.#change("positions", destination, entity.id));
+    if (changes.length && !this.isExplored(destination)) {
+      changes.push(this.#change("revealed", [...this.#state.revealed, destination]));
+    }
+    return changes;
+  }
+
+  teleport(source, destination) {
+    const changes = this.#teleportChanges(source, destination);
+    if (!changes?.length) return false;
+    this.#recordChange({ type: "teleport", tile: source, to: destination }, changes);
+    return true;
+  }
+
+  resolveTrap(id, status, destination) {
+    const trap = this.marker(id);
+    if (trap?.type !== "trap" || trapFields(trap).trapState !== "armed" ||
+        !["disarmed", "sprung"].includes(status)) return false;
+    const tile = this.positionOf(id);
+    const movement = status === "sprung" && destination ? this.#teleportChanges(tile, destination) : [];
+    if (!movement) return false;
+    this.#recordChange({ type: "resolve-trap", marker: id, tile }, [
+      this.#change("trapResolutions", status, id), ...movement
+    ]);
     return true;
   }
 
@@ -326,13 +408,23 @@ export class Session {
     return entry.changes.map(change => change === additions ? { ...change, [direction]: restored } : change);
   }
 
+  #resolvedMarker(entity) {
+    const edited = this.#editedMarker(entity);
+    if (edited?.type !== "trap" || !Object.hasOwn(this.#state.trapResolutions, edited.id)) return edited;
+    return { ...edited, trapState: this.#state.trapResolutions[edited.id] };
+  }
+
   #editedMarker(entity) {
     if (!entity || !Object.hasOwn(this.#state.markerEdits, entity.id)) return entity;
     const details = this.#state.markerEdits[entity.id];
     const { name, type, description, image } = details;
     const imageAlt = image === entity.image && (image || type === entity.type) ? entity.imageAlt : undefined;
+    const base = { ...entity };
+    if (details.eventFieldsEdited || type !== entity.type) {
+      for (const key of Object.keys(eventFields(entity))) delete base[key];
+    }
     return {
-      ...entity, name, type, description, image, imageAlt,
+      ...base, ...eventFields(details), name, type, description, image, imageAlt,
       useDefaultImage: details.useDefaultImage === true, trigger: details.trigger, trapState: details.trapState
     };
   }
@@ -341,13 +433,13 @@ export class Session {
     const removed = new Set(this.#state.removedMarkers);
     return [...this.#adventure.entities.values(), ...this.#state.addedMarkers]
       .filter(entity => !removed.has(entity.id))
-      .map(entity => this.#editedMarker(entity));
+      .map(entity => this.#resolvedMarker(entity));
   }
 
   marker(id) {
     if (this.#state.removedMarkers.includes(id)) return undefined;
     const entity = this.#adventure.entities.get(id) ?? this.#state.addedMarkers.find(item => item.id === id);
-    return this.#editedMarker(entity);
+    return this.#resolvedMarker(entity);
   }
 
   #restoreState(manifestURL, readSave) {
@@ -366,6 +458,9 @@ export class Session {
     }
     if (!saved) return fresh;
     this.#restoreChangeLog(saved.changeLog);
+    if (Array.isArray(saved.rolls)) fresh.rolls = saved.rolls.filter(roll =>
+      roll && typeof roll.label === "string" && typeof roll.result === "string" && typeof roll.time === "string");
+    if (Array.isArray(saved.awards)) fresh.awards = saved.awards.filter(validAward);
     if (Array.isArray(saved.revealed)) {
       const revealed = legacy ? saved.revealed.map(key => legacyTile(adventure, key)) : saved.revealed;
       fresh.revealed = [...new Set(revealed.filter(id => adventure.tiles.has(id)))];
@@ -395,7 +490,7 @@ export class Session {
       for (const entity of saved.addedMarkers) {
         if (!namedRecord(entity) || occupiedIds.has(entity.id) || !markerTypes.includes(entity.type) ||
             !adventure.tiles.has(saved.positions?.[entity.id]) || typeof entity.description !== "string" ||
-            !validTrapFields(entity)) continue;
+            !validTrapFields(entity) || !validEventFields(entity)) continue;
         let image = null;
         if (typeof entity.image === "string" && entity.image) {
           try {
@@ -408,7 +503,7 @@ export class Session {
         fresh.addedMarkers.push({
           id: entity.id, name: entity.name, type: entity.type, description: entity.description, image,
           ...(entity.useDefaultImage === true && image === null ? { useDefaultImage: true } : {}),
-          ...trapFields(entity)
+          ...eventFields(entity), ...trapFields(entity)
         });
       }
     }
@@ -420,6 +515,8 @@ export class Session {
       const tile = legacy && Array.isArray(oldPosition) ? legacyTile(adventure, oldPosition.join(",")) : oldPosition;
       if (adventure.tiles.has(tile) && !adventure.entities.get(id)?.fixed) fresh.positions[id] = tile;
       fresh.notes[id] = typeof saved.notes?.[id] === "string" ? saved.notes[id] : "";
+      const resolution = saved.trapResolutions?.[id];
+      if (resolution === "disarmed" || resolution === "sprung") fresh.trapResolutions[id] = resolution;
       const edit = saved.markerEdits?.[id];
       if (!adventure.entities.get(id)?.fixed && validMarkerDetails(edit)) fresh.markerEdits[id] = edit;
     }

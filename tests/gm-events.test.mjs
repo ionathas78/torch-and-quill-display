@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { readAdventure } from "../adventure.js";
+import { rollDice } from "../event-data.js";
+import { checkWandering, generateEncounter } from "../rules.js";
+import { Session } from "../session.js";
+
+const data = JSON.parse(await readFile(new URL("../adventures/lantern-keep/adventure.json", import.meta.url)));
+const url = "https://example.test/adventure.json";
+const adventure = readAdventure(data, url);
+const freshSession = () => new Session(adventure, url, () => null);
+
+test("a sprung trap teleports every traveler on its tile atomically across floors", () => {
+  const session = freshSession();
+  const source = "east-stairs";
+  const destination = "cellar-stairs";
+  for (const [id, type] of [["guide", "pc"], ["porter", "npc"]]) {
+    assert.equal(session.addMarker({ id, type, name: id, description: "", image: null }, source), true);
+  }
+  session.changeExploration(source, true);
+  assert.equal(session.moveMarker("party", source)[0].id, "stair-trap");
+  assert.equal(session.resolveTrap("stair-trap", "sprung", destination), true);
+  assert.equal(session.positionOf("party"), destination);
+  assert.equal(session.positionOf("guide"), destination);
+  assert.equal(session.positionOf("porter"), source);
+  assert.equal(session.isExplored(destination), true);
+  assert.equal(session.marker("stair-trap").trapState, "sprung");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("party"), source);
+  assert.equal(session.positionOf("guide"), source);
+  assert.equal(session.isExplored(destination), false);
+  assert.equal(session.marker("stair-trap").trapState, "armed");
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.positionOf("party"), destination);
+  assert.equal(restored.marker("stair-trap").resolutionDC, "12");
+  assert.equal(restored.teleport(destination, "vault"), true);
+  assert.equal(restored.positionOf("guide"), "vault");
+  assert.equal(restored.isExplored("vault-hall"), false);
+});
+
+test("event rewards and marker removal survive reload and undo together", () => {
+  const session = freshSession();
+  const cutscene = { id: "welcome", type: "cutscene", name: "Welcome", description: "", image: null,
+    slides: [{ text: "A message from the watch." }], loot: "A map", xp: 5, next: "lantern-rat" };
+  assert.equal(session.addMarker(cutscene, "entry"), true);
+  assert.equal(session.completeEvent(cutscene.id), true);
+  assert.equal(session.completeEvent(cutscene.id), false);
+  assert.equal(session.marker(cutscene.id), undefined);
+  assert.deepEqual(session.awards, [{ name: "Welcome", loot: "A map", xp: 5 }]);
+  assert.equal(session.completeEvent("cellar-rat-pack"), true);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.awards.length, 2);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker("cellar-rat-pack").next, "cellar-quiet");
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker(cutscene.id).next, "lantern-rat");
+  assert.equal(restored.marker(cutscene.id).slides[0].text, "A message from the watch.");
+  assert.equal(restored.awards.length, 0);
+});
+
+test("direct encounters skip the percentage roll and logged dice results survive Undo and reload", () => {
+  const table = adventure.floors.get("keep").wanderingMonsters;
+  let calls = 0;
+  const generated = generateEncounter(table, () => { calls += 1; return 0.9; });
+  assert.equal(calls, 1);
+  assert.equal(generated.roll, undefined);
+  assert.equal(generated.tableRoll, 3);
+  assert.equal(generated.result.name, "Lantern Rat Pack");
+  assert.deepEqual(checkWandering(table, 0, () => 0), { roll: 1, hit: false });
+  assert.equal(rollDice("200d20"), undefined);
+  assert.deepEqual(rollDice("2d6-1", () => 0.5), { rolls: [4, 4], modifier: -1, total: 7 });
+
+  const session = freshSession();
+  session.changeExploration("west-stairs", true);
+  session.logRoll("GM roll", "2d6-1: [4, 4] − 1 = 7");
+  session.undo();
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.rolls[0].result, "2d6-1: [4, 4] − 1 = 7");
+  assert.equal(restored.canRedo, true);
+});
+
+
+test("fixed traps can be disarmed and restored without becoming movable", () => {
+  const revised = structuredClone(data);
+  revised.entities.find(entity => entity.id === "stair-trap").fixed = true;
+  const prepared = readAdventure(revised, url);
+  const session = new Session(prepared, url, () => null);
+  assert.equal(session.resolveTrap("stair-trap", "disarmed"), true);
+  const restored = new Session(prepared, url, () => session.serialize());
+  assert.equal(restored.marker("stair-trap").trapState, "disarmed");
+  assert.equal(restored.marker("stair-trap").fixed, true);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker("stair-trap").trapState, "armed");
+});
