@@ -1,4 +1,4 @@
-import { marker } from "./adventure.js";
+import { isEgressMarker, marker } from "./adventure.js?v=egress-markers";
 
 function fitTileName(label, fullName) {
   label.textContent = fullName;
@@ -65,16 +65,18 @@ export class MapView {
       button.hidden = !explored && !shadows.has(tile.id);
       button.disabled = !explored && playerView;
       button.className = `tile ${explored ? tile.kind : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
-      if (!explored) {
+      if (button.hidden) {
+        button.textContent = "";
         button.setAttribute("aria-label", "Fog");
-        button.textContent = button.hidden ? "" : "Fog";
         continue;
       }
-      const entities = markersByTile.get(tile.id) ?? [];
-      button.setAttribute("aria-label", [tile.name, ...entities.map(entity => entity.name)].join(" · "));
+      const markers = markersByTile.get(tile.id) ?? [];
+      const entities = explored ? markers : markers.filter(entity => isEgressMarker(entity.type));
+      const label = explored ? tile.name : "Fog";
+      button.setAttribute("aria-label", [label, ...entities.map(entity => entity.name)].join(" · "));
       const name = document.createElement("span");
       name.className = "tile-name";
-      name.title = tile.name;
+      name.title = label;
       const badges = document.createElement("span");
       badges.className = "markers";
       for (const entity of entities) {
@@ -82,18 +84,18 @@ export class MapView {
         badge.className = `marker ${entity.type}`;
         badge.dataset.entity = entity.id;
         badge.title = entity.name;
-        badge.textContent = marker[entity.type].icon;
+        badge.textContent = entity.icon ?? marker[entity.type].icon;
         badges.append(badge);
       }
       button.replaceChildren(name, badges);
-      fitTileName(name, tile.name);
+      fitTileName(name, label);
     }
   }
 
   #fitMapLabels() {
-    for (const { button, tile } of this.#tileButtons) {
+    for (const { button } of this.#tileButtons) {
       const label = button.querySelector(".tile-name");
-      if (label) fitTileName(label, tile.name);
+      if (label) fitTileName(label, label.title);
     }
   }
 

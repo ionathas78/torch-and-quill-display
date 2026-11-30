@@ -168,3 +168,6 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #session-recap { width: min(34rem, calc(100% - 2rem)); }
 #recap-text { margin-bottom: .7rem; }
 #recap-status:empty { margin: 0; }
+
+.marker.stairway { background: #394965; color: #edf3ff; }
+.marker.entrance { background: #345447; color: #e1ffed; }

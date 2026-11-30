@@ -1,10 +1,10 @@
-import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=available-marker-art";
+import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=egress-markers";
 import { checkWandering } from "./rules.js?v=dungeon-flags";
 import { Session } from "./session.js?v=marker-image-choice";
 import { bindSessionRecap } from "./recap.js";
-import { MapView } from "./map-view.js";
+import { MapView } from "./map-view.js?v=egress-markers";
 import { MarkerEditor } from "./marker-editor.js?v=available-marker-art";
-import { Inspector } from "./inspector.js?v=marker-image-choice";
+import { Inspector } from "./inspector.js?v=egress-markers";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])

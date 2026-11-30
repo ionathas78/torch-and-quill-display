@@ -8,10 +8,16 @@ export const marker = {
   pin: { label: "Pin", icon: "◆" },
   sticker: { label: "Sticker", icon: "★" },
   trap: { label: "Trap", icon: "⚠" },
-  room: { label: "Room", icon: "▣" }
+  room: { label: "Room", icon: "▣" },
+  stairway: { label: "Stairway", icon: "⇅" },
+  entrance: { label: "Entrance / Exit", icon: "⇥" }
 };
 export const trapStates = { armed: "Armed", disarmed: "Disarmed", sprung: "Sprung" };
-export const markerTypes = Object.keys(marker).filter(type => type !== "token" && type !== "room");
+export function isEgressMarker(type) {
+  return type === "stairway" || type === "entrance";
+}
+
+export const markerTypes = Object.keys(marker).filter(type => type !== "token" && type !== "room" && !isEgressMarker(type));
 
 export function webURL(input, base) {
   const url = new URL(input, base);
@@ -127,6 +133,36 @@ function readTileFlags(tile, flags, url) {
       return { flag: action.flag, label: action.label, activeLabel: action.activeLabel ?? action.label };
     })
   };
+}
+
+function addEgressMarkers(floors, tiles, neighbors, conditionalLinks, entities) {
+  const authored = new Set([...entities.values()].filter(entity => isEgressMarker(entity.type))
+    .map(entity => `${entity.type}:${entity.tile}`));
+
+  function add(tile, type, name, description, icon) {
+    if (authored.has(`${type}:${tile}`)) return;
+    const base = `egress-${type}-${tile}`;
+    let id = base;
+    for (let suffix = 2; entities.has(id); suffix += 1) id = `${base}-${suffix}`;
+    entities.set(id, { id, tile, type, name, description, icon, fixed: true, image: null });
+  }
+
+  const levels = [...floors.values()];
+  const order = new Map(levels.map((floor, index) => [floor.id, index]));
+  add(levels[0].ingress, "entrance", "Dungeon Entrance / Exit", "The way in and out of the dungeon.");
+  for (const tile of tiles.values()) {
+    const destinations = [...neighbors.get(tile.id)].map(id => tiles.get(id))
+      .filter(other => other.floorId !== tile.floorId && !conditionalLinks.get(tile.id)?.has(other.id))
+      .map(other => floors.get(other.floorId));
+    if (!destinations.length) continue;
+
+    const directions = new Set(destinations.map(floor => order.get(floor.id) > order.get(tile.floorId) ? "down" : "up"));
+    const direction = directions.size === 1 ? directions.values().next().value : "";
+    const name = direction ? `Stairway ${direction}` : "Stairway";
+    const icon = direction === "down" ? "↓" : direction === "up" ? "↑" : undefined;
+    const names = [...new Set(destinations.map(floor => floor.name))];
+    add(tile.id, "stairway", name, `Connects to ${names.join(", ")}.`, icon);
+  }
 }
 
 export function readAdventure(data, url) {
@@ -290,10 +326,11 @@ export function readAdventure(data, url) {
     }
     entities.set(entity.id, {
       ...entity,
-      fixed: entity.type === "room" || entity.fixed === true,
+      fixed: entity.type === "room" || isEgressMarker(entity.type) || entity.fixed === true,
       image: readImage(entity.image || undefined, url)
     });
   }
+  addEgressMarkers(floors, tiles, neighbors, conditionalLinks, entities);
   const defaultRevealed = data.floors.flatMap((floor, index) => {
     if (floor.ingress !== undefined) return index === 0 ? [floor.ingress] : [];
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);

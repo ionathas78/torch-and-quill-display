@@ -64,3 +64,30 @@ test("export refuses overlapping tiles, duplicate IDs, and missing destinations"
   draft.entities.push(marker("monster", "Missing Rat", "missing-room"));
   assert.throws(() => toDungeonJSON(draft), /unknown starting tile/);
 });
+
+test("ordinary egress points get fixed markers and authored replacements take precedence", () => {
+  const entry = room("Entry", [0, 0, 1, 1]);
+  const down = stairwell("Descent", [1, 0, 1, 1]);
+  const up = stairwell("Ascent", [0, 0, 1, 1]);
+  const exit = room("Postern", [1, 0, 1, 1]);
+  const draft = dungeon("Two Floors", {
+    floors: [
+      floor("Ground", [2, 1], { tiles: [entry, down] }),
+      floor("Cellar", [2, 1], { tiles: [up, exit] })
+    ],
+    entities: [
+      marker("stairway", "Cellar Stair", up, { icon: "↑" }),
+      marker("entrance", "Postern Exit", exit)
+    ]
+  });
+  link(down, up);
+  const adventure = readAdventure(JSON.parse(toDungeonJSON(draft)), new URL(manifestURL));
+  const session = new Session(adventure, manifestURL, () => null);
+  const markers = session.markers();
+  assert.equal(markers.length, 4);
+  assert.ok(markers.every(marker => marker.fixed));
+  assert.equal(adventure.entities.get("egress-entrance-entry").type, "entrance");
+  assert.equal(adventure.entities.get("egress-stairway-descent").icon, "↓");
+  assert.equal(markers.find(marker => marker.tile === up.id).name, "Cellar Stair");
+  assert.equal(session.removeMarker("egress-stairway-descent"), false);
+});

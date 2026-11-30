@@ -7,7 +7,7 @@ A browser-based GM map and session notebook. The engine lives in this repository
 From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). The Lantern Keep opens automatically. The site can also be served from the root of a GitHub Pages project site.
 
 - Pick a **Dungeon floor** to see its tiles.
-- Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows reveal no names, artwork, or markers.
+- Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows show Fog. In GM view, a shadowed egress tile can also show its navigation badge.
 - Tap or click an explored tile to see its description and illustration. The Inspector lists markers in the tile with their descriptions. Select a marker for its details and session notes. **Adventure GM notes** lists the authored notes for the explored tile and selected marker above **Session GM notes**. Editing or resetting session notes leaves the authored notes intact. **Edit marker** changes a movable marker’s name, type, description, or image for this session and supports Undo and Redo. The **Map entity** picker also lets you find a marker without exploring its tile.
 - Click a tile to inspect the location, or click a marker to open its notes. Use **Show players** when sharing your screen. Players see the active floor and can inspect explored locations. The view hides GM controls, notes, and markers.
 - Right-click or hold a tile and choose **Add marker** to place a Party, PC, NPC, Monster, Flag, Pin, Sticker, or Trap. Right-click or hold a marker for **Inspect**, **Remove**, or **Move**. After choosing Move, select an explored destination tile. Focus a tile and press Shift+F10 to open its action menu with the keyboard. You can switch floors between those two steps. Multiple markers can share a tile.
@@ -84,6 +84,12 @@ await writeFile("./adventures/bell-keep/adventure.json", json);
 - **Details.** Tile constructors include a default description. Add room art and alt text as you finish each room. Set `corridorImage` on a floor or dungeon for shared corridor art. Use `marker("room", name, tile, options)` for a fixed landmark and the `gmNotes` option for keyed encounters or treasure.
 - **Secrets.** Import `secretRoute` and append `secretRoute("Hidden Door", [entry, stores])` to `draft.secrets` to define a secret door. Include hidden corridor tiles between the endpoints to make a secret passage.
 - **Export.** `toDungeonJSON` runs the engine’s manifest validator before returning formatted JSON. It catches errors such as overlapping tiles and unknown destinations, and keeps image references relative to the manifest. With the local server running, open [the generated adventure](http://localhost:8000/?adventure=./adventures/bell-keep/adventure.json).
+
+### Stairways and dungeon entrances
+
+The display adds a fixed **Entrance / Exit** token at the first floor’s ingress and fixed **Stairway** tokens at both ends of ordinary cross-floor links. The order of `floors` determines the up and down arrows. In GM view these tokens also appear on tiles already visible as Fog. Hidden tiles stay invisible, and automatic tokens come from ordinary links. Author landmarks on explored routes where you want a badge for another kind of connection.
+
+For additional entrances and exits, or to mark a stairway without an ordinary cross-floor link, add an entity with `type: "entrance"` or `type: "stairway"` and the target tile ID. These types are always fixed. An authored token of the same type on the same tile takes the place of the generated token. An optional `icon` can set its badge text, such as `"↑"`.
 
 ### Token images
 

@@ -134,9 +134,18 @@
       "imageAlt": "A worn leather purse spills silver coins onto stone flagstones."
     },
     {
+      "id": "tollhouse-stair",
+      "name": "Stair to the Tollhouse",
+      "type": "stairway",
+      "icon": "↓",
+      "tile": "east-stairs",
+      "description": "These steps descend toward the Old Tollhouse."
+    },
+    {
       "id": "cellar-stair-foot",
-      "name": "Stair Foot",
-      "type": "pin",
+      "name": "Stairway up",
+      "type": "stairway",
+      "icon": "↑",
       "fixed": true,
       "tile": "cellar-stairs",
       "description": "These worn steps lead back to the ground floor."

@@ -1,4 +1,4 @@
-import { marker, trapFields, trapStates } from "./adventure.js";
+import { isEgressMarker, marker, trapFields, trapStates } from "./adventure.js?v=egress-markers";
 
 function updateImageVisibility(image) {
   image.hidden = !image.complete || image.naturalWidth === 0;
@@ -137,7 +137,7 @@ export class Inspector {
     ));
     ui.entity.disabled = entities.length === 0;
     ui["marker-category"].hidden = !entity;
-    ui["marker-category"].textContent = entity?.fixed && entity.type !== "room" ? "Fixed landmark" : entity ? marker[entity.type].label : "";
+    ui["marker-category"].textContent = entity?.fixed && entity.type !== "room" && !isEgressMarker(entity.type) ? "Fixed landmark" : entity ? marker[entity.type].label : "";
     ui["edit-marker"].hidden = !entity || Boolean(entity.fixed);
     ui.notes.disabled = !entity;
     ui.entity.value = entity?.id ?? "";
