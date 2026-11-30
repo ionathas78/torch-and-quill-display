@@ -1,11 +1,11 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
-import { rollStartingGear } from "./starting-gear.js?v=starting-gear";
+import { rollStartingGear } from "./starting-gear.js?v=character-record";
 import { rollStartingSpellbook } from "./starting-spells.js?v=starting-details";
 import {
   abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet,
-  rollStartingHitPoints, startingSpellcasting
-} from "./character-rules.js?v=starting-details";
+  startingHitPoints, startingSpellcasting
+} from "./character-rules.js?v=character-record";
 
 function fillChoices(select, placeholder, choices, preferred) {
   select.replaceChildren(new Option(placeholder, ""));
@@ -200,25 +200,25 @@ export class CharacterRoller {
     const percentile = qualifiesForExceptionalStrength(scores, race, chosenClass) ? rollDice("d100").total : null;
     const strength = percentile === null ? scores.str : `18/${String(percentile % 100).padStart(2, "0")}`;
     const sheet = Object.keys(abilities).map(key => `${key.toUpperCase()} ${key === "str" ? strength : scores[key]}`).join(" · ");
-    const hitPoints = rollStartingHitPoints(chosenClass, scores.con);
+    const hitPoints = startingHitPoints(chosenClass, scores.con);
     const logs = [{ label: "Starting hit points", result: hitPoints.result }];
     if (percentile !== null) logs.unshift({ label: "Exceptional Strength", result: `d100 = ${percentile}` });
-    const record = [`${race} ${chosenClass} (AD&D 2e)`, sheet, `Hit points (level 1) · ${hitPoints.total}`];
+    const record = [`${race} ${chosenClass} 1 (AD&D 2e)`, sheet, `Hit points · ${hitPoints.total}`];
     const { wizard, daily } = startingSpellcasting(chosenClass, scores.wis);
+    const gear = rollStartingGear(chosenClass, race, scores, percentile, wizard);
+    record.push(`${gear.weapon} - ${gear.armor}`);
+    record.push(gear.shield ? `AC · ${gear.ac} with shield, ${gear.ac + 1} without` : `AC · ${gear.ac}`);
+    const attacks = [];
+    if (gear.melee !== null) attacks.push(`${gear.melee} melee`);
+    if (gear.ranged !== null) attacks.push(`${gear.ranged} ranged`);
+    record.push(`THAC0 · ${gear.thac0} base / ${attacks.join(" / ")} with ${gear.weaponName}`);
+    logs.push({ label: "Starting gear", result: gear.result });
     if (daily.length) record.push(`Spells per day · ${daily.join(" + ")}`);
     if (wizard) {
       const { spells, result } = rollStartingSpellbook(wizard, scores.int);
       record.push(`Starting spellbook · ${spells.join(", ")}`);
       logs.push({ label: "Starting spellbook", result });
     }
-    const gear = rollStartingGear(chosenClass, race, scores, percentile, wizard);
-    record.push(`Starting weapon · ${gear.weapon} (proficient)`, `Starting armor · ${gear.armor}`);
-    record.push(gear.shield ? `AC · ${gear.ac} with shield, ${gear.ac + 1} without` : `AC · ${gear.ac}`);
-    const attacks = [];
-    if (gear.melee !== null) attacks.push(`${gear.melee} melee`);
-    if (gear.ranged !== null) attacks.push(`${gear.ranged} ranged`);
-    record.push(`THAC0 · ${gear.thac0} base / ${attacks.join(" / ")} with starting weapon`);
-    logs.push({ label: "Starting gear", result: gear.result });
     const description = record.join("\n");
     if (!this.#onJoin(this.#partyId, { name, description, image }, logs)) {
       ui["character-feedback"].textContent = "This Party token is unavailable.";

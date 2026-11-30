@@ -108,6 +108,7 @@ export function rollStartingGear(chosenClass, race, scores, exceptionalStrength,
     ? thac0 - missileAdjustment(scores.dex) - (weapon.thrown ? strength : 0) - racialAttackBonus(race, weapon, true)
     : null;
   return {
+    weaponName: weapon.name,
     weapon: weapon.ammunition ? `${weapon.name} with ${weapon.ammunition}` : weapon.name, armor: armor.name,
     ac, shield: armor.shield === true, thac0, melee, ranged, result: results.join(" · ")
   };

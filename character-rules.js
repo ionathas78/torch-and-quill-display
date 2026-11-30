@@ -117,16 +117,16 @@ const hitDice = {
 };
 
 // PHB Table 3 and the first-level multiclass HP rule in Chapter 3.
-export function rollStartingHitPoints(chosenClass, constitution, random = Math.random) {
+// The Recruitment Hall uses maximum Hit Dice at first level.
+export function startingHitPoints(chosenClass, constitution) {
   const dice = chosenClass.split("/").map(component => hitDice[component] ?? 4);
-  const rolls = dice.map(sides => rollDice(`d${sides}`, random).total);
-  const base = Math.floor(rolls.reduce((sum, roll) => sum + roll, 0) / dice.length);
+  const base = Math.floor(dice.reduce((sum, sides) => sum + sides, 0) / dice.length);
   const adjustments = [-2, -2, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5];
   const adjustment = Math.min(adjustments[constitution - 2], dice.includes(10) ? 5 : 2);
   const total = Math.max(1, base + adjustment);
-  const diceText = dice.map((sides, index) => `d${sides} = ${rolls[index]}`).join(", ");
+  const diceText = dice.map(sides => `d${sides} = ${sides}`).join(", ");
   const average = dice.length > 1 ? ` · rounded average ${base}` : "";
-  return { total, result: `${diceText}${average} · CON ${adjustment >= 0 ? "+" : ""}${adjustment} → ${total} HP` };
+  return { total, result: `Level 1 maximum · ${diceText}${average} · CON ${adjustment >= 0 ? "+" : ""}${adjustment} → ${total} HP` };
 }
 
 // Only first-level slots are available to starting priests and wizards.
