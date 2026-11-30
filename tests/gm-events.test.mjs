@@ -96,3 +96,48 @@ test("fixed traps can be disarmed and restored without becoming movable", () => 
   assert.equal(restored.undo(), true);
   assert.equal(restored.marker("stair-trap").trapState, "armed");
 });
+
+test("the opening is shown once, while a dungeon exit is undoable across reloads", () => {
+  const session = freshSession();
+  assert.equal(session.beginOpening(), true);
+  assert.equal(session.beginOpening(), false);
+  assert.match(adventure.opening.slides[0].image, /keep-exterior.webp$/);
+  assert.equal(session.exitDungeon("west-stairs"), false);
+  assert.equal(session.exitDungeon("entry"), true);
+  assert.equal(session.marker("party"), undefined);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.beginOpening(), false);
+  assert.equal(restored.canExit("entry"), false);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.positionOf("party"), "entry");
+  assert.equal(restored.canExit("entry"), true);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.marker("party"), undefined);
+  assert.deepEqual(restored.explorationActions(), [{ type: "exit-dungeon", tile: "entry", name: "The Fellowship" }]);
+  assert.equal(new Session(adventure, url, () => "{}").beginOpening(), false);
+});
+
+test("stair commands follow their links, reveal arrivals and move the whole group", () => {
+  const session = freshSession();
+  assert.deepEqual(session.stairDestinations("west-stairs"), []);
+  session.changeExploration("west-stairs", true);
+  session.moveMarker("party", "west-stairs");
+  assert.equal(session.addMarker({ id: "pc", type: "pc", name: "Scout", description: "", image: null }, "west-stairs"), true);
+  assert.deepEqual(session.stairDestinations("west-stairs"), [{ tile: "cellar-stairs", direction: "down", floor: "Cellar" }]);
+  assert.deepEqual(session.traverseStairs("west-stairs", "cellar-stairs"), []);
+  assert.equal(session.positionOf("party"), "cellar-stairs");
+  assert.equal(session.positionOf("pc"), "cellar-stairs");
+  assert.equal(session.isExplored("cellar-stairs"), true);
+  assert.equal(session.isExplored("vault-hall"), false);
+  assert.equal(session.stairDestinations("cellar-stairs")[0].direction, "up");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("pc"), "west-stairs");
+  assert.equal(session.isExplored("cellar-stairs"), false);
+
+  session.changeExploration("east-stairs", true);
+  session.moveMarker("party", "east-stairs");
+  assert.deepEqual(session.stairDestinations("east-stairs"), [{ tile: "toll-room", direction: "down", floor: "Ground floor" }]);
+  assert.deepEqual(session.traverseStairs("east-stairs", "toll-room"), []);
+  assert.equal(session.stairDestinations("toll-room")[0].direction, "up");
+});

@@ -171,6 +171,22 @@ function addEgressMarkers(floors, tiles, neighbors, conditionalLinks, entities) 
   }
 }
 
+function resolveSlides(slides, url) {
+  return slides.map(slide => ({
+    ...slide, ...(slide.image ? { image: readImage(slide.image, url) } : {})
+  }));
+}
+
+function readSequence(sequence, label, url) {
+  if (sequence === undefined) return undefined;
+  if (!sequence || typeof sequence.title !== "string" || !sequence.title.trim() ||
+      !Array.isArray(sequence.slides) || !sequence.slides.length ||
+      !validEventFields({ type: "cutscene", slides: sequence.slides })) {
+    throw new Error(`Invalid adventure ${label} sequence.`);
+  }
+  return { title: sequence.title, slides: resolveSlides(sequence.slides, url) };
+}
+
 export function readAdventure(data, url) {
   if (data?.version !== 2) throw new Error("Use a version 2 tile adventure manifest.");
   if (!validId(data.id) || typeof data.title !== "string" || !data.title.trim() ||
@@ -336,13 +352,16 @@ export function readAdventure(data, url) {
       image: readImage(entity.image || undefined, url),
       ...eventFields(entity),
       ...(entity.type === "cutscene" && entity.slides ? {
-        slides: entity.slides.map(slide => ({
-          ...slide, ...(slide.image ? { image: readImage(slide.image, url) } : {})
-        }))
+        slides: resolveSlides(entity.slides, url)
       } : {})
     });
   }
   for (const entity of entities.values()) {
+    if (entity.type === "stairway" && (entity.destination !== undefined || entity.direction !== undefined) &&
+        (!tiles.has(entity.destination) || !neighbors.get(entity.tile).has(entity.destination) ||
+          !["up", "down"].includes(entity.direction))) {
+      throw new Error(`Invalid linked stairway for "${entity.name}".`);
+    }
     const { destination, next } = eventFields(entity);
     if (destination && !tiles.has(destination)) throw new Error(`Unknown teleport destination for "${entity.name}".`);
     if (next && (next === entity.id || !["monster", "cutscene"].includes(entities.get(next)?.type))) {
@@ -362,7 +381,11 @@ export function readAdventure(data, url) {
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
     return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
   });
-  return { id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities, markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
+  return {
+    id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities,
+    markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true,
+    opening: readSequence(data.opening, "opening", url), closing: readSequence(data.closing, "closing", url)
+  };
 }
 
 export function validTrapFields(entity) {

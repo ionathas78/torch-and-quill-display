@@ -8,9 +8,14 @@ function locationName(adventure, tileId) {
 export function formatSessionRecap(adventure, actions) {
   if (!actions.length) return "";
   const timeline = actions.map((action, index) => {
-    const text = action.type === "reveal-tile"
-      ? `Revealed ${locationName(adventure, action.tile)}.`
-      : `${action.name || "Party"} moved from ${locationName(adventure, action.from)} to ${locationName(adventure, action.to)}.`;
+    const name = action.name || "Party";
+    let text;
+    if (action.type === "reveal-tile") text = `Revealed ${locationName(adventure, action.tile)}.`;
+    else if (action.type === "exit-dungeon") text = `${name} exited at ${locationName(adventure, action.tile)}.`;
+    else {
+      const verb = action.type === "traverse-stairs" ? "took the stairs" : "moved";
+      text = `${name} ${verb} from ${locationName(adventure, action.from)} to ${locationName(adventure, action.to)}.`;
+    }
     return `${index + 1}. ${text}`;
   });
   return [`${adventure.title} — Session recap`, "", ...timeline].join("\n");

@@ -1,11 +1,11 @@
-import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=gm-events";
-import { checkWandering, generateEncounter } from "./rules.js?v=gm-events";
+import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=adventure-flow";
+import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=gm-events";
-import { bindSessionRecap } from "./recap.js";
-import { MapView } from "./map-view.js?v=gm-events";
-import { MarkerEditor } from "./marker-editor.js?v=gm-events";
-import { Inspector } from "./inspector.js?v=gm-events";
+import { Session } from "./session.js?v=adventure-flow";
+import { bindSessionRecap } from "./recap.js?v=adventure-flow";
+import { MapView } from "./map-view.js?v=adventure-flow";
+import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
+import { Inspector } from "./inspector.js?v=adventure-flow";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -43,6 +43,7 @@ const inspector = new Inspector(ui.inspector, {
   },
   onSelect(id) {
     const tile = session.positionOf(id);
+    if (playerView || !session.isExplored(tile)) return;
     selectFloor(adventure.tiles.get(tile).floorId);
     selectLocation(tile, id);
   },
@@ -197,8 +198,9 @@ function revealedEntrances(tile) {
 
 function updateInspector() {
   const tile = session.isExplored(selectedTile) ? session.tilePresentation(selectedTile) : undefined;
-  const entity = session.marker(selectedId);
+  const entity = !playerView && session.isExplored(session.positionOf(selectedId)) ? session.marker(selectedId) : undefined;
   const entities = session.markers();
+  const visibleEntities = playerView ? [] : entities.filter(marker => session.isExplored(session.positionOf(marker.id)));
   const showTileMarkers = tile && !playerView;
   renderEntryTrapAlert();
   ui["marker-commands"].replaceChildren(...(!playerView ? markerCommands(entity) : [])
@@ -208,7 +210,7 @@ function updateInspector() {
     fog: !tile && selectedTile && session.shadowTiles().has(selectedTile),
     secretExits: revealedEntrances(tile),
     entity,
-    entities,
+    entities: visibleEntities,
     occupants: showTileMarkers ? entities.filter(entity =>
       entity.type !== "trap" && session.positionOf(entity.id) === tile.id
     ) : [],
@@ -358,8 +360,7 @@ function rewardText(entity) {
 }
 
 function firstTravelerAt(tile) {
-  return session.markers().find(entity => !entity.fixed && ["party", "pc"].includes(entity.type) &&
-    session.positionOf(entity.id) === tile)?.id;
+  return session.travelersAt(tile)[0]?.id;
 }
 
 function destinationView(tile, traveler) {
@@ -439,17 +440,44 @@ function openRewardEvent(entity) {
     return;
   }
   const slides = entity.slides?.length ? entity.slides : [{ text: entity.description, image: entity.image }];
-  const showSlide = index => {
+  showSlides(entity.name, slides, {
+    dice: entity.dice, finishLabel: "Finish cutscene", finish: () => completeRewardEvent(entity)
+  });
+}
+
+function showSlides(title, slides, { dice, finishLabel, finish }) {
+  function showSlide(index) {
     const slide = slides[index];
     const actions = [];
     if (index > 0) actions.push({ label: "Previous", run: () => showSlide(index - 1) });
     if (index + 1 < slides.length) actions.push({ label: "Next", run: () => showSlide(index + 1) });
-    else actions.push({ label: "Finish cutscene", run: () => completeRewardEvent(entity) });
-    showEvent(slides.length > 1 ? `${entity.name} · ${index + 1}/${slides.length}` : entity.name, {
-      text: slide.text, image: slide.image, alt: slide.imageAlt, dice: entity.dice, actions
+    else actions.push({ label: finishLabel, run: finish });
+    showEvent(slides.length > 1 ? `${title} · ${index + 1}/${slides.length}` : title, {
+      text: slide.text, image: slide.image, alt: slide.imageAlt, dice, actions
     });
-  };
+  }
   showSlide(0);
+}
+
+function showAdventureSequence(sequence, finishLabel) {
+  showSlides(sequence.title, sequence.slides, { finishLabel, finish: () => ui["event-dialog"].close() });
+}
+
+function useStairs(source, destination) {
+  const traveler = firstTravelerAt(source);
+  const traps = session.traverseStairs(source, destination);
+  if (!traps) return;
+  destinationView(destination, traveler);
+  showEntryTrapAlert(traps);
+  saveState("Party took the stairs");
+}
+
+function exitDungeon(tile) {
+  if (!session.exitDungeon(tile)) return;
+  setMoving(undefined);
+  selectLocation(tile, undefined);
+  saveState("Party exited the dungeon");
+  if (adventure.closing) showAdventureSequence(adventure.closing, "Finish");
 }
 
 function completeRewardEvent(entity) {
@@ -530,6 +558,13 @@ function showTileActions(id, clickedEntity) {
   addAction("Add marker", () => markerEditor.open(id));
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
+    if (session.canExit(id)) addAction("Exit", () => exitDungeon(id));
+    const stairs = session.stairDestinations(id);
+    for (const route of stairs) {
+      const direction = route.direction === "up" ? "Up" : "Down";
+      const suffix = stairs.length > 1 ? ` · ${route.floor} · ${adventure.tiles.get(route.tile).name}` : "";
+      addAction(`Go ${direction} Stairs${suffix}`, () => useStairs(id, route.tile));
+    }
     addAction("Check for wandering monsters", () => openWanderingCheck(id));
     const markers = session.markers();
     for (const entity of markers.filter(entity => !entity.fixed && session.positionOf(entity.id) !== id)) {
@@ -684,7 +719,10 @@ async function loadAdventure(input, remember = false) {
       history.replaceState(history.state, "", pageURL);
     }
     ui.status.textContent = "Adventure ready";
-    if (baseline.recovered) saveState();
+    if (session.beginOpening()) {
+      showAdventureSequence(adventure.opening, "Begin adventure");
+      saveState("Adventure ready");
+    } else if (baseline.recovered) saveState();
   } catch (error) {
     if (request.signal.aborted) return;
     if (!adventure) ui.title.textContent = "Open an adventure";

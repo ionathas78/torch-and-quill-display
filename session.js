@@ -1,11 +1,13 @@
 import { eventFields, validEventFields } from "./event-data.js";
-import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=gm-events";
-import { discoveredRoutes, entryTraps, shadowTiles, tilePresentation, trapsAt } from "./rules.js?v=dungeon-flags";
+import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=adventure-flow";
+import { discoveredRoutes, entryTraps, linkIsOpen, shadowTiles, tilePresentation, trapsAt } from "./rules.js?v=adventure-flow";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
   return {
     revealed: [...adventure.defaultRevealed],
+    openingSeen: !adventure.opening,
+    departed: [],
     rolls: [],
     awards: [],
     trapResolutions: {},
@@ -55,6 +57,8 @@ function validChange(adventure, change) {
   }
   if (id !== null) return false;
   switch (field) {
+    case "departed":
+      return values.every(value => Array.isArray(value) && value.every(validId));
     case "awards":
       return values.every(value => Array.isArray(value) && value.every(validAward));
     case "revealed":
@@ -172,7 +176,8 @@ export class Session {
     return this.#changeLog.slice(0, this.#cursor)
       .filter(entry => !entry.inconsistent)
       .map(entry => entry.action)
-      .filter(action => action.type === "reveal-tile" || (action.type === "move-marker" && action.category === "party"))
+      .filter(action => ["reveal-tile", "traverse-stairs", "exit-dungeon"].includes(action.type) ||
+        (action.type === "move-marker" && action.category === "party"))
       .map(action => ({ ...action }));
   }
 
@@ -269,6 +274,59 @@ export class Session {
     return true;
   }
 
+  beginOpening() {
+    if (!this.#adventure.opening || this.#state.openingSeen) return false;
+    this.#state.openingSeen = true;
+    return true;
+  }
+
+  travelersAt(tile) {
+    return this.markers().filter(entity => !entity.fixed &&
+      (entity.type === "party" || entity.type === "pc") && this.positionOf(entity.id) === tile);
+  }
+
+  canExit(tile) {
+    return this.isExplored(tile) && this.travelersAt(tile).length > 0 &&
+      this.markers().some(entity => entity.type === "entrance" && this.positionOf(entity.id) === tile);
+  }
+
+  exitDungeon(tile) {
+    if (!this.canExit(tile)) return false;
+    const travelers = this.travelersAt(tile);
+    this.#recordChange({ type: "exit-dungeon", tile, name: travelers.find(marker => marker.type === "party")?.name }, [
+      this.#change("departed", [...this.#state.departed, ...travelers.map(entity => entity.id)])
+    ]);
+    return true;
+  }
+
+  stairDestinations(source) {
+    if (!this.isExplored(source) || !this.travelersAt(source).length) return [];
+    const { floors, neighbors, tiles } = this.#adventure;
+    const order = [...floors.keys()];
+    const origin = order.indexOf(tiles.get(source).floorId);
+    const stairways = this.markers().filter(entity => entity.type === "stairway" && this.positionOf(entity.id) === source);
+    if (!stairways.length) return [];
+
+    return [...neighbors.get(source)].flatMap(tile => {
+      if (!linkIsOpen(this.#adventure, this.#state, source, tile)) return [];
+      const floor = floors.get(tiles.get(tile).floorId);
+      const explicit = stairways.find(stairway => stairway.destination === tile);
+      const level = order.indexOf(floor.id);
+      if (!explicit && level === origin) return [];
+      return [{ tile, direction: explicit?.direction ?? (level > origin ? "down" : "up"), floor: floor.name }];
+    });
+  }
+
+  traverseStairs(source, destination) {
+    if (!this.stairDestinations(source).some(route => route.tile === destination)) return undefined;
+    const travelers = this.travelersAt(source);
+    const changes = this.#teleportChanges(source, destination);
+    if (!changes?.length) return undefined;
+    this.#recordChange({ type: "traverse-stairs", from: source, to: destination,
+      name: travelers.find(marker => marker.type === "party")?.name }, changes);
+    return entryTraps(destination, travelers[0], this.markers(), this.#state.positions);
+  }
+
   canTeleportTo(tile) {
     return this.#adventure.tiles.has(tile) && (!this.#adventure.secretTiles.has(tile) ||
       this.isExplored(tile) || this.shadowTiles().has(tile));
@@ -276,9 +334,7 @@ export class Session {
 
   #teleportChanges(source, destination) {
     if (source === destination || !this.canTeleportTo(destination)) return undefined;
-    const changes = this.markers().filter(entity => !entity.fixed &&
-      (entity.type === "party" || entity.type === "pc") && this.positionOf(entity.id) === source)
-      .map(entity => this.#change("positions", destination, entity.id));
+    const changes = this.travelersAt(source).map(entity => this.#change("positions", destination, entity.id));
     if (changes.length && !this.isExplored(destination)) {
       changes.push(this.#change("revealed", [...this.#state.revealed, destination]));
     }
@@ -430,14 +486,14 @@ export class Session {
   }
 
   markers() {
-    const removed = new Set(this.#state.removedMarkers);
+    const removed = new Set([...this.#state.removedMarkers, ...this.#state.departed]);
     return [...this.#adventure.entities.values(), ...this.#state.addedMarkers]
       .filter(entity => !removed.has(entity.id))
       .map(entity => this.#resolvedMarker(entity));
   }
 
   marker(id) {
-    if (this.#state.removedMarkers.includes(id)) return undefined;
+    if (this.#state.removedMarkers.includes(id) || this.#state.departed.includes(id)) return undefined;
     const entity = this.#adventure.entities.get(id) ?? this.#state.addedMarkers.find(item => item.id === id);
     return this.#resolvedMarker(entity);
   }
@@ -457,6 +513,7 @@ export class Session {
       return fresh;
     }
     if (!saved) return fresh;
+    fresh.openingSeen = saved.openingSeen !== false;
     this.#restoreChangeLog(saved.changeLog);
     if (Array.isArray(saved.rolls)) fresh.rolls = saved.rolls.filter(roll =>
       roll && typeof roll.label === "string" && typeof roll.result === "string" && typeof roll.time === "string");
@@ -509,6 +566,9 @@ export class Session {
     }
     if (Array.isArray(saved.removedMarkers)) {
       fresh.removedMarkers = [...new Set(saved.removedMarkers.filter(id => occupiedIds.has(id) && !adventure.entities.get(id)?.fixed))];
+    }
+    if (Array.isArray(saved.departed)) {
+      fresh.departed = [...new Set(saved.departed.filter(id => occupiedIds.has(id) && !adventure.entities.get(id)?.fixed))];
     }
     for (const id of occupiedIds) {
       const oldPosition = saved.positions?.[id];

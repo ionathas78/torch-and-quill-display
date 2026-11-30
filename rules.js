@@ -20,14 +20,19 @@ export function* discoveredRoutes(adventure, state) {
   }
 }
 
+export function linkIsOpen(adventure, state, source, destination) {
+  if (!adventure.neighbors.get(source)?.has(destination)) return false;
+  const condition = adventure.conditionalLinks.get(source)?.get(destination);
+  return !condition || matchesFlag(state.flags, condition);
+}
+
 export function shadowTiles(adventure, state) {
   const revealed = new Set(state.revealed);
   const shadows = new Set([...adventure.floors.values()].map(floor => floor.ingress));
   const exploredFloors = new Set([...revealed].map(id => adventure.tiles.get(id).floorId));
   for (const id of revealed) {
     for (const neighbor of adventure.neighbors.get(id)) {
-      const condition = adventure.conditionalLinks.get(id)?.get(neighbor);
-      if (condition && !matchesFlag(state.flags, condition)) continue;
+      if (!linkIsOpen(adventure, state, id, neighbor)) continue;
       if (!revealed.has(neighbor) && exploredFloors.has(adventure.tiles.get(neighbor).floorId)) {
         shadows.add(neighbor);
       }

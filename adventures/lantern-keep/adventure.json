@@ -3,6 +3,19 @@
   "id": "lantern-keep",
   "title": "The Lantern Keep",
   "migrateGridSave": true,
+  "opening": {
+    "title": "At the Gates of Lantern Keep",
+    "slides": [
+      {"text": "At dusk, the Fellowship reaches Lantern Keep. One lantern still burns over the gate.", "image": "./keep-exterior.webp", "imageAlt": "A lantern-lit keep at dusk."},
+      {"text": "Beyond the gate, a draft from the passage stirs dust across the flagstones."}
+    ]
+  },
+  "closing": {
+    "title": "Leaving Lantern Keep",
+    "slides": [
+      {"text": "The Fellowship steps out beneath the gate lantern. The keep falls quiet behind them.", "image": "./keep-exterior.webp", "imageAlt": "The lantern-lit entrance to the keep."}
+    ]
+  },
   "flags": { "smugglers_run_found": false },
   "corridorImage": "./stone-passage.webp",
   "floors": [
@@ -157,7 +170,19 @@
       "type": "stairway",
       "icon": "↓",
       "tile": "east-stairs",
+      "destination": "toll-room",
+      "direction": "down",
       "description": "These steps descend toward the Old Tollhouse."
+    },
+    {
+      "id": "tollhouse-stair-up",
+      "name": "Stair out of the Tollhouse",
+      "type": "stairway",
+      "icon": "↑",
+      "tile": "toll-room",
+      "destination": "east-stairs",
+      "direction": "up",
+      "description": "These steps climb from the Old Tollhouse to the East Stair."
     },
     {
       "id": "cellar-stair-foot",
