@@ -105,7 +105,9 @@ Enter a character name and optionally a portrait URL. **Join the Party** rolls f
 
 Wizard spellbooks use the *Dungeon Master Guide* [random starting-spell option](https://naggaroth.daerma.com/2e/corerule-page=DD00337.htm.php.html). Roll 3d4 for the total, capped by Intelligence, including Read Magic and Detect Magic. Specialist wizards get one school spell automatically and use their learning chances and opposition schools for the remaining picks. Diviners use lesser divination as described in *The Complete Wizard’s Handbook*.
 
-Undo removes the new PC in one step. The dice log keeps the rolls, including rerolls. Choose which spells to prepare and finish equipment and the rest of the sheet at the table.
+Undo removes the new PC in one step. The dice log keeps the rolls, including rerolls. The roller draws one proficient weapon and an armor outfit from a curated set of mundane starter gear. It gives permitted racial weapon favorites an extra chance in the draw. The record shows equipped AC, base THAC0, and weapon-specific THAC0 with ability and racial adjustments. A shield gets a separate AC value. Multiclass wizards start with gear they can cast in, and rangers and thieves start with armor that preserves their class abilities.
+
+Choose which spells to prepare and finish the rest of the sheet at the table.
 
 Rules reference is the *AD&D 2nd Edition Player’s Handbook*, Chapters 1–3. See [character generation](https://regalgoblins.com/2erules/PHB/DD01420.htm), [race eligibility](https://regalgoblins.com/2erules/PHB/DD01439.htm), [class minimums](https://regalgoblins.com/2erules/PHB/DD02352.htm), and [specialist requirements](https://regalgoblins.com/2erules/PHB/DD01474.htm).
 

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { readAdventure } from "../adventure.js";
 import { adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet, rollStartingHitPoints, startingSpellcasting } from "../character-rules.js";
+import { rollStartingGear } from "../starting-gear.js";
 import { rollStartingSpellbook } from "../starting-spells.js";
 import { Session } from "../session.js";
 
@@ -127,4 +128,48 @@ test("specialists get a specialty spell, can fail learning checks, and avoid opp
   assert.match(trained.result, /d100 = 56.*learned/);
   assert.deepEqual(rollStartingSpellbook("Diviner", 9, () => 0).spells,
     ["Read Magic", "Detect Magic", "Identify"]);
+});
+
+test("starter gear uses eligible weapons and armor, including for multiclass priests and wizards", () => {
+  const scores = { str: 12, dex: 16 };
+  for (let index = 0; index < 100; index += 1) {
+    const random = () => index / 100;
+    const cleric = rollStartingGear("Fighter/Cleric", "Dwarf", scores, null, undefined, random);
+    assert.match(cleric.weapon, /^(Club|Mace|Sling with sling bullets|Staff|War hammer)$/);
+    const druid = rollStartingGear("Fighter/Druid", "Half-elf", scores, null, undefined, random);
+    assert.match(druid.armor, /^(Padded|Leather|Hide) armor(?: and wooden shield)?$/);
+    const wizard = rollStartingGear("Cleric/Illusionist", "Gnome", scores, null, "Illusionist", random);
+    assert.equal(wizard.armor, "No armor");
+    assert.match(wizard.weapon, /^(Club|Mace|Sling with sling bullets|War hammer)$/);
+    const halfling = rollStartingGear("Fighter", "Halfling", scores, null, undefined, random);
+    assert.doesNotMatch(halfling.weapon, /Long bow|Staff/);
+    if (/Long sword|Hand axe/.test(halfling.weapon)) assert.equal(halfling.shield, false);
+  }
+});
+
+test("equipped AC and THAC0 include shield, race and ability bonuses for each attack mode", () => {
+  const elf = rollStartingGear("Fighter", "Elf", { str: 18, dex: 19 }, 100, undefined, () => 0.999);
+  assert.equal(elf.weapon, "Short sword");
+  assert.equal(elf.armor, "Splint mail and shield");
+  assert.equal(elf.shield, true);
+  assert.equal(elf.ac, -1);
+  assert.equal(elf.thac0, 20);
+  assert.equal(elf.melee, 16);
+  assert.equal(elf.ranged, null);
+  assert.match(elf.result, /Weapon d19 = 19/);
+
+  const halfling = rollStartingGear("Thief", "Halfling", { str: 17, dex: 19 }, null, undefined, () => 0.999);
+  assert.equal(halfling.weapon, "Sling with sling bullets");
+  assert.equal(halfling.ranged, 16);
+
+  const thrown = rollStartingGear("Mage", "Human", { str: 18, dex: 17 }, null, "Mage", () => 0);
+  assert.equal(thrown.weapon, "Dagger");
+  assert.equal(thrown.melee, 19);
+  assert.equal(thrown.ranged, 17);
+  assert.equal(thrown.ac, 7);
+
+  const weak = rollStartingGear("Mage", "Human", { str: 3, dex: 3 }, null, "Mage", () => 0);
+  assert.equal(weak.melee, 23);
+  assert.equal(weak.ranged, 26);
+  assert.equal(weak.ac, 14);
 });
