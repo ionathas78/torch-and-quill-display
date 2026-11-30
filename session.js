@@ -65,7 +65,8 @@ function validChange(adventure, change) {
       return values.every(value => Array.isArray(value) && value.every(tile => adventure.tiles.has(tile)));
     case "removedMarkers":
       return values.every(value => Array.isArray(value) &&
-        value.every(markerId => validId(markerId) && !adventure.entities.get(markerId)?.fixed));
+        value.every(markerId => validId(markerId) &&
+          (!adventure.entities.get(markerId)?.fixed || adventure.entities.get(markerId).type === "pc")));
     case "addedMarkers":
       return values.every(value => Array.isArray(value) && value.every(entity =>
         namedRecord(entity) && !adventure.entities.has(entity.id) && markerTypes.includes(entity.type) && validMarkerDetails(entity)
@@ -401,19 +402,44 @@ export class Session {
   restartAdventure() {
     const { entities, floors } = this.#adventure;
     const entry = floors.values().next().value.ingress;
+    const authored = [...entities.values()];
+    const added = this.#state.addedMarkers.map(entity => this.#resolvedMarker(entity));
+    const removed = new Set(this.#state.removedMarkers);
+    // Departed parties can return. Deleted parties only return as the authored fallback.
+    const currentParties = [...authored.map(entity => this.#resolvedMarker(entity)), ...added]
+      .filter(entity => entity.type === "party" && !removed.has(entity.id));
+    const preservedParties = new Set(currentParties.map(entity => entity.id));
+    const fallback = currentParties.length ? undefined : authored.find(entity => entity.type === "party");
+    const parties = new Set([...preservedParties, ...(fallback ? [fallback.id] : [])]);
+
+    const collapse = new Set([
+      ...authored.filter(entity => ["pc", "party"].includes(entity.type)),
+      ...added.filter(entity => entity.type === "pc")
+    ].filter(entity => !parties.has(entity.id)).map(entity => entity.id));
+    const reset = authored.filter(entity => !collapse.has(entity.id) && !preservedParties.has(entity.id));
+    const returning = new Set([...reset.map(entity => entity.id), ...parties]);
+
     const changes = [];
-    for (const field of ["removedMarkers", "departed"]) {
-      const current = this.#state[field];
-      const added = current.filter(id => !entities.has(id));
-      if (added.length !== current.length) changes.push(this.#change(field, added));
+    const nextRemoved = new Set([...removed].filter(id => !returning.has(id)));
+    for (const id of collapse) nextRemoved.add(id);
+    if (nextRemoved.size !== removed.size || [...nextRemoved].some(id => !removed.has(id))) {
+      changes.push(this.#change("removedMarkers", [...nextRemoved]));
     }
-    for (const entity of entities.values()) {
-      const tile = entity.type === "party" ? entry : entity.tile;
-      if (!entity.fixed && this.positionOf(entity.id) !== tile) {
-        changes.push(this.#change("positions", tile, entity.id));
+    const departed = this.#state.departed.filter(id => !returning.has(id) && !collapse.has(id));
+    if (departed.length !== this.#state.departed.length) changes.push(this.#change("departed", departed));
+
+    for (const id of parties) {
+      if (this.positionOf(id) !== entry && !entities.get(id)?.fixed) {
+        changes.push(this.#change("positions", entry, id));
+      }
+    }
+    for (const entity of reset) {
+      const { id } = entity;
+      if (!parties.has(id) && !entity.fixed && this.positionOf(id) !== entity.tile) {
+        changes.push(this.#change("positions", entity.tile, id));
       }
       for (const field of ["markerEdits", "trapResolutions"]) {
-        if (Object.hasOwn(this.#state[field], entity.id)) changes.push(this.#change(field, null, entity.id));
+        if (Object.hasOwn(this.#state[field], id)) changes.push(this.#change(field, null, id));
       }
     }
     if (!changes.length) return false;
@@ -592,7 +618,8 @@ export class Session {
       }
     }
     if (Array.isArray(saved.removedMarkers)) {
-      fresh.removedMarkers = [...new Set(saved.removedMarkers.filter(id => occupiedIds.has(id) && !adventure.entities.get(id)?.fixed))];
+      fresh.removedMarkers = [...new Set(saved.removedMarkers.filter(id => occupiedIds.has(id) &&
+        (!adventure.entities.get(id)?.fixed || adventure.entities.get(id).type === "pc")))];
     }
     if (Array.isArray(saved.departed)) {
       fresh.departed = [...new Set(saved.departed.filter(id => occupiedIds.has(id) && !adventure.entities.get(id)?.fixed))];

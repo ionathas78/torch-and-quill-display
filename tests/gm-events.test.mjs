@@ -161,7 +161,7 @@ test("the concealed postern has an exit-specific scene once explored", () => {
   assert.equal(session.positionOf("party"), "smuggler-run");
 });
 
-test("restart restores authored markers and the party entry while preserving added markers", () => {
+test("restart returns a renamed party, folds away PCs, and restores authored encounters", () => {
   const draft = structuredClone(data);
   draft.entities.find(entity => entity.id === "party").tile = "west-stairs";
   draft.entities.push({ id: "scout", name: "Scout", type: "pc", tile: "west-room", description: "" });
@@ -171,6 +171,9 @@ test("restart restores authored markers and the party entry while preserving add
   session.changeExploration("cellar-stairs", true);
   session.moveMarker("scout", "cellar-stairs");
   session.moveMarker("party", "entry");
+  assert.equal(session.editMarker("party", { ...session.marker("party"), name: "The Night Watch" }), true);
+  assert.equal(session.addMarker({ id: "away-scout", type: "pc", name: "Away Scout", description: "", image: null },
+    "cellar-stairs"), true);
   session.addMarker({ id: "guest", type: "pc", name: "Guest", description: "", image: null }, "entry");
   assert.equal(session.exitDungeon("entry"), true);
   assert.equal(session.completeEvent("cellar-rat-pack"), true);
@@ -183,8 +186,9 @@ test("restart restores authored markers and the party entry while preserving add
   assert.equal(session.restartAdventure(), true);
   const restored = new Session(prepared, url, () => session.serialize());
   assert.equal(restored.positionOf("party"), "entry");
-  assert.equal(restored.marker("party").name, "The Fellowship");
-  assert.equal(restored.positionOf("scout"), "west-room");
+  assert.equal(restored.marker("party").name, "The Night Watch");
+  assert.equal(restored.marker("scout"), undefined);
+  assert.equal(restored.marker("away-scout"), undefined);
   assert.equal(restored.noteFor("scout"), "Keep this note");
   assert.equal(restored.marker("cellar-rat-pack").type, "monster");
   assert.equal(restored.marker("stair-trap").trapState, "armed");
@@ -200,6 +204,25 @@ test("restart restores authored markers and the party entry while preserving add
   assert.equal(restored.marker("cellar-rat-pack"), undefined);
   assert.equal(restored.marker("stair-trap").trapState, "disarmed");
   assert.equal(restored.positionOf("scout"), "cellar-stairs");
+  assert.equal(restored.marker("away-scout").type, "pc");
   assert.equal(restored.redo(), true);
   assert.equal(restored.positionOf("party"), "entry");
+});
+
+
+test("restart preserves an added replacement and restores the default only when the replacement is gone", () => {
+  const session = freshSession();
+  session.changeExploration("cellar-stairs", true);
+  assert.equal(session.removeMarker("party"), true);
+  const replacement = { id: "replacement", type: "party", name: "The Lantern Bearers", description: "", image: null };
+  assert.equal(session.addMarker(replacement, "cellar-stairs"), true);
+  assert.equal(session.restartAdventure(), true);
+  assert.equal(session.marker("party"), undefined);
+  assert.equal(session.positionOf("replacement"), "entry");
+  assert.equal(session.marker("replacement").name, "The Lantern Bearers");
+  assert.equal(session.removeMarker("replacement"), true);
+  assert.equal(session.restartAdventure(), true);
+  assert.equal(session.marker("party").name, "The Fellowship");
+  assert.equal(session.positionOf("party"), "entry");
+  assert.equal(session.marker("replacement"), undefined);
 });

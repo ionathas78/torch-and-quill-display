@@ -1,7 +1,7 @@
 import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=exit-scenes";
 import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=restart-adventure";
+import { Session } from "./session.js?v=restart-party";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";

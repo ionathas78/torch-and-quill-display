@@ -95,7 +95,7 @@ When Party or PC markers occupy an explored stair tile, its action menu offers *
 
 ### Restarting an adventure
 
-**Restart Adventure** restores markers from the adventure manifest, including removed monsters, edited marker details, trap states, and departed travelers. The authored Party tokens return to the first floor’s entry. Authored PCs and other markers return to their starting tiles. Markers added during play keep their current positions and states. The GM’s notes, rolls, awards, and map exploration stay in the session. The opening plays again, and Undo can reverse the marker reset in one step.
+**Restart Adventure** restores adventure markers, including defeated monsters and resolved traps. The current Party returns to the first floor’s entry with its name and edits. If a party has left through an exit, it can return there as well. When no Party marker remains, the adventure’s original Party marker is restored. PC markers are folded into the Party and disappear from the map, including PCs added during play. Other added markers keep their positions and states. The GM’s notes, rolls, awards, and map exploration stay in the session. The opening plays again, and Undo can reverse the marker reset in one step.
 
 ### Opening and closing sequences
 
