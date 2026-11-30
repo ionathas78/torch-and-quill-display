@@ -1,8 +1,8 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
-import { rollStartingGear } from "./starting-gear.js?v=one-secondary";
+import { rollStartingGear, weaponDamageCode } from "./starting-gear.js?v=weapon-damage";
 import { rollStartingSpellbook } from "./starting-spells.js?v=starting-consumables";
-import { rollStartingSecondary } from "./starting-consumables.js?v=one-secondary";
+import { rollStartingSecondary } from "./starting-consumables.js?v=weapon-damage";
 import {
   abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet,
   startingHitPoints, startingSpellcasting
@@ -207,7 +207,7 @@ export class CharacterRoller {
     const record = [`${race} ${chosenClass} 1 (AD&D 2e)`, sheet, `Hit points · ${hitPoints.total}`];
     const { wizard, daily } = startingSpellcasting(chosenClass, scores.wis);
     const gear = rollStartingGear(chosenClass, race, scores, percentile, wizard);
-    record.push(`${gear.weapon} - ${gear.armor}`);
+    record.push(`${gear.weapon} (${weaponDamageCode(gear.weaponName, scores.str, percentile)}) - ${gear.armor}`);
     record.push(gear.shield ? `AC · ${gear.ac} with shield, ${gear.ac + 1} without` : `AC · ${gear.ac}`);
     const attacks = [];
     if (gear.melee !== null) attacks.push(`${gear.melee} melee`);
@@ -222,8 +222,9 @@ export class CharacterRoller {
     }
     const secondary = rollStartingSecondary(chosenClass, race, gear.weaponName, wizard);
     if (secondary) {
-      const { label, name, quantity, result } = secondary;
-      record.push(`${label} · ${name}${quantity ? ` ×${quantity}` : ""}`);
+      const { label, name, quantity, result, weaponName } = secondary;
+      const details = weaponName ? ` (${weaponDamageCode(weaponName, scores.str, percentile)})` : ` ×${quantity}`;
+      record.push(`${label} · ${name}${details}`);
       logs.push({ label: "Starting secondary item", result });
     }
     const description = record.join("\n");

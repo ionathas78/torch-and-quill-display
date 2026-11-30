@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { readAdventure } from "../adventure.js";
 import { adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet, startingHitPoints, startingSpellcasting } from "../character-rules.js";
 import { rollStartingSecondary } from "../starting-consumables.js";
-import { rollStartingGear } from "../starting-gear.js";
+import { rollStartingGear, weaponDamageCode } from "../starting-gear.js";
 import { rollStartingSpellbook } from "../starting-spells.js";
 import { Session } from "../session.js";
 
@@ -258,4 +258,18 @@ test("mixed classes roll exactly once for the eligible class table and then only
   }
   const item = rollStartingSecondary("Cleric/Ranger", "Half-elf", "Sling", undefined, () => 0);
   assert.equal(item.result, "d6 = 1 → Vial of holy water ×1");
+});
+
+test("weapon damage codes add flat bonuses and account for target size and Strength", () => {
+  assert.equal(weaponDamageCode("Mace", 16, null), "1d6+2 S/M, 1d6+1 L");
+  assert.equal(weaponDamageCode("Sickle", 5, null), "1d4 S/M, 1d4-1 L; min 1");
+  assert.equal(weaponDamageCode("Staff", 18, null), "1d6+2");
+  assert.equal(weaponDamageCode("Dart", 3, null), "1d3-1 S/M, 1d2-1 L; min 1");
+  assert.equal(weaponDamageCode("Long bow", 18, 100), "1d6");
+  assert.equal(weaponDamageCode("Short bow", 5, null), "1d6");
+  assert.equal(weaponDamageCode("Sling", 18, 100), "1d4+1 S/M, 1d6+1 L");
+  const exceptional = [[1, 3], [50, 3], [51, 3], [75, 3], [76, 4], [90, 4], [91, 5], [99, 5], [100, 6]];
+  for (const [percentile, bonus] of exceptional) {
+    assert.equal(weaponDamageCode("Dagger", 18, percentile), `1d4+${bonus} S/M, 1d3+${bonus} L`);
+  }
 });

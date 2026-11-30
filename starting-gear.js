@@ -1,22 +1,23 @@
-import { rollDice } from "./event-data.js";
+import { parseDice, rollDice } from "./event-data.js";
 
 // Starter equipment is a curated draw from the PHB, not a starting-gold purchase.
+// Damage uses the PHB weapon table (S/M, then Large). Mace is the footman’s mace.
 const weaponList = {
-  Club: { size: "M", melee: true, thrown: true },
-  Dagger: { size: "S", melee: true, thrown: true },
-  Dart: { size: "S", thrown: true },
-  "Hand axe": { size: "M", melee: true, thrown: true },
-  "Long bow": { size: "L", missile: true, twoHands: true, ammunition: "arrows", elfBonus: true },
-  "Long sword": { size: "M", melee: true, elfBonus: true },
-  Mace: { size: "M", melee: true },
-  Scimitar: { size: "M", melee: true },
-  "Short bow": { size: "M", missile: true, twoHands: true, ammunition: "arrows", elfBonus: true },
-  "Short sword": { size: "S", melee: true, elfBonus: true },
-  Sickle: { size: "S", melee: true },
-  Sling: { size: "S", missile: true, ammunition: "sling bullets" },
-  Spear: { size: "M", melee: true, thrown: true },
-  Staff: { size: "L", melee: true, twoHands: true },
-  "War hammer": { size: "M", melee: true, thrown: true }
+  Club: { size: "M", melee: true, thrown: true, damage: ["1d6", "1d3"] },
+  Dagger: { size: "S", melee: true, thrown: true, damage: ["1d4", "1d3"] },
+  Dart: { size: "S", thrown: true, damage: ["1d3", "1d2"] },
+  "Hand axe": { size: "M", melee: true, thrown: true, damage: ["1d6", "1d4"] },
+  "Long bow": { size: "L", missile: true, twoHands: true, ammunition: "flight arrows", elfBonus: true, damage: ["1d6"] },
+  "Long sword": { size: "M", melee: true, elfBonus: true, damage: ["1d8", "1d12"] },
+  Mace: { size: "M", melee: true, damage: ["1d6+1", "1d6"] },
+  Scimitar: { size: "M", melee: true, damage: ["1d8"] },
+  "Short bow": { size: "M", missile: true, twoHands: true, ammunition: "flight arrows", elfBonus: true, damage: ["1d6"] },
+  "Short sword": { size: "S", melee: true, elfBonus: true, damage: ["1d6", "1d8"] },
+  Sickle: { size: "S", melee: true, damage: ["1d4+1", "1d4"] },
+  Sling: { size: "S", missile: true, ammunition: "sling bullets", damage: ["1d4+1", "1d6+1"] },
+  Spear: { size: "M", melee: true, thrown: true, damage: ["1d6", "1d8"] },
+  Staff: { size: "L", melee: true, twoHands: true, damage: ["1d6"] },
+  "War hammer": { size: "M", melee: true, thrown: true, damage: ["1d4+1", "1d4"] }
 };
 
 const classesWithAnyWeapon = ["Fighter", "Paladin", "Ranger", "Bard"];
@@ -46,6 +47,31 @@ function meleeAdjustment(strength, exceptionalStrength) {
   if (strength <= 5) return -2;
   if (strength <= 7) return -1;
   return strength >= 17 ? 1 : 0;
+}
+
+function strengthDamageAdjustment(strength, exceptionalStrength) {
+  if (strength === 18 && exceptionalStrength !== null) {
+    if (exceptionalStrength === 100) return 6;
+    if (exceptionalStrength >= 91) return 5;
+    return exceptionalStrength >= 76 ? 4 : 3;
+  }
+  if (strength <= 2) return strength === 1 ? -4 : -2;
+  if (strength <= 5) return -1;
+  if (strength >= 19) return 7;
+  if (strength === 18) return 2;
+  return Number(strength >= 16);
+}
+
+export function weaponDamageCode(weaponName, strength, exceptionalStrength) {
+  const weapon = weaponList[weaponName];
+  const bonus = weapon.melee || weapon.thrown ? strengthDamageAdjustment(strength, exceptionalStrength) : 0;
+  const [small, large = small] = weapon.damage.map(code => {
+    const { count, sides, modifier } = parseDice(code);
+    const adjusted = modifier + bonus;
+    return `${count}d${sides}${adjusted > 0 ? "+" : ""}${adjusted || ""}`;
+  });
+  const code = small === large ? small : `${small} S/M, ${large} L`;
+  return small.includes("-") || large.includes("-") ? `${code}; min 1` : code;
 }
 
 function missileAdjustment(dexterity) {
@@ -97,7 +123,7 @@ export function rollSecondaryGear(table, chosenClass, race, primaryName, random)
     options = lightMelee.length ? lightMelee : melee.filter(weapon => weapon.size === "M");
   }
   const weapon = pick(options, "Secondary weapon", results, random);
-  return { name: weaponDescription(weapon), label: "Secondary weapon", result: results.join(" · ") };
+  return { name: weaponDescription(weapon), weaponName: weapon.name, label: "Secondary weapon", result: results.join(" · ") };
 }
 
 function armorOptions(components, wizard, shieldPossible) {
