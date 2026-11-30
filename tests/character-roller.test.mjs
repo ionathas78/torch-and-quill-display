@@ -212,7 +212,7 @@ test("fighters roll one distinct backup weapon that meets size and multiclass re
   for (let index = 0; index < 100; index += 1) {
     const random = () => index / 100;
     const dwarf = rollStartingGear("Fighter/Cleric", "Dwarf", scores, null, undefined, random);
-    assert.match(dwarf.secondary.name, /^(Club|War hammer|Sling with sling bullets)$/);
+    assert.match(dwarf.secondary.name, /^(Club|Mace|War hammer|Sling with sling bullets)$/);
     assert.notEqual(dwarf.secondary.name, dwarf.weapon);
     assert.equal(dwarf.secondary.expendable, false);
     const halfling = rollStartingGear("Fighter", "Halfling", scores, null, undefined, random);
@@ -233,5 +233,39 @@ test("a thief or fighter/thief draws either a thief expendable or a backup weapo
       name: chosenClass === "Thief" ? "Sling with sling bullets" : "Spear", expendable: false
     });
     assert.match(armed.result, /Thief secondary d2 = 2 → weapon.*Secondary weapon/);
+  }
+});
+
+test("ranged-only starters get a distinct melee weapon when the secondary is a weapon", () => {
+  const scores = { str: 14, dex: 16 };
+  for (const [chosenClass, race, wizard] of [
+    ["Fighter", "Human", undefined], ["Fighter/Mage", "Elf", "Mage"],
+    ["Fighter/Cleric", "Dwarf", undefined], ["Thief", "Halfling", undefined]
+  ]) {
+    const backups = new Set();
+    for (let index = 0; index < 100; index += 1) {
+      const rolls = [index / 100];
+      const gear = rollStartingGear(chosenClass, race, scores, null, wizard, () => rolls.shift() ?? 0.99);
+      if (gear.melee !== null) continue;
+      const backup = gear.secondary.name;
+      backups.add(backup);
+      assert.equal(gear.secondary.expendable, false);
+      assert.notEqual(backup, gear.weapon);
+      assert.doesNotMatch(backup, /bow|sling|dart/i);
+    }
+    assert.ok(backups.size > 0);
+    if (chosenClass === "Fighter/Cleric") assert.deepEqual([...backups], ["War hammer"]);
+  }
+});
+
+test("fighter/mages get a weapon and a wizard scroll while cleric/mages draw only the scroll", () => {
+  const scores = { str: 14, dex: 16 };
+  for (const [className, hasBackup] of [["Fighter/Mage", true], ["Cleric/Mage", false]]) {
+    const { wizard, daily } = startingSpellcasting(className, 14);
+    const gear = rollStartingGear(className, "Half-elf", scores, null, wizard, () => 0.25);
+    assert.equal(Boolean(gear.secondary), hasBackup);
+    assert.equal(gear.armor, "No armor");
+    assert.match(rollStartingConsumable(className, wizard, () => 0).name, /Wizard scroll of Magic Missile/);
+    assert.equal(daily.length, hasBackup ? 1 : 2);
   }
 });

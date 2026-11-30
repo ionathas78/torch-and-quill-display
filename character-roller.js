@@ -1,6 +1,6 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
-import { rollStartingGear } from "./starting-gear.js?v=secondary-gear";
+import { rollStartingGear } from "./starting-gear.js?v=complementary-gear";
 import { rollStartingSpellbook } from "./starting-spells.js?v=starting-consumables";
 import { rollStartingConsumable } from "./starting-consumables.js?v=starting-consumables";
 import {

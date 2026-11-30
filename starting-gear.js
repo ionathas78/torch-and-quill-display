@@ -87,9 +87,16 @@ function secondaryItem(components, weapons, primary, results, random) {
     }
   }
 
-  const options = weapons.filter(weapon => weapon.name !== primary.name &&
-    (weapon.missile || weapon.thrown ||
-      (weapon.melee && weapon.size === "S" && (!primary.melee || primary.size !== "S"))));
+  const alternatives = weapons.filter(weapon => weapon.name !== primary.name);
+  let options;
+  if (primary.melee) {
+    options = alternatives.filter(weapon => weapon.missile || weapon.thrown ||
+      (weapon.melee && weapon.size === "S" && primary.size !== "S"));
+  } else {
+    const melee = alternatives.filter(weapon => weapon.melee);
+    const lightMelee = melee.filter(weapon => weapon.size === "S");
+    options = lightMelee.length ? lightMelee : melee.filter(weapon => weapon.size === "M");
+  }
   const weapon = pick(options, "Secondary weapon", results, random);
   return { name: weaponDescription(weapon), expendable: false };
 }
