@@ -160,3 +160,46 @@ test("the concealed postern has an exit-specific scene once explored", () => {
   assert.equal(session.undo(), true);
   assert.equal(session.positionOf("party"), "smuggler-run");
 });
+
+test("restart restores authored markers and the party entry while preserving added markers", () => {
+  const draft = structuredClone(data);
+  draft.entities.find(entity => entity.id === "party").tile = "west-stairs";
+  draft.entities.push({ id: "scout", name: "Scout", type: "pc", tile: "west-room", description: "" });
+  const prepared = readAdventure(draft, url);
+  const session = new Session(prepared, url, () => null);
+  assert.equal(session.beginOpening(), true);
+  session.changeExploration("cellar-stairs", true);
+  session.moveMarker("scout", "cellar-stairs");
+  session.moveMarker("party", "entry");
+  session.addMarker({ id: "guest", type: "pc", name: "Guest", description: "", image: null }, "entry");
+  assert.equal(session.exitDungeon("entry"), true);
+  assert.equal(session.completeEvent("cellar-rat-pack"), true);
+  assert.equal(session.resolveTrap("stair-trap", "disarmed"), true);
+  assert.equal(session.addMarker({ id: "local", type: "trap", name: "Local trap", description: "", image: null },
+    "cellar-stairs"), true);
+  assert.equal(session.resolveTrap("local", "sprung"), true);
+  assert.equal(session.editNote("scout", "Keep this note"), true);
+
+  assert.equal(session.restartAdventure(), true);
+  const restored = new Session(prepared, url, () => session.serialize());
+  assert.equal(restored.positionOf("party"), "entry");
+  assert.equal(restored.marker("party").name, "The Fellowship");
+  assert.equal(restored.positionOf("scout"), "west-room");
+  assert.equal(restored.noteFor("scout"), "Keep this note");
+  assert.equal(restored.marker("cellar-rat-pack").type, "monster");
+  assert.equal(restored.marker("stair-trap").trapState, "armed");
+  assert.equal(restored.marker("guest"), undefined);
+  assert.equal(restored.positionOf("local"), "cellar-stairs");
+  assert.equal(restored.marker("local").trapState, "sprung");
+  assert.equal(restored.awards.length, 1);
+  assert.equal(restored.isExplored("cellar-stairs"), true);
+  assert.equal(restored.beginOpening(), false);
+  assert.equal(restored.restartAdventure(), false);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker("party"), undefined);
+  assert.equal(restored.marker("cellar-rat-pack"), undefined);
+  assert.equal(restored.marker("stair-trap").trapState, "disarmed");
+  assert.equal(restored.positionOf("scout"), "cellar-stairs");
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.positionOf("party"), "entry");
+});

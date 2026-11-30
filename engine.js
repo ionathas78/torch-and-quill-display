@@ -1,7 +1,7 @@
 import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=exit-scenes";
 import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=exit-scenes";
+import { Session } from "./session.js?v=restart-adventure";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
@@ -798,6 +798,18 @@ function stepHistory(action, success) {
 
 ui.undo.addEventListener("click", () => stepHistory("undo", "Change undone"));
 ui.redo.addEventListener("click", () => stepHistory("redo", "Change redone"));
+
+ui["restart-adventure"].addEventListener("click", () => {
+  const changed = session.restartAdventure();
+  const firstFloor = adventure.floors.values().next().value;
+  setMoving(undefined);
+  selectFloor(firstFloor.id);
+  selectLocation(firstFloor.ingress, undefined);
+  const openingStarted = session.beginOpening();
+  if (changed || openingStarted) saveState("Adventure restarted");
+  else ui.status.textContent = "Adventure restarted";
+  if (adventure.opening) showAdventureSequence(adventure.opening, "Begin adventure");
+});
 
 ui["restore-fog"].addEventListener("click", () => {
   if (!session.restoreFog()) return;

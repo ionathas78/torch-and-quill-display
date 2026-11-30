@@ -93,6 +93,10 @@ For additional entrances and exits, or to mark a stairway without an ordinary cr
 
 When Party or PC markers occupy an explored stair tile, its action menu offers **Go Up Stairs** or **Go Down Stairs**. The group travels together and the destination is explored. When they occupy an entrance or exit tile, **Exit** takes that group off the map. Undo restores the group to the exit.
 
+### Restarting an adventure
+
+**Restart Adventure** restores markers from the adventure manifest, including removed monsters, edited marker details, trap states, and departed travelers. The authored Party tokens return to the first floor’s entry. Authored PCs and other markers return to their starting tiles. Markers added during play keep their current positions and states. The GM’s notes, rolls, awards, and map exploration stay in the session. The opening plays again, and Undo can reverse the marker reset in one step.
+
 ### Opening and closing sequences
 
 Use optional top-level `opening` and `closing` objects with a `title` and a nonempty `slides` array. Each slide accepts `text`, `image`, and `imageAlt` just like a Cutscene marker. The opening plays when a fresh session begins. The closing plays when the GM chooses **Exit**. An individual `entrance` entity can supply its own `closing` object for that exit, as the Smugglers’ Postern does in Lantern Keep. Internal stair travel continues the adventure.

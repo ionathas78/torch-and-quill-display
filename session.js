@@ -398,6 +398,29 @@ export class Session {
     return true;
   }
 
+  restartAdventure() {
+    const { entities, floors } = this.#adventure;
+    const entry = floors.values().next().value.ingress;
+    const changes = [];
+    for (const field of ["removedMarkers", "departed"]) {
+      const current = this.#state[field];
+      const added = current.filter(id => !entities.has(id));
+      if (added.length !== current.length) changes.push(this.#change(field, added));
+    }
+    for (const entity of entities.values()) {
+      const tile = entity.type === "party" ? entry : entity.tile;
+      if (!entity.fixed && this.positionOf(entity.id) !== tile) {
+        changes.push(this.#change("positions", tile, entity.id));
+      }
+      for (const field of ["markerEdits", "trapResolutions"]) {
+        if (Object.hasOwn(this.#state[field], entity.id)) changes.push(this.#change(field, null, entity.id));
+      }
+    }
+    if (!changes.length) return false;
+    this.#recordChange({ type: "restart-adventure" }, changes);
+    return true;
+  }
+
   clearMarkers() {
     const movable = this.markers().filter(entity => !entity.fixed);
     if (!movable.length) return false;
