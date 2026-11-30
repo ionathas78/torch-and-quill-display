@@ -264,19 +264,6 @@ export function readAdventure(data, url) {
     connect(a, b);
   }
 
-  const imageDefaults = data.markerImages ?? {};
-  if (typeof imageDefaults !== "object" || Array.isArray(imageDefaults)) {
-    throw new Error("Marker images must be keyed by token type.");
-  }
-  const markerImages = new Map();
-  for (const [type, art] of Object.entries(imageDefaults)) {
-    if (!Object.hasOwn(marker, type) || !art?.image ||
-        (art.imageAlt !== undefined && typeof art.imageAlt !== "string")) {
-      throw new Error(`Invalid image default for marker type "${type}".`);
-    }
-    markerImages.set(type, { image: readImage(art.image, url), imageAlt: art.imageAlt });
-  }
-
   const entities = new Map();
   for (const entity of data.entities ?? []) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
@@ -297,7 +284,7 @@ export function readAdventure(data, url) {
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
     return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
   });
-  return { id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities, markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
+  return { id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
 }
 
 export function validTrapFields(entity) {

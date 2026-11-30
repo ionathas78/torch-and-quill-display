@@ -40,14 +40,14 @@ export class Inspector {
     this.#ui["detail-title"].focus();
   }
 
-  render({ tile, fog, secretExits, entity, entities, occupants, traps, adventureNotes, note, markerArt }) {
+  render({ tile, fog, secretExits, entity, entities, occupants, traps, adventureNotes, note }) {
     this.#renderLocation(tile, fog);
     this.#renderSecretExits(secretExits);
     this.#renderTrapNotice(traps);
     this.#renderAdventureNotes(adventureNotes);
     this.#renderTrapDetails(entity);
     this.#renderOccupants(occupants);
-    this.#renderMarker(entity, entities, note, markerArt);
+    this.#renderMarker(entity, entities, note);
   }
 
   #renderLocation(tile, fog) {
@@ -128,7 +128,7 @@ export class Inspector {
     ui["adventure-notes"].hidden = !records.length;
   }
 
-  #renderMarker(entity, entities, note, defaultArt) {
+  #renderMarker(entity, entities, note) {
     const ui = this.#ui;
     const options = new Option("Choose a marker", "");
     options.disabled = true;
@@ -143,8 +143,6 @@ export class Inspector {
     ui.entity.value = entity?.id ?? "";
     ui.description.textContent = entity?.description ?? "";
     ui.notes.value = note;
-    const image = entity?.image ?? defaultArt?.image;
-    const alt = entity?.imageAlt || (!entity?.image && defaultArt?.imageAlt) || entity?.name;
-    showInspectorImage(ui.portrait, image, alt);
+    showInspectorImage(ui.portrait, entity?.image, entity?.imageAlt || entity?.name);
   }
 }

@@ -87,15 +87,7 @@ await writeFile("./adventures/bell-keep/adventure.json", json);
 
 ### Token images
 
-Use `image` and `imageAlt` on a token, just as on a tile. Paths are relative to `adventure.json`. For shared art, add an optional top-level `markerImages` object keyed by token type, with the same two fields. An individual image takes precedence over its type’s default. The shared image also applies to tokens created during play. Every token type can have an image in the GM Inspector. The Inspector omits images that are absent or fail to load.
-
-```json
-{
-  "markerImages": {
-    "party": { "image": "images/party.webp", "imageAlt": "The company’s banner" }
-  }
-}
-```
+Set `image` and `imageAlt` on individual tokens in `entities`. Image paths resolve relative to `adventure.json`. Every marker type can have its own picture. An omitted or null `image` leaves the portrait hidden, as does an image that fails to load. To migrate artwork from a legacy `markerImages` section, copy the artwork fields onto each token that should show it.
 
 ### Secret doors and passages
 

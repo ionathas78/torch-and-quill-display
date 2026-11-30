@@ -5,12 +5,6 @@
   "migrateGridSave": true,
   "flags": { "smugglers_run_found": false },
   "corridorImage": "./stone-passage.webp",
-  "markerImages": {
-    "party": {
-      "image": "./keep-exterior.webp",
-      "imageAlt": "A stone path leads to the lantern-lit entrance of the keep."
-    }
-  },
   "floors": [
     {
       "id": "keep",
@@ -67,7 +61,9 @@
       "name": "The Company",
       "type": "party",
       "tile": "entry",
-      "description": "The party waits in the passage below the keep."
+      "description": "The party waits in the passage below the keep.",
+      "image": "./keep-exterior.webp",
+      "imageAlt": "A stone path leads to the lantern-lit entrance of the keep."
     },
     {
       "id": "watch",
