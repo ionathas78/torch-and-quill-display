@@ -64,6 +64,7 @@ export class Session {
   #changeLog = [];
   #cursor = 0;
   #editingNote;
+  #lastHistoryStep;
 
   constructor(adventure, manifestURL, readSave) {
     this.#adventure = adventure;
@@ -115,6 +116,10 @@ export class Session {
     return this.#cursor < this.#changeLog.length;
   }
 
+  get lastHistoryStep() {
+    return this.#lastHistoryStep && { ...this.#lastHistoryStep };
+  }
+
   serialize() {
     return JSON.stringify({
       ...this.#state,
@@ -124,6 +129,7 @@ export class Session {
 
   explorationActions() {
     return this.#changeLog.slice(0, this.#cursor)
+      .filter(entry => !entry.inconsistent)
       .map(entry => entry.action)
       .filter(action => action.type === "reveal-tile" || (action.type === "move-marker" && action.category === "party"))
       .map(action => ({ ...action }));
@@ -233,19 +239,58 @@ export class Session {
   }
 
   undo() {
-    if (!this.canUndo) return false;
-    this.#cursor -= 1;
-    this.#applyChanges(this.#changeLog[this.#cursor].changes, "before");
-    this.finishEditingNote();
-    return true;
+    return this.#stepHistory(-1);
   }
 
   redo() {
-    if (!this.canRedo) return false;
-    this.#applyChanges(this.#changeLog[this.#cursor].changes, "after");
-    this.#cursor += 1;
-    this.finishEditingNote();
-    return true;
+    return this.#stepHistory(1);
+  }
+
+  #stepHistory(step) {
+    const undoing = step < 0;
+    const direction = undoing ? "before" : "after";
+    let skipped = 0;
+    let applied = false;
+    while (undoing ? this.canUndo : this.canRedo) {
+      const index = undoing ? this.#cursor - 1 : this.#cursor;
+      const entry = this.#changeLog[index];
+      this.#cursor += step;
+      const changes = entry.inconsistent ? undefined : this.#historyChanges(entry, direction);
+      if (!changes) {
+        entry.inconsistent = true;
+        skipped += 1;
+        continue;
+      }
+      this.#applyChanges(changes, direction);
+      applied = true;
+      break;
+    }
+    this.#lastHistoryStep = { applied, skipped };
+    if (applied || skipped) {
+      this.finishEditingNote();
+      return true;
+    }
+    return false;
+  }
+
+  #historyChanges(entry, direction) {
+    const { type, marker } = entry.action;
+    if (["edit-note", "edit-marker", "move-marker"].includes(type) && !this.marker(marker)) return undefined;
+
+    const additions = entry.changes.find(change => change.field === "addedMarkers");
+    if (!additions) return entry.changes;
+    const opposite = direction === "before" ? "after" : "before";
+    const existing = new Set(additions[opposite].map(entity => entity.id));
+    const positions = new Map(entry.changes.filter(change => change.field === "positions")
+      .map(change => [change.id, change[direction]]));
+    const restored = [];
+    for (const entity of additions[direction]) {
+      const tile = positions.has(entity.id) ? positions.get(entity.id) : this.positionOf(entity.id);
+      if (this.#adventure.tiles.has(tile)) restored.push(entity);
+      else if (!existing.has(entity.id)) return undefined;
+    }
+    // A missing position on an unchanged marker should not block an unrelated add or removal.
+    return entry.changes.map(change => change === additions ? { ...change, [direction]: restored } : change);
   }
 
   #editedMarker(entity) {
@@ -335,11 +380,36 @@ export class Session {
 
   #restoreChangeLog(log) {
     if (log?.version !== 1 || !Array.isArray(log.entries) ||
-        !Number.isInteger(log.cursor) || log.cursor < 0 || log.cursor > log.entries.length ||
-        !log.entries.every(entry => typeof entry?.action?.type === "string" &&
-          Array.isArray(entry.changes) && entry.changes.length && entry.changes.every(change => validChange(this.#adventure, change)))) return;
-    this.#changeLog = log.entries;
+        !Number.isInteger(log.cursor) || log.cursor < 0 || log.cursor > log.entries.length) return;
+    this.#changeLog = log.entries.map(entry => this.#restoreHistoryEntry(entry));
     this.#cursor = log.cursor;
+  }
+
+  #restoreHistoryEntry(entry) {
+    const adventure = this.#adventure;
+    const type = entry?.action?.type;
+    if (entry?.inconsistent || typeof type !== "string" ||
+        !Array.isArray(entry.changes) || !entry.changes.length ||
+        (["reveal-tile", "conceal-tile"].includes(type) && !adventure.tiles.has(entry.action.tile))) {
+      return { ...entry, inconsistent: true };
+    }
+
+    // Fog entries store full snapshots, which can contain unrelated removed tiles.
+    const changes = entry.changes.map(change => {
+      if (change?.field !== "revealed" ||
+          ![change.before, change.after].every(ids => Array.isArray(ids) && ids.every(validId))) {
+        return change;
+      }
+      return {
+        ...change,
+        before: change.before.filter(id => adventure.tiles.has(id)),
+        after: change.after.filter(id => adventure.tiles.has(id))
+      };
+    });
+    if (!changes.every(change => validChange(adventure, change))) {
+      return { ...entry, inconsistent: true };
+    }
+    return { ...entry, changes };
   }
 
   #change(field, after, id = null) {

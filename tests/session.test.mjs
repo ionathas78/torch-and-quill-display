@@ -70,3 +70,76 @@ test("the recap follows the cursor and separates Party movement from GM reveals"
   assert.match(updated, /2\. Revealed South Passage/);
   assert.doesNotMatch(updated, /moved/);
 });
+
+test("a revised adventure skips incompatible entries and preserves usable Undo and Redo", async () => {
+  const old = new Session(adventure, manifestURL, emptyStorage);
+  old.editNote("party", "Keep the lantern lit.");
+  old.changeExploration("west-stairs", true);
+  old.moveMarker("party", "west-stairs");
+  old.changeExploration("toll-passage", true);
+
+  const revised = JSON.parse(await readFile(manifest, "utf8"));
+  revised.floors[0].tiles = revised.floors[0].tiles.filter(tile => tile.id !== "west-stairs");
+  const next = readAdventure(revised, manifestURL);
+  let session = new Session(next, manifestURL, () => old.serialize());
+
+  assert.deepEqual(session.explorationActions(), [{ type: "reveal-tile", tile: "toll-passage" }]);
+  assert.equal(session.undo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: true, skipped: 0 });
+  assert.equal(session.isExplored("toll-passage"), false);
+
+  assert.equal(session.undo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: true, skipped: 2 });
+  assert.equal(session.noteFor("party"), "");
+  assert.equal(session.canUndo, false);
+
+  const saved = session.serialize();
+  assert.deepEqual(JSON.parse(saved).changeLog.entries.map(entry => Boolean(entry.inconsistent)), [false, true, true, false]);
+  session = new Session(next, manifestURL, () => saved);
+  assert.equal(session.redo(), true);
+  assert.equal(session.noteFor("party"), "Keep the lantern lit.");
+  assert.equal(session.redo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: true, skipped: 2 });
+  assert.equal(session.isExplored("toll-passage"), true);
+  assert.equal(session.isExplored("west-stairs"), false);
+  assert.equal(session.positionOf("party"), "entry");
+  assert.equal(session.canRedo, false);
+});
+
+test("Undo advances and records the skip even when there is no usable entry", async () => {
+  const old = new Session(adventure, manifestURL, emptyStorage);
+  old.changeExploration("west-stairs", true);
+  const revised = JSON.parse(await readFile(manifest, "utf8"));
+  revised.floors[0].tiles = revised.floors[0].tiles.filter(tile => tile.id !== "west-stairs");
+  const next = readAdventure(revised, manifestURL);
+
+  const session = new Session(next, manifestURL, () => old.serialize());
+  assert.equal(session.undo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: false, skipped: 1 });
+  assert.equal(JSON.parse(session.serialize()).changeLog.cursor, 0);
+  assert.equal(session.canUndo, false);
+  assert.equal(session.redo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: false, skipped: 1 });
+  assert.equal(session.canRedo, false);
+});
+
+test("a history snapshot cannot restore a marker whose saved position was removed", async () => {
+  const old = new Session(adventure, manifestURL, emptyStorage);
+  const marker = id => ({ id, type: "pc", name: id, description: "", image: null });
+  old.addMarker(marker("piper"), "west-stairs");
+  old.addMarker(marker("scout"), "entry");
+  const revised = JSON.parse(await readFile(manifest, "utf8"));
+  revised.floors[0].tiles = revised.floors[0].tiles.filter(tile => tile.id !== "west-stairs");
+  const session = new Session(readAdventure(revised, manifestURL), manifestURL, () => old.serialize());
+
+  assert.equal(session.undo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: true, skipped: 0 });
+  assert.equal(session.marker("piper"), undefined);
+  assert.equal(session.marker("scout"), undefined);
+  assert.equal(session.undo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: false, skipped: 1 });
+  assert.equal(session.redo(), true);
+  assert.deepEqual(session.lastHistoryStep, { applied: true, skipped: 1 });
+  assert.equal(session.marker("piper"), undefined);
+  assert.equal(session.positionOf("scout"), "entry");
+});

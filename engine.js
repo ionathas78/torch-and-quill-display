@@ -1,6 +1,6 @@
 import { readAdventure, trapFields, webURL } from "./adventure.js";
 import { checkWandering } from "./rules.js";
-import { Session } from "./session.js?v=session-recap";
+import { Session } from "./session.js?v=skip-history";
 import { bindSessionRecap } from "./recap.js";
 import { MapView } from "./map-view.js";
 import { MarkerEditor } from "./marker-editor.js";
@@ -458,17 +458,18 @@ function refreshSelection() {
   updateMap();
 }
 
-ui.undo.addEventListener("click", () => {
-  if (!session.undo()) return;
+function stepHistory(action, success) {
+  if (!session[action]()) return;
+  const { applied, skipped } = session.lastHistoryStep;
+  const messages = [];
+  if (applied) messages.push(success);
+  if (skipped) messages.push(`Skipped ${skipped} incompatible history ${skipped === 1 ? "entry" : "entries"}`);
   refreshSelection();
-  saveState("Change undone");
-});
+  saveState(messages.join(" · "));
+}
 
-ui.redo.addEventListener("click", () => {
-  if (!session.redo()) return;
-  refreshSelection();
-  saveState("Change redone");
-});
+ui.undo.addEventListener("click", () => stepHistory("undo", "Change undone"));
+ui.redo.addEventListener("click", () => stepHistory("redo", "Change redone"));
 
 ui["restore-fog"].addEventListener("click", () => {
   if (!session.restoreFog()) return;
