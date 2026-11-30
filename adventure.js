@@ -270,11 +270,12 @@ export function readAdventure(data, url) {
   }
   const markerImages = new Map();
   for (const [type, art] of Object.entries(imageDefaults)) {
-    if (!Object.hasOwn(marker, type) || !art?.image ||
-        (art.imageAlt !== undefined && typeof art.imageAlt !== "string")) {
+    if (!Object.hasOwn(marker, type) ||
+        (art !== null && (typeof art !== "object" || Array.isArray(art))) ||
+        (art?.imageAlt !== undefined && typeof art.imageAlt !== "string")) {
       throw new Error(`Invalid image default for marker type "${type}".`);
     }
-    markerImages.set(type, { image: readImage(art.image, url), imageAlt: art.imageAlt });
+    if (art?.image != null) markerImages.set(type, { image: readImage(art.image, url), imageAlt: art.imageAlt });
   }
 
   const entities = new Map();

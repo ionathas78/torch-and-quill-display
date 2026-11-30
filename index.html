@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=session-recap">
-<script type="module" src="./engine.js?v=marker-image-choice"></script>
+<script type="module" src="./engine.js?v=available-marker-art"></script>
 </head>
 <body>
 <header class="masthead">
@@ -140,7 +140,7 @@
       <label for="marker-image-mode">Portrait</label>
       <select id="marker-image-mode">
         <option value="none">No image</option>
-        <option value="default">Use adventure default</option>
+        <option id="marker-image-default" value="default" disabled>Use adventure default</option>
         <option value="custom">Custom image</option>
       </select>
       <div id="marker-image-fields" hidden>

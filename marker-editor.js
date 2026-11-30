@@ -3,19 +3,26 @@ import { marker, markerTypes, trapFields, webURL } from "./adventure.js";
 export class MarkerEditor {
   #dialog;
   #onSave;
+  #defaultImageFor;
+  #imageCheck = 0;
+  #checkingDefault = false;
   #fields;
   #tile;
   #markerId;
 
-  constructor(dialog, onSave) {
+  constructor(dialog, onSave, defaultImageFor) {
     this.#dialog = dialog;
     this.#onSave = onSave;
+    this.#defaultImageFor = defaultImageFor;
     const fields = this.#fields = Object.fromEntries(
       [...dialog.querySelectorAll("[id]")].map(element => [element.id, element])
     );
 
     fields["marker-image-mode"].addEventListener("change", () => this.#updateImageFields());
-    fields["marker-type"].addEventListener("change", () => this.#updateTrapFields());
+    fields["marker-type"].addEventListener("change", () => {
+      this.#updateTrapFields();
+      this.#checkDefaultImage();
+    });
     fields["cancel-marker"].addEventListener("click", () => dialog.close());
     for (const field of [fields["marker-name"], fields["marker-image"]]) {
       field.addEventListener("input", () => field.setCustomValidity(""));
@@ -44,7 +51,7 @@ export class MarkerEditor {
     fields["marker-name"].setCustomValidity("");
     fields["marker-image"].setCustomValidity("");
     this.#updateTrapFields();
-    this.#updateImageFields();
+    this.#checkDefaultImage();
     this.#dialog.showModal();
   }
 
@@ -53,9 +60,33 @@ export class MarkerEditor {
     fields["trap-fields"].hidden = fields["marker-type"].value !== "trap";
   }
 
+  async #checkDefaultImage() {
+    const fields = this.#fields;
+    const mode = fields["marker-image-mode"];
+    const option = fields["marker-image-default"];
+    const url = this.#defaultImageFor(fields["marker-type"].value);
+    const check = ++this.#imageCheck;
+    option.disabled = true;
+    this.#checkingDefault = Boolean(url);
+    if (!url && mode.value === "default") mode.value = "none";
+    this.#updateImageFields();
+    if (!url) return;
+
+    const image = new Image();
+    image.src = url;
+    const available = await image.decode().then(() => image.naturalWidth > 0, () => false);
+    if (check !== this.#imageCheck) return;
+    this.#checkingDefault = false;
+    option.disabled = !available;
+    if (!available && mode.value === "default") mode.value = "none";
+    this.#updateImageFields();
+  }
+
   #updateImageFields() {
     const fields = this.#fields;
-    const custom = fields["marker-image-mode"].value === "custom";
+    const mode = fields["marker-image-mode"].value;
+    fields["save-marker"].disabled = mode === "default" && this.#checkingDefault;
+    const custom = mode === "custom";
     const input = fields["marker-image"];
     fields["marker-image-fields"].hidden = !custom;
     input.disabled = !custom;
@@ -75,6 +106,7 @@ export class MarkerEditor {
 
     let image = null;
     const imageMode = fields["marker-image-mode"].value;
+    if (imageMode === "default" && fields["marker-image-default"].disabled) return;
     if (imageMode === "custom") {
       try {
         image = webURL(imageField.value.trim()).href;

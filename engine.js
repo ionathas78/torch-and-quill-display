@@ -1,9 +1,9 @@
-import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=marker-image-choice";
+import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=available-marker-art";
 import { checkWandering } from "./rules.js?v=dungeon-flags";
 import { Session } from "./session.js?v=marker-image-choice";
 import { bindSessionRecap } from "./recap.js";
 import { MapView } from "./map-view.js";
-import { MarkerEditor } from "./marker-editor.js?v=marker-image-choice";
+import { MarkerEditor } from "./marker-editor.js?v=available-marker-art";
 import { Inspector } from "./inspector.js?v=marker-image-choice";
 
 const ui = Object.fromEntries(
@@ -27,7 +27,9 @@ const mapView = new MapView(ui.map, {
   onActions: showTileActions
 });
 
-const markerEditor = new MarkerEditor(ui["marker-editor"], saveMarker);
+const markerEditor = new MarkerEditor(
+  ui["marker-editor"], saveMarker, type => adventure.markerImages.get(type)?.image
+);
 const inspector = new Inspector(ui.inspector, {
   onInspect(id) {
     inspectMarker(selectedTile, id);

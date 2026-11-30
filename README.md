@@ -99,7 +99,7 @@ Set `image` and `imageAlt` on individual tokens in `entities`. Image paths resol
 
 Set `"useDefaultImage": true` on an entity to use its type’s default. Omit `image` or set it to `null` when opting in. For a custom image, set `image` to its URL or path. An omitted or null image without `useDefaultImage: true` leaves the portrait hidden, including for older saves.
 
-The marker editor offers **No image**, **Use adventure default**, and **Custom image**. New markers start on **No image**. Preparing a wandering encounter with authored art selects **Custom image** and fills in its URL. The Inspector hides the portrait when the chosen image is unavailable.
+The marker editor offers **No image**, **Use adventure default**, and **Custom image**. New markers start on **No image**. **Use adventure default** is available once the current marker type’s default portrait has loaded. If the default is unavailable, the editor shows **No image**. Preparing a wandering encounter with authored art selects **Custom image** and fills in its URL. The Inspector hides the portrait when the chosen image is unavailable.
 
 ### Secret doors and passages
 
