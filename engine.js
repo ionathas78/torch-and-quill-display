@@ -18,6 +18,8 @@ let activeFloor;
 let playerView = false;
 let movingId;
 let pendingLoad;
+let saveBaseline;
+let pendingSave;
 const mapView = new MapView(ui.map, {
   onSelect(id, markerId) {
     if (!ui["tile-actions"].open) actOnTile(id, markerId);
@@ -52,14 +54,87 @@ function updateHistoryControls() {
   ui.redo.disabled = !session.canRedo;
 }
 
-function saveState(message = "Saved on this device") {
+function recoveryKey(key) {
+  return `${key}:pending-save`;
+}
+
+function keepPendingSave(key, baseline) {
   try {
-    localStorage.setItem(session.storageKey, session.serialize());
-    ui.status.textContent = message;
+    sessionStorage.setItem(recoveryKey(key), JSON.stringify({
+      before: baseline.snapshot,
+      after: baseline.pendingSnapshot
+    }));
   } catch {
-    ui.status.textContent = "Could not save to browser storage. Your latest changes are held in this tab.";
+    // The current browser may restrict session storage.
   }
+}
+
+function clearPendingSave(key) {
+  try {
+    sessionStorage.removeItem(recoveryKey(key));
+  } catch {
+    // The primary save is independent of the recovery copy.
+  }
+}
+
+function readSessionSave(key, baseline) {
+  const snapshot = localStorage.getItem(key);
+  if (Object.hasOwn(baseline, "snapshot")) return snapshot;
+  baseline.snapshot = snapshot;
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(recoveryKey(key)));
+    if (pending?.before === snapshot && typeof pending.after === "string") {
+      baseline.recovered = true;
+      return pending.after;
+    }
+  } catch {
+    // Fall back to the primary save when the recovery copy is unavailable.
+  }
+  clearPendingSave(key);
+  return snapshot;
+}
+
+function saveState(message = "Saved on this device") {
+  const currentSession = session;
+  const baseline = saveBaseline;
+  const key = currentSession.storageKey;
+  baseline.pendingSnapshot = currentSession.serialize();
+  baseline.message = message;
+  keepPendingSave(key, baseline);
+  ui.status.textContent = "Saving…";
   updateHistoryControls();
+  if (baseline.queued) return;
+  baseline.queued = true;
+
+  function write() {
+    baseline.queued = false;
+    if (localStorage.getItem(key) !== baseline.snapshot) {
+      clearPendingSave(key);
+      return "This adventure was saved in another tab. Your latest changes are held in this tab only.";
+    }
+    localStorage.setItem(key, baseline.pendingSnapshot);
+    baseline.snapshot = baseline.pendingSnapshot;
+    clearPendingSave(key);
+    return baseline.message;
+  }
+
+  async function persist() {
+    let status;
+    try {
+      // Coordinate the comparison and write across tabs sharing this origin.
+      status = navigator.locks ? await navigator.locks.request(key, write) : write();
+    } catch {
+      baseline.queued = false;
+      status = "Could not save to browser storage. Your latest changes are held in this tab.";
+    }
+    if (session === currentSession) ui.status.textContent = status;
+  }
+
+  const saving = persist();
+  pendingSave = saving;
+  saving.then(() => {
+    if (pendingSave === saving) pendingSave = undefined;
+  });
 }
 
 function updateMap() {
@@ -294,7 +369,15 @@ function saveMarker(tile, markerId, details) {
   selectLocation(tile, id);
 }
 
-async function loadAdventure(input) {
+function closeAdventureDialogs() {
+  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor"]) {
+    if (ui[id].open) ui[id].close();
+  }
+  wanderingTile = undefined;
+  wanderingEncounter = undefined;
+}
+
+async function loadAdventure(input, remember = false) {
   pendingLoad?.abort();
   const request = new AbortController();
   pendingLoad = request;
@@ -306,11 +389,16 @@ async function loadAdventure(input) {
     const manifestURL = webURL(response.url, url);
     manifestURL.hash = "";
     const next = readAdventure(await response.json(), manifestURL);
+    while (pendingSave && !request.signal.aborted) await pendingSave;
     if (request.signal.aborted) return;
 
-    const nextSession = new Session(next, manifestURL.href, key => localStorage.getItem(key));
+    // Session reads the current-format save first, then optionally a legacy save.
+    const baseline = {};
+    const nextSession = new Session(next, manifestURL.href, key => readSessionSave(key, baseline));
+    closeAdventureDialogs();
     adventure = next;
     session = nextSession;
+    saveBaseline = baseline;
     const entryFloor = adventure.floors.values().next().value;
     selectedId = undefined;
     selectedTile = entryFloor.ingress;
@@ -322,7 +410,13 @@ async function loadAdventure(input) {
     ui.workspace.hidden = false;
     ui.view.hidden = false;
     updateHistoryControls();
+    if (remember) {
+      const pageURL = new URL(location.href);
+      pageURL.searchParams.set("adventure", manifestURL.href);
+      history.replaceState(history.state, "", pageURL);
+    }
     ui.status.textContent = "Adventure ready";
+    if (baseline.recovered) saveState();
   } catch (error) {
     if (request.signal.aborted) return;
     if (!adventure) ui.title.textContent = "Open an adventure";
@@ -334,7 +428,7 @@ async function loadAdventure(input) {
 
 ui.loader.addEventListener("submit", event => {
   event.preventDefault();
-  loadAdventure(ui.source.value.trim());
+  loadAdventure(ui.source.value.trim(), true);
 });
 ui["cancel-move"].addEventListener("click", () => setMoving(undefined));
 ui.floor.addEventListener("change", () => {
