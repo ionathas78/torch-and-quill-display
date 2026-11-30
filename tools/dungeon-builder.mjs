@@ -65,8 +65,8 @@ export function secretRoute(name, path, { id, flag } = {}) {
   return { id: recordId(name, id), name, path: path.map(tileId), ...(flag === undefined ? {} : { flag }) };
 }
 
-export function encounter(name, { description, weight, noEncounter } = {}) {
-  return { name, description, weight, noEncounter };
+export function encounter(name, { description, weight, noEncounter, image } = {}) {
+  return { name, description, weight, noEncounter, ...(image === undefined ? {} : { image }) };
 }
 
 export function wandering(chance, table = []) {

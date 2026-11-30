@@ -1,4 +1,4 @@
-import { readAdventure, trapFields, webURL } from "./adventure.js?v=dungeon-flags";
+import { readAdventure, trapFields, webURL } from "./adventure.js?v=encounter-art";
 import { checkWandering } from "./rules.js?v=dungeon-flags";
 import { Session } from "./session.js?v=dungeon-flags";
 import { bindSessionRecap } from "./recap.js";
@@ -355,7 +355,8 @@ ui["place-wandering"].addEventListener("click", () => {
   markerEditor.open(wanderingTile, {
     type: "monster",
     name: wanderingEncounter.name,
-    description: wanderingEncounter.description
+    description: wanderingEncounter.description,
+    image: wanderingEncounter.image
   });
 });
 

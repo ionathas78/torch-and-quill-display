@@ -9,10 +9,6 @@
     "party": {
       "image": "./keep-exterior.webp",
       "imageAlt": "A stone path leads to the lantern-lit entrance of the keep."
-    },
-    "monster": {
-      "image": "./lantern-rat.webp",
-      "imageAlt": "A shaggy brown rat watches from the shadows of a stone guardroom."
     }
   },
   "floors": [
@@ -22,8 +18,8 @@
       "wanderingMonsters": {
         "chance": 20,
         "table": [
-          {"name": "Lantern Rat","description": "A large rat noses out from behind a bench, drawn by the smell of food.","weight": 2},
-          {"name": "Lantern Rat Pack","description": "A cluster of lantern rats streams out of a crack in the wall."}
+          {"name": "Lantern Rat","description": "A large rat noses out from behind a bench, drawn by the smell of food.","weight": 2,"image": "./lantern-rat.webp"},
+          {"name": "Lantern Rat Pack","description": "A cluster of lantern rats streams out of a crack in the wall.","image": "./lantern-rat.webp"}
         ]
       },
       "ingress": "entry",
@@ -98,7 +94,9 @@
       "name": "Lantern Rat",
       "type": "monster",
       "tile": "west-room",
-      "description": "A large brown rat nests among the remains of the guardroom benches."
+      "description": "A large brown rat nests among the remains of the guardroom benches.",
+      "image": "./lantern-rat.webp",
+      "imageAlt": "A shaggy brown rat watches from the shadows of a stone guardroom."
     },
     {
       "id": "toll-purse",

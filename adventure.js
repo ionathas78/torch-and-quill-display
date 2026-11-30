@@ -50,7 +50,7 @@ function shareEdge([x, y, width, height], [otherX, otherY, otherWidth, otherHeig
     (shareHorizontal && x < otherX + otherWidth && otherX < x + width);
 }
 
-function readWanderingMonsters(config, floorName) {
+function readWanderingMonsters(config, floorName, url) {
   if (config === undefined) return undefined;
   const chance = config?.chance;
   const table = config?.table ?? [];
@@ -66,7 +66,10 @@ function readWanderingMonsters(config, floorName) {
       throw new Error(`Invalid wandering monster entry for "${floorName}".`);
     }
     totalWeight += weight;
-    return { name: entry.name, description: entry.description ?? "", noEncounter: entry.noEncounter === true, weight };
+    return {
+      name: entry.name, description: entry.description ?? "", noEncounter: entry.noEncounter === true, weight,
+      image: readImage(entry.image, url)
+    };
   });
   if (!Number.isSafeInteger(totalWeight)) throw new Error(`Wandering monster weights are too large for "${floorName}".`);
   return { chance, entries, totalWeight };
@@ -180,7 +183,7 @@ export function readAdventure(data, url) {
     const ingress = floor.ingress ?? floorTiles.find(tile => tile.revealed === true)?.id ?? floorTiles[0].id;
     floors.set(floor.id, {
       ...floor, ingress, tiles: floorTiles,
-      wanderingMonsters: readWanderingMonsters(floor.wanderingMonsters, floor.name)
+      wanderingMonsters: readWanderingMonsters(floor.wanderingMonsters, floor.name, url)
     });
   }
 
