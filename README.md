@@ -95,7 +95,7 @@ When Party or PC markers occupy an explored stair tile, its action menu offers *
 
 ### Opening and closing sequences
 
-Use optional top-level `opening` and `closing` objects with a `title` and a nonempty `slides` array. Each slide accepts `text`, `image`, and `imageAlt` just like a Cutscene marker. The opening plays when a fresh session begins. The closing plays when the GM chooses **Exit**. Internal stair travel continues the adventure.
+Use optional top-level `opening` and `closing` objects with a `title` and a nonempty `slides` array. Each slide accepts `text`, `image`, and `imageAlt` just like a Cutscene marker. The opening plays when a fresh session begins. The closing plays when the GM chooses **Exit**. An individual `entrance` entity can supply its own `closing` object for that exit, as the Smugglers’ Postern does in Lantern Keep. Internal stair travel continues the adventure.
 
 ### Token images
 

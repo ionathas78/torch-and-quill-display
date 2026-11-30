@@ -1,7 +1,7 @@
-import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=adventure-flow";
+import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=exit-scenes";
 import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=adventure-flow";
+import { Session } from "./session.js?v=exit-scenes";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
@@ -473,11 +473,12 @@ function useStairs(source, destination) {
 }
 
 function exitDungeon(tile) {
+  const closing = session.exitAt(tile)?.closing ?? adventure.closing;
   if (!session.exitDungeon(tile)) return;
   setMoving(undefined);
   selectLocation(tile, undefined);
   saveState("Party exited the dungeon");
-  if (adventure.closing) showAdventureSequence(adventure.closing, "Finish");
+  if (closing) showAdventureSequence(closing, "Finish");
 }
 
 function completeRewardEvent(entity) {

@@ -185,6 +185,20 @@
       "description": "These steps climb from the Old Tollhouse to the East Stair."
     },
     {
+      "id": "smugglers-postern",
+      "name": "Smugglers’ Postern",
+      "type": "entrance",
+      "tile": "smuggler-run",
+      "description": "A low iron grille opens onto a ravine beneath the keep.",
+      "closing": {
+        "title": "By the Smugglers’ Postern",
+        "slides": [
+          {"text": "The Fellowship crouches through the last stretch of stone and lifts the iron grille. Night air rushes into the passage.", "image": "./stone-passage.webp", "imageAlt": "A narrow passage through old stonework."},
+          {"text": "Below the keep, a stream covers the sound of their footsteps. The gate lantern is still burning high above when they reach the trees."}
+        ]
+      }
+    },
+    {
       "id": "cellar-stair-foot",
       "name": "Stairway up",
       "type": "stairway",

@@ -141,3 +141,22 @@ test("stair commands follow their links, reveal arrivals and move the whole grou
   assert.deepEqual(session.traverseStairs("east-stairs", "toll-room"), []);
   assert.equal(session.stairDestinations("toll-room")[0].direction, "up");
 });
+
+test("the concealed postern has an exit-specific scene once explored", () => {
+  const session = freshSession();
+  assert.equal(session.exitAt("entry").closing, undefined);
+  assert.equal(adventure.closing.title, "Leaving Lantern Keep");
+  assert.equal(session.exitAt("smuggler-run"), undefined);
+  assert.equal(session.canExit("smuggler-run"), false);
+  session.changeExploration("vault", true);
+  assert.equal(session.discoverSecret("smuggler-route", "vault"), true);
+  assert.equal(session.exitAt("smuggler-run"), undefined);
+  session.changeExploration("smuggler-run", true);
+  assert.equal(session.exitAt("smuggler-run").closing.title, "By the Smugglers’ Postern");
+  assert.match(session.exitAt("smuggler-run").closing.slides[0].image, /stone-passage.webp$/);
+  session.moveMarker("party", "smuggler-run");
+  assert.equal(session.exitDungeon("smuggler-run"), true);
+  assert.equal(session.marker("party"), undefined);
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("party"), "smuggler-run");
+});

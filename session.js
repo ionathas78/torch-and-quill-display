@@ -1,5 +1,5 @@
 import { eventFields, validEventFields } from "./event-data.js";
-import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=adventure-flow";
+import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=exit-scenes";
 import { discoveredRoutes, entryTraps, linkIsOpen, shadowTiles, tilePresentation, trapsAt } from "./rules.js?v=adventure-flow";
 
 function initialState(adventure) {
@@ -285,9 +285,13 @@ export class Session {
       (entity.type === "party" || entity.type === "pc") && this.positionOf(entity.id) === tile);
   }
 
+  exitAt(tile) {
+    if (!this.isExplored(tile)) return undefined;
+    return this.markers().find(entity => entity.type === "entrance" && this.positionOf(entity.id) === tile);
+  }
+
   canExit(tile) {
-    return this.isExplored(tile) && this.travelersAt(tile).length > 0 &&
-      this.markers().some(entity => entity.type === "entrance" && this.positionOf(entity.id) === tile);
+    return Boolean(this.exitAt(tile) && this.travelersAt(tile).length);
   }
 
   exitDungeon(tile) {

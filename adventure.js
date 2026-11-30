@@ -351,6 +351,9 @@ export function readAdventure(data, url) {
       fixed: entity.type === "room" || isEgressMarker(entity.type) || entity.fixed === true,
       image: readImage(entity.image || undefined, url),
       ...eventFields(entity),
+      ...(entity.type === "entrance" && entity.closing !== undefined ? {
+        closing: readSequence(entity.closing, `exit for "${entity.name}"`, url)
+      } : {}),
       ...(entity.type === "cutscene" && entity.slides ? {
         slides: resolveSlides(entity.slides, url)
       } : {})
