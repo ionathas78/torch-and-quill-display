@@ -112,6 +112,35 @@
       "description": "The middle tread looks freshly reset.",
       "trigger": "Someone puts weight on the middle tread.",
       "trapState": "armed"
+    },
+    {
+      "id": "cellar-rat-pack",
+      "name": "Cellar Rat Pack",
+      "type": "monster",
+      "tile": "store",
+      "description": "Several lantern rats rustle among the grain sacks.",
+      "gmNotes": "The rats are feeding. A handful of food tossed toward the stairs can draw them away from the barrel rack.",
+      "image": "./lantern-rat.webp",
+      "imageAlt": "A brown lantern rat in a stone chamber."
+    },
+    {
+      "id": "vault-silver-purse",
+      "name": "Smugglers’ Silver",
+      "type": "sticker",
+      "tile": "vault",
+      "description": "A worn leather purse holds a handful of silver coins.",
+      "gmNotes": "The purse lies under a fold of rotting cloth near the vault wall. It contains twelve silver coins.",
+      "image": "./toll-purse.webp",
+      "imageAlt": "A worn leather purse spills silver coins onto stone flagstones."
+    },
+    {
+      "id": "cellar-stair-foot",
+      "name": "Stair Foot",
+      "type": "pin",
+      "fixed": true,
+      "tile": "cellar-stairs",
+      "description": "These worn steps lead back to the ground floor."
+
     }
   ]
 }
