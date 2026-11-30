@@ -726,7 +726,7 @@ function saveMarker(tile, markerId, details) {
 }
 
 function closeAdventureDialogs() {
-  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "settings", "roll-dialog", "event-dialog"]) {
+  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "character-roller", "settings", "roll-dialog", "event-dialog"]) {
     if (ui[id].open) ui[id].close();
   }
   wanderingTile = undefined;
