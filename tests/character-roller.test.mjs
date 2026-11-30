@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { readAdventure } from "../adventure.js";
-import { adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet } from "../character-rules.js";
+import { adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet, rollStartingHitPoints, startingSpellcasting } from "../character-rules.js";
+import { rollStartingSpellbook } from "../starting-spells.js";
 import { Session } from "../session.js";
 
 const blocked = (choices, name) => choices.find(option => option.name === name)?.blockedByRace;
@@ -76,4 +77,54 @@ test("creating a character in a party is atomic and reload can redo the whole ad
   assert.equal(restored.lastHistoryStep.skipped, 0);
   assert.equal(restored.detachPC("party", pc.id), true);
   assert.equal(restored.marker(pc.id).description, "Elf Fighter");
+});
+
+
+test("all classes roll first-level hit points, with a Constitution adjustment and multiclass averaging", () => {
+  for (const [name, die] of [["Fighter", 10], ["Paladin", 10], ["Ranger", 10], ["Cleric", 8],
+    ["Druid", 8], ["Bard", 6], ["Thief", 6], ["Mage", 4], ["Illusionist", 4]]) {
+    assert.equal(rollStartingHitPoints(name, 12, () => 0.99).total, die);
+  }
+  assert.equal(rollStartingHitPoints("Mage", 2, () => 0).total, 1);
+  assert.equal(rollStartingHitPoints("Fighter", 19, () => 0.99).total, 15);
+  assert.equal(rollStartingHitPoints("Cleric", 19, () => 0.99).total, 10);
+  const multiclass = rollStartingHitPoints("Fighter/Mage/Thief", 17, () => 0.55);
+  assert.equal(multiclass.total, 7);
+  assert.match(multiclass.result, /d10 = 6, d4 = 3, d6 = 4.*rounded average 4.*CON \+3/);
+});
+
+test("daily spells separate wizard and priest slots and respect first-level limits", () => {
+  assert.deepEqual(startingSpellcasting("Cleric", 12).daily, ["1 first-level priest spell"]);
+  assert.deepEqual(startingSpellcasting("Cleric", 13).daily, ["2 first-level priest spells"]);
+  assert.deepEqual(startingSpellcasting("Druid", 18).daily, ["3 first-level priest spells"]);
+  assert.deepEqual(startingSpellcasting("Cleric/Mage", 14), {
+    wizard: "Mage", daily: ["1 first-level wizard spell", "3 first-level priest spells"]
+  });
+  assert.deepEqual(startingSpellcasting("Fighter/Illusionist", 14).daily, ["2 first-level wizard spells (1 specialty)"]);
+  assert.deepEqual(startingSpellcasting("Bard", 17).daily, ["None at character level 1"]);
+  assert.deepEqual(startingSpellcasting("Cleric/Ranger", 14).daily, ["3 first-level priest spells"]);
+  assert.deepEqual(startingSpellcasting("Fighter", 18).daily, []);
+});
+
+test("random wizard spellbooks always include the basics and respect the Intelligence cap", () => {
+  const low = rollStartingSpellbook("Mage", 9, () => 0.99);
+  assert.equal(low.spells.length, 6);
+  assert.equal(new Set(low.spells).size, 6);
+  assert.deepEqual(low.spells.slice(0, 2), ["Read Magic", "Detect Magic"]);
+  assert.match(low.result, /3d4 \[4, 4, 4\] = 12 · target 6/);
+  const high = rollStartingSpellbook("Mage", 18, () => 0.99);
+  assert.equal(high.spells.length, 12);
+  assert.equal(new Set(high.spells).size, 12);
+});
+
+test("specialists get a specialty spell, can fail learning checks, and avoid opposition schools", () => {
+  const illusion = rollStartingSpellbook("Illusionist", 9, () => 0.99);
+  assert.deepEqual(illusion.spells, ["Read Magic", "Detect Magic", "Ventriloquism"]);
+  assert.match(illusion.result, /d100 = 100 vs 20% · failed/);
+  const trained = rollStartingSpellbook("Illusionist", 18, () => 0.55);
+  assert.equal(trained.spells.length, 9);
+  assert.equal(trained.spells.some(spell => ["Alarm", "Chill Touch", "Magic Missile", "Protection from Evil"].includes(spell)), false);
+  assert.match(trained.result, /d100 = 56.*learned/);
+  assert.deepEqual(rollStartingSpellbook("Diviner", 9, () => 0).spells,
+    ["Read Magic", "Detect Magic", "Identify"]);
 });

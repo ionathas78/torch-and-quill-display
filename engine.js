@@ -5,7 +5,7 @@ import { Session } from "./session.js?v=character-roller";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
-import { CharacterRoller } from "./character-roller.js?v=recruitment-hall";
+import { CharacterRoller } from "./character-roller.js?v=starting-details";
 import { Inspector } from "./inspector.js?v=adventure-flow";
 
 const ui = Object.fromEntries(
@@ -72,12 +72,11 @@ const characterRoller = new CharacterRoller(ui["character-roller"], {
     session.logRoll(label, result);
     saveState("Character scores rolled");
   },
-  onJoin(partyId, details, percentile) {
+  onJoin(partyId, details, logs) {
     const tile = session.positionOf(partyId);
     const pc = { id: `session-${crypto.randomUUID()}`, type: "pc", ...details };
     if (playerView || !session.addMarker(pc, tile, partyId)) return false;
-    if (percentile !== null) session.logRoll(`${pc.name} · Exceptional Strength`,
-      `d100 = ${percentile}`);
+    for (const { label, result } of logs) session.logRoll(`${pc.name} · ${label}`, result);
     setMoving(undefined);
     selectLocation(tile, partyId);
     saveState(`${pc.name} joined ${session.marker(partyId).name}`);

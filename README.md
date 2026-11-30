@@ -101,7 +101,11 @@ Select a PC token on the same tile as a Party token and choose **Rejoin Party**.
 
 Turn on **Gold Box Character Creation** in **Settings**. This browser-local setting is off by default. Select a Party token in GM view and choose **Roll a character** from the Inspector or action menu. Method V rolls 4d6 and drops the lowest die. Each score selector swaps two rolls so you can assign the six totals. Method I rolls 3d6 in ability order. The roller checks race requirements against the original scores, applies racial adjustments, then uses the adjusted scores to check class, multiclass, and specialist options. Qualifying warriors roll for exceptional Strength when they join.
 
-Enter a character name and optionally a portrait URL. **Join the Party** saves the race, class, and final scores in the description of a new PC in the roster. Undo removes the new PC in one step. The dice log keeps the rolls, including rerolls. Finish equipment, spells, and the rest of the character sheet at the table.
+Enter a character name and optionally a portrait URL. **Join the Party** rolls first-level hit points and saves them in the new PC’s description alongside their race, class, and final scores. Multiclass PCs average their class Hit Dice before adding the Constitution adjustment. The record also lists first-level spells per day, including Wisdom bonuses for priests and a specialty slot for specialist wizards.
+
+Wizard spellbooks use the *Dungeon Master Guide* [random starting-spell option](https://naggaroth.daerma.com/2e/corerule-page=DD00337.htm.php.html). Roll 3d4 for the total, capped by Intelligence, including Read Magic and Detect Magic. Specialist wizards get one school spell automatically and use their learning chances and opposition schools for the remaining picks. Diviners use lesser divination as described in *The Complete Wizard’s Handbook*.
+
+Undo removes the new PC in one step. The dice log keeps the rolls, including rerolls. Choose which spells to prepare and finish equipment and the rest of the sheet at the table.
 
 Rules reference is the *AD&D 2nd Edition Player’s Handbook*, Chapters 1–3. See [character generation](https://regalgoblins.com/2erules/PHB/DD01420.htm), [race eligibility](https://regalgoblins.com/2erules/PHB/DD01439.htm), [class minimums](https://regalgoblins.com/2erules/PHB/DD02352.htm), and [specialist requirements](https://regalgoblins.com/2erules/PHB/DD01474.htm).
 

@@ -110,3 +110,39 @@ export function qualifiesForExceptionalStrength(scores, race, chosenClass) {
   return scores.str === 18 && race !== "Halfling" &&
     chosenClass.split("/").some(name => ["Fighter", "Paladin", "Ranger"].includes(name));
 }
+
+const hitDice = {
+  Fighter: 10, Paladin: 10, Ranger: 10,
+  Cleric: 8, Druid: 8, Thief: 6, Bard: 6
+};
+
+// PHB Table 3 and the first-level multiclass HP rule in Chapter 3.
+export function rollStartingHitPoints(chosenClass, constitution, random = Math.random) {
+  const dice = chosenClass.split("/").map(component => hitDice[component] ?? 4);
+  const rolls = dice.map(sides => rollDice(`d${sides}`, random).total);
+  const base = Math.floor(rolls.reduce((sum, roll) => sum + roll, 0) / dice.length);
+  const adjustments = [-2, -2, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5];
+  const adjustment = Math.min(adjustments[constitution - 2], dice.includes(10) ? 5 : 2);
+  const total = Math.max(1, base + adjustment);
+  const diceText = dice.map((sides, index) => `d${sides} = ${rolls[index]}`).join(", ");
+  const average = dice.length > 1 ? ` · rounded average ${base}` : "";
+  return { total, result: `${diceText}${average} · CON ${adjustment >= 0 ? "+" : ""}${adjustment} → ${total} HP` };
+}
+
+// Only first-level slots are available to starting priests and wizards.
+export function startingSpellcasting(chosenClass, wisdom) {
+  const components = chosenClass.split("/");
+  const wizard = components.find(component => component === "Mage" || Object.hasOwn(specialists, component));
+  const priest = components.find(component => component === "Cleric" || component === "Druid");
+  const wisdomBonus = Number(wisdom >= 13) + Number(wisdom >= 14) + Number(wisdom >= 19);
+  const daily = [];
+  if (wizard) daily.push(wizard === "Mage" ? "1 first-level wizard spell" : "2 first-level wizard spells (1 specialty)");
+  if (priest) {
+    const count = 1 + wisdomBonus;
+    daily.push(`${count} first-level priest spell${count === 1 ? "" : "s"}`);
+  }
+  if (!daily.length && components.some(component => ["Bard", "Paladin", "Ranger"].includes(component))) {
+    daily.push("None at character level 1");
+  }
+  return { wizard, daily };
+}

@@ -1,8 +1,10 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
+import { rollStartingSpellbook } from "./starting-spells.js?v=starting-details";
 import {
-  abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet
-} from "./character-rules.js?v=character-options";
+  abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet,
+  rollStartingHitPoints, startingSpellcasting
+} from "./character-rules.js?v=starting-details";
 
 function fillChoices(select, placeholder, choices, preferred) {
   select.replaceChildren(new Option(placeholder, ""));
@@ -152,6 +154,8 @@ export class CharacterRoller {
     ui["character-feedback"].textContent = !race.value ? "Choose a race that meets the rolled score requirements."
       : !hasEligibleClass ? "No class qualifies. Reassign or reroll the scores."
       : qualifiesForExceptionalStrength(scores, race.value, chosenClass.value) ? "Exceptional Strength will be rolled when this PC joins." : "";
+    const { daily } = startingSpellcasting(chosenClass.value, scores.wis);
+    ui["character-spells-per-day"].textContent = daily.length ? `Spells per day · ${daily.join(" + ")}` : "";
     ui["character-join"].disabled = !chosenClass.value;
   }
 
@@ -195,8 +199,19 @@ export class CharacterRoller {
     const percentile = qualifiesForExceptionalStrength(scores, race, chosenClass) ? rollDice("d100").total : null;
     const strength = percentile === null ? scores.str : `18/${String(percentile % 100).padStart(2, "0")}`;
     const sheet = Object.keys(abilities).map(key => `${key.toUpperCase()} ${key === "str" ? strength : scores[key]}`).join(" · ");
-    const description = `${race} ${chosenClass} (AD&D 2e)\n${sheet}`;
-    if (!this.#onJoin(this.#partyId, { name, description, image }, percentile)) {
+    const hitPoints = rollStartingHitPoints(chosenClass, scores.con);
+    const logs = [{ label: "Starting hit points", result: hitPoints.result }];
+    if (percentile !== null) logs.unshift({ label: "Exceptional Strength", result: `d100 = ${percentile}` });
+    const record = [`${race} ${chosenClass} (AD&D 2e)`, sheet, `Hit points (level 1) · ${hitPoints.total}`];
+    const { wizard, daily } = startingSpellcasting(chosenClass, scores.wis);
+    if (daily.length) record.push(`Spells per day · ${daily.join(" + ")}`);
+    if (wizard) {
+      const { spells, result } = rollStartingSpellbook(wizard, scores.int);
+      record.push(`Starting spellbook · ${spells.join(", ")}`);
+      logs.push({ label: "Starting spellbook", result });
+    }
+    const description = record.join("\n");
+    if (!this.#onJoin(this.#partyId, { name, description, image }, logs)) {
       ui["character-feedback"].textContent = "This Party token is unavailable.";
       return;
     }

@@ -52,6 +52,7 @@ button:disabled { opacity: .45; cursor: default; }
 textarea { resize: vertical; }
 #portrait, #location-art { width: 100%; max-height: 12rem; object-fit: cover; border-radius: .35rem; margin-top: .85rem; }
 #description, #location-description { line-height: 1.5; }
+#description { white-space: pre-line; }
 .map-controls { margin-top: 1rem; }
 #floor { width: auto; max-width: 100%; }
 .location { color: var(--gold); margin: 0 0 .5rem; font: normal 1.4rem Georgia, serif; }
@@ -236,12 +237,12 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
   text-transform: uppercase;
 }
 #character-roller label, #character-method-help { color: var(--hall-muted); }
-#character-method-help, #character-result, #character-feedback {
+#character-method-help, #character-result, #character-feedback, #character-spells-per-day {
   margin: .4rem 0 .7rem;
   font-size: .8rem;
 }
 #character-result { color: #9ddacb; }
-#character-result:empty, #character-feedback:empty { display: none; }
+#character-result:empty, #character-feedback:empty, #character-spells-per-day:empty { display: none; }
 #character-roller :is(input, select, button) {
   min-height: 2.75rem;
   border-radius: 0;
