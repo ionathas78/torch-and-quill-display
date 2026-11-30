@@ -204,30 +204,30 @@ export class CharacterRoller {
     const hitPoints = startingHitPoints(chosenClass, scores.con);
     const logs = [{ label: "Starting hit points", result: hitPoints.result }];
     if (percentile !== null) logs.unshift({ label: "Exceptional Strength", result: `d100 = ${percentile}` });
-    const record = [`${race} ${chosenClass} 1 (AD&D 2e)`, sheet, `Hit points · ${hitPoints.total}`];
+    const stats = [sheet, `Hit points · ${hitPoints.total}`];
     const { wizard, daily } = startingSpellcasting(chosenClass, scores.wis);
     const gear = rollStartingGear(chosenClass, race, scores, percentile, wizard);
-    record.push(`${gear.weapon} (${weaponDamageCode(gear.weaponName, scores.str, percentile)}) - ${gear.armor}`);
-    record.push(gear.shield ? `AC · ${gear.ac} with shield, ${gear.ac + 1} without` : `AC · ${gear.ac}`);
+    const equipment = [`${gear.weapon} (${weaponDamageCode(gear.weaponName, scores.str, percentile)}) - ${gear.armor}`];
+    stats.push(gear.shield ? `AC · ${gear.ac} with shield, ${gear.ac + 1} without` : `AC · ${gear.ac}`);
     const attacks = [];
     if (gear.melee !== null) attacks.push(`${gear.melee} melee`);
     if (gear.ranged !== null) attacks.push(`${gear.ranged} ranged`);
-    record.push(`THAC0 · ${gear.thac0} base / ${attacks.join(" / ")} with ${gear.weaponName}`);
+    stats.push(`THAC0 · ${gear.thac0} base / ${attacks.join(" / ")} with ${gear.weaponName}`);
     logs.push({ label: "Starting gear", result: gear.result });
-    if (daily.length) record.push(`Spells per day · ${daily.join(" + ")}`);
+    if (daily.length) stats.push(`Spells per day · ${daily.join(" + ")}`);
     if (wizard) {
       const { spells, result } = rollStartingSpellbook(wizard, scores.int);
-      record.push(`Starting spellbook · ${spells.join(", ")}`);
+      stats.push(`Starting spellbook · ${spells.join(", ")}`);
       logs.push({ label: "Starting spellbook", result });
     }
     const secondary = rollStartingSecondary(chosenClass, race, gear.weaponName, wizard);
     if (secondary) {
       const { label, name, quantity, result, weaponName } = secondary;
       const details = weaponName ? ` (${weaponDamageCode(weaponName, scores.str, percentile)})` : ` ×${quantity}`;
-      record.push(`${label} · ${name}${details}`);
+      equipment.push(`${label} · ${name}${details}`);
       logs.push({ label: "Starting secondary item", result });
     }
-    const description = record.join("\n");
+    const description = [`${race} ${chosenClass} 1 (AD&D 2e)`, ...equipment, ...stats].join("\n");
     if (!this.#onJoin(this.#partyId, { name, description, image }, logs)) {
       ui["character-feedback"].textContent = "This Party token is unavailable.";
       return;
