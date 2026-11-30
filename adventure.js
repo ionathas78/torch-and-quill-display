@@ -72,6 +72,60 @@ function readWanderingMonsters(config, floorName) {
   return { chance, entries, totalWeight };
 }
 
+function readFlags(value = {}) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Adventure flags must be an object of boolean starting values.");
+  }
+  const flags = new Map(Object.entries(value));
+  for (const [id, value] of flags) {
+    if (!validId(id) || typeof value !== "boolean") throw new Error(`Invalid adventure flag "${id}".`);
+  }
+  return flags;
+}
+
+function readCondition(record, flags, context) {
+  if (!flags.has(record?.flag) || (record.value !== undefined && typeof record.value !== "boolean")) {
+    throw new Error(`Invalid flag condition for ${context}.`);
+  }
+  return { flag: record.flag, value: record.value ?? true };
+}
+
+function readTileFlags(tile, flags, url) {
+  const { variants = [], flagActions = [] } = tile;
+  const context = `tile "${tile.name}"`;
+  if (!Array.isArray(variants) || !Array.isArray(flagActions)) {
+    throw new Error(`Invalid flag variants or actions for ${context}.`);
+  }
+  const actionFlags = new Set();
+  return {
+    variants: variants.map(variant => {
+      const condition = readCondition(variant, flags, context);
+      const { description, image, imageAlt } = variant;
+      if ((description !== undefined && (typeof description !== "string" || !description.trim())) ||
+          (imageAlt !== undefined && typeof imageAlt !== "string")) {
+        throw new Error(`Invalid flag variant for ${context}.`);
+      }
+      const overrides = {};
+      if (description !== undefined) overrides.description = description;
+      if (image !== undefined) {
+        overrides.image = image === null ? null : readImage(image, url);
+        overrides.imageAlt = imageAlt ?? tile.name;
+      } else if (imageAlt !== undefined) {
+        overrides.imageAlt = imageAlt;
+      }
+      return { ...condition, overrides };
+    }),
+    flagActions: flagActions.map(action => {
+      if (!flags.has(action?.flag) || actionFlags.has(action.flag) || typeof action.label !== "string" || !action.label.trim() ||
+          (action.activeLabel !== undefined && (typeof action.activeLabel !== "string" || !action.activeLabel.trim()))) {
+        throw new Error(`Invalid flag action for ${context}.`);
+      }
+      actionFlags.add(action.flag);
+      return { flag: action.flag, label: action.label, activeLabel: action.activeLabel ?? action.label };
+    })
+  };
+}
+
 export function readAdventure(data, url) {
   if (data?.version !== 2) throw new Error("Use a version 2 tile adventure manifest.");
   if (!validId(data.id) || typeof data.title !== "string" || !data.title.trim() ||
@@ -80,6 +134,7 @@ export function readAdventure(data, url) {
     throw new Error("Invalid adventure manifest.");
   }
 
+  const flags = readFlags(data.flags);
   const floors = new Map();
   const tiles = new Map();
   for (const floor of data.floors) {
@@ -113,7 +168,8 @@ export function readAdventure(data, url) {
         ...tile,
         floorId: floor.id,
         description: tile.description ?? (tile.kind === "corridor" ? "A stone corridor." : "A room in the dungeon."),
-        image: readImage(image, url)
+        image: readImage(image, url),
+        ...readTileFlags(tile, flags, url)
       };
       tiles.set(record.id, record);
       floorTiles.push(record);
@@ -130,12 +186,19 @@ export function readAdventure(data, url) {
 
   const secrets = new Map();
   const secretTiles = new Set();
+  const secretFlags = new Set();
   const ingressTiles = new Set([...floors.values()].map(floor => floor.ingress));
   for (const secret of data.secrets ?? []) {
     const path = secret?.path;
     if (!namedRecord(secret) || secrets.has(secret.id) || !Array.isArray(path) || path.length < 2 ||
         new Set(path).size !== path.length || !path.every(id => tiles.has(id))) {
       throw new Error("Invalid secret route. Its path must name distinct tiles.");
+    }
+    if (secret.flag !== undefined) {
+      if (!flags.has(secret.flag) || secretFlags.has(secret.flag)) {
+        throw new Error(`Invalid or repeated flag for secret route "${secret.name}".`);
+      }
+      secretFlags.add(secret.flag);
     }
     const interior = path.slice(1, -1);
     if (interior.some(id => {
@@ -177,6 +240,27 @@ export function readAdventure(data, url) {
     }
   }
 
+  const conditionalLinks = new Map();
+  const connections = data.conditionalLinks ?? [];
+  if (!Array.isArray(connections)) throw new Error("Conditional links must be a list.");
+  for (const connection of connections) {
+    const endpoints = connection?.between;
+    if (!Array.isArray(endpoints) || endpoints.length !== 2 || endpoints[0] === endpoints[1] ||
+        !endpoints.every(id => tiles.has(id) && !secretTiles.has(id))) {
+      throw new Error("A conditional link must connect two distinct ordinary tiles.");
+    }
+    const [a, b] = endpoints;
+    if (secretDoors.get(a)?.has(b) || conditionalLinks.get(a)?.has(b)) {
+      throw new Error(`Repeated or secret connection between "${a}" and "${b}".`);
+    }
+    const condition = readCondition(connection, flags, `link between "${a}" and "${b}"`);
+    if (!conditionalLinks.has(a)) conditionalLinks.set(a, new Map());
+    if (!conditionalLinks.has(b)) conditionalLinks.set(b, new Map());
+    conditionalLinks.get(a).set(b, condition);
+    conditionalLinks.get(b).set(a, condition);
+    connect(a, b);
+  }
+
   const imageDefaults = data.markerImages ?? {};
   if (typeof imageDefaults !== "object" || Array.isArray(imageDefaults)) {
     throw new Error("Marker images must be keyed by token type.");
@@ -210,7 +294,7 @@ export function readAdventure(data, url) {
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
     return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
   });
-  return { id: data.id, title: data.title, floors, tiles, neighbors, secrets, secretTiles, entities, markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
+  return { id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities, markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true };
 }
 
 export function validTrapFields(entity) {

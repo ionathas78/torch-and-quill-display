@@ -1,6 +1,6 @@
-import { readAdventure, trapFields, webURL } from "./adventure.js";
-import { checkWandering } from "./rules.js";
-import { Session } from "./session.js?v=skip-history";
+import { readAdventure, trapFields, webURL } from "./adventure.js?v=dungeon-flags";
+import { checkWandering } from "./rules.js?v=dungeon-flags";
+import { Session } from "./session.js?v=dungeon-flags";
 import { bindSessionRecap } from "./recap.js";
 import { MapView } from "./map-view.js";
 import { MarkerEditor } from "./marker-editor.js";
@@ -184,7 +184,7 @@ function revealedEntrances(tile) {
 }
 
 function updateInspector() {
-  const tile = session.isExplored(selectedTile) ? adventure.tiles.get(selectedTile) : undefined;
+  const tile = session.isExplored(selectedTile) ? session.tilePresentation(selectedTile) : undefined;
   const entity = session.marker(selectedId);
   const entities = session.markers();
   const showTileMarkers = tile && !playerView;
@@ -286,6 +286,14 @@ function showTileActions(id, clickedEntity) {
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
     addAction("Check for wandering monsters", () => openWanderingCheck(id));
+    const flags = session.flags;
+    for (const action of adventure.tiles.get(id).flagActions) {
+      const label = flags[action.flag] ? action.activeLabel : action.label;
+      addAction(label, () => {
+        if (session.toggleFlag(action.flag, id)) saveState(`${label} · Saved on this device`);
+        selectLocation(id, undefined);
+      });
+    }
     for (const secret of adventure.secrets.values()) {
       if (!secret.endpoints.includes(id) || session.isSecretDiscovered(secret.id)) continue;
       const kind = secret.path.length === 2 ? "door" : "passage";

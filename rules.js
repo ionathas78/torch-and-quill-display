@@ -1,9 +1,21 @@
-import { trapFields } from "./adventure.js";
+import { trapFields } from "./adventure.js?v=dungeon-flags";
+
+function matchesFlag(flags, condition) {
+  return flags[condition.flag] === condition.value;
+}
+
+export function tilePresentation(tile, flags) {
+  if (!tile?.variants.length) return tile;
+  return Object.assign({}, tile, ...tile.variants
+    .filter(variant => matchesFlag(flags, variant))
+    .map(variant => variant.overrides));
+}
 
 export function* discoveredRoutes(adventure, state) {
-  for (const [id, entrance] of Object.entries(state.secretEntrances)) {
-    const secret = adventure.secrets.get(id);
-    const path = secret.path[0] === entrance ? secret.path : secret.path.slice().reverse();
+  for (const secret of adventure.secrets.values()) {
+    const entrance = Object.hasOwn(state.secretEntrances, secret.id) ? state.secretEntrances[secret.id] : undefined;
+    if (secret.flag === undefined ? !entrance : state.flags[secret.flag] !== true) continue;
+    const path = !entrance || secret.path[0] === entrance ? secret.path : secret.path.slice().reverse();
     yield { secret, path };
   }
 }
@@ -14,6 +26,8 @@ export function shadowTiles(adventure, state) {
   const exploredFloors = new Set([...revealed].map(id => adventure.tiles.get(id).floorId));
   for (const id of revealed) {
     for (const neighbor of adventure.neighbors.get(id)) {
+      const condition = adventure.conditionalLinks.get(id)?.get(neighbor);
+      if (condition && !matchesFlag(state.flags, condition)) continue;
       if (!revealed.has(neighbor) && exploredFloors.has(adventure.tiles.get(neighbor).floorId)) {
         shadows.add(neighbor);
       }

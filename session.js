@@ -1,10 +1,11 @@
-import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
-import { discoveredRoutes, entryTraps, shadowTiles, trapsAt } from "./rules.js";
+import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=dungeon-flags";
+import { discoveredRoutes, entryTraps, shadowTiles, tilePresentation, trapsAt } from "./rules.js?v=dungeon-flags";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
   return {
     revealed: [...adventure.defaultRevealed],
+    flags: Object.fromEntries(adventure.flags),
     secretEntrances: {},
     addedMarkers: [],
     removedMarkers: [],
@@ -27,6 +28,9 @@ function validChange(adventure, change) {
   if (!change) return false;
   const { field, id, before, after } = change;
   const values = [before, after];
+  if (field === "flags") {
+    return adventure.flags.has(id) && values.every(value => typeof value === "boolean");
+  }
   if (field === "notes") {
     return validId(id) && values.every(value => value === null || typeof value === "string");
   }
@@ -92,8 +96,19 @@ export class Session {
     return this.#state.notes[marker] ?? "";
   }
 
-  isSecretDiscovered(secret) {
-    return Object.hasOwn(this.#state.secretEntrances, secret);
+  get flags() {
+    return { ...this.#state.flags };
+  }
+
+  tilePresentation(id) {
+    return tilePresentation(this.#adventure.tiles.get(id), this.#state.flags);
+  }
+
+  isSecretDiscovered(id) {
+    const secret = this.#adventure.secrets.get(id);
+    return secret?.flag === undefined
+      ? Object.hasOwn(this.#state.secretEntrances, id)
+      : this.#state.flags[secret.flag] === true;
   }
 
   discoveredRoutes() {
@@ -157,7 +172,19 @@ export class Session {
     const secret = this.#adventure.secrets.get(id);
     if (!secret?.endpoints.includes(tile) || this.isSecretDiscovered(id) ||
         !this.isExplored(tile)) return false;
-    this.#recordChange({ type: "discover-secret", secret: id, tile }, [this.#change("secretEntrances", tile, id)]);
+    const changes = [this.#change("secretEntrances", tile, id)];
+    if (secret.flag !== undefined) changes.push(this.#change("flags", true, secret.flag));
+    this.#recordChange({ type: "discover-secret", secret: id, tile }, changes);
+    return true;
+  }
+
+  toggleFlag(flag, tile) {
+    const location = this.#adventure.tiles.get(tile);
+    const action = location?.flagActions.find(action => action.flag === flag);
+    if (!action || !this.isExplored(tile)) return false;
+    const active = this.#state.flags[flag];
+    const label = active ? action.activeLabel : action.label;
+    this.#recordChange({ type: "toggle-flag", flag, tile, label }, [this.#change("flags", !active, flag)]);
     return true;
   }
 
@@ -215,6 +242,11 @@ export class Session {
     const revealed = this.#adventure.defaultRevealed;
     const current = this.#state.revealed;
     const changes = Object.keys(this.#state.secretEntrances).map(id => this.#change("secretEntrances", null, id));
+    for (const { flag } of this.#adventure.secrets.values()) {
+      if (flag === undefined) continue;
+      const starting = this.#adventure.flags.get(flag);
+      if (this.#state.flags[flag] !== starting) changes.push(this.#change("flags", starting, flag));
+    }
     if (revealed.length !== current.length || !revealed.every(id => current.includes(id))) {
       changes.push(this.#change("revealed", [...revealed]));
     }
@@ -338,7 +370,18 @@ export class Session {
       const entrance = saved.secretEntrances?.[secret.id];
       if (secret.endpoints.includes(entrance)) fresh.secretEntrances[secret.id] = entrance;
     }
+    for (const [id] of adventure.flags) {
+      if (typeof saved.flags?.[id] === "boolean") fresh.flags[id] = saved.flags[id];
+    }
     const hiddenTiles = new Set(adventure.secretTiles);
+    for (const secret of adventure.secrets.values()) {
+      if (secret.flag === undefined) continue;
+      if (typeof saved.flags?.[secret.flag] !== "boolean" && Object.hasOwn(fresh.secretEntrances, secret.id)) {
+        fresh.flags[secret.flag] = true;
+      }
+      // Closing a flagged connection keeps tiles that have already been explored.
+      for (const tile of secret.path) hiddenTiles.delete(tile);
+    }
     for (const id of Object.keys(fresh.secretEntrances)) {
       for (const tile of adventure.secrets.get(id).path) hiddenTiles.delete(tile);
     }
@@ -408,6 +451,17 @@ export class Session {
     });
     if (!changes.every(change => validChange(adventure, change))) {
       return { ...entry, inconsistent: true };
+    }
+    // Saves made before a secret was assigned a flag still undo its discovery.
+    for (const change of changes.filter(change => change.field === "secretEntrances")) {
+      const flag = adventure.secrets.get(change.id).flag;
+      if (flag === undefined || changes.some(item => item.field === "flags" && item.id === flag)) continue;
+      const starting = adventure.flags.get(flag);
+      changes.push({
+        field: "flags", id: flag,
+        before: change.before === null ? starting : true,
+        after: change.after === null ? starting : true
+      });
     }
     return { ...entry, changes };
   }

@@ -103,6 +103,39 @@ Add an optional top-level `secrets` list to the adventure manifest. Each entry h
 
 The GM can right-click or hold an explored endpoint and choose **Reveal secret door** or **Reveal secret passage**. A revealed door appears in the Inspector at either explored endpoint. A discovered passage shows Fog at the entrance used for discovery, then exposes further tiles as they are explored. **Restore Fog** closes discovered secrets too. Discovery saves with the session and supports Undo and Redo.
 
+### Boolean adventure flags
+
+Declare named boolean defaults in the adventure's top-level `flags` object. The GM sees the action labels in an explored tile’s right-click or long-press menu. Using an action flips its flag. The optional `activeLabel` is the label used while the flag is true.
+
+This fragment shows a key action on a gatehouse tile and a connection that opens when the key is inserted. Merge the fields into a complete adventure.
+
+```json
+{
+  "flags": { "key_inserted": false },
+  "conditionalLinks": [{ "between": ["gatehouse", "vault"], "flag": "key_inserted" }]
+}
+```
+
+```json
+{
+  "id": "gatehouse",
+  "flagActions": [{ "flag": "key_inserted", "label": "Insert key", "activeLabel": "Remove key" }],
+  "variants": [{
+    "flag": "key_inserted",
+    "description": "The vault door stands open.",
+    "image": "./open-vault.webp",
+    "imageAlt": "An open vault door"
+  }]
+}
+```
+
+- A variant can override `description`, `image`, or `imageAlt`. Unspecified fields use the base tile, or an earlier matching variant. A later match takes precedence for the fields it supplies. Set `image: null` to hide the image.
+- A conditional link controls fog adjacency between its two tiles, even if their edges touch. When enabled, it connects in both directions. Closing it keeps explored tiles visible. Use `"value": false` on a variant or link to match a false flag. The default match is true.
+- Give a secret route an optional `flag` to turn on when the GM reveals it. The engine records the chosen entrance alongside the flag so fog still advances from that end. **Restore Fog** returns secret route flags to their starting values.
+- Flags are saved with the session. Each toggle is one Undo or Redo step. Secret discovery and its flag change share one step. The player view uses the same artwork and descriptions for explored tiles.
+
+The dungeon constructors accept `flags` and `conditionalLinks` as dungeon options, `flagActions` and `variants` as tile options, and a `flag` option on `secretRoute()`. Lantern Keep shows alternate artwork and text in the Vault after the GM reveals the Smugglers’ Passage.
+
 ### Trap flags
 
 Choose **Trap** when adding a marker. Give it an optional trigger and choose **Armed**, **Disarmed**, or **Sprung**. The GM Inspector lists trap names on explored tiles. Select a trap to inspect its state and trigger. Moving a Party or PC token into a tile with an armed trap shows a **Check trap trigger** alert. The GM decides what happens and can update the trap through **Edit marker**. Trap details and alerts are visible only in GM view.

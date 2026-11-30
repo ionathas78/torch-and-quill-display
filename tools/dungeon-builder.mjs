@@ -61,8 +61,8 @@ export function trap(name, location, options = {}) {
   return marker("trap", name, location, { trapState: "armed", ...options });
 }
 
-export function secretRoute(name, path, { id } = {}) {
-  return { id: recordId(name, id), name, path: path.map(tileId) };
+export function secretRoute(name, path, { id, flag } = {}) {
+  return { id: recordId(name, id), name, path: path.map(tileId), ...(flag === undefined ? {} : { flag }) };
 }
 
 export function encounter(name, { description, weight, noEncounter } = {}) {
