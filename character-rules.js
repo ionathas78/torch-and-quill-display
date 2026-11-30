@@ -59,6 +59,10 @@ const races = {
   }
 };
 
+const classNames = [...new Set([
+  ...Object.keys(classes), ...Object.keys(specialists), ...Object.values(races).flatMap(race => race.classes)
+])];
+
 function scoreRequirements(scores, minimums = {}, maximums = {}) {
   return Object.keys(abilities).flatMap(ability => {
     if (scores[ability] < minimums[ability]) return [`${ability.toUpperCase()} ≥ ${minimums[ability]}`];
@@ -79,8 +83,10 @@ export function adjustedScores(base, race) {
 
 export function classOptions(scores, race) {
   if (!Object.hasOwn(races, race)) return [];
-  const allowed = races[race].classes.concat(Object.keys(specialists).filter(name => specialists[name].races.includes(race)));
-  return allowed.map(name => {
+  return classNames.map(name => {
+    if (!races[race].classes.includes(name) && !specialists[name]?.races.includes(race)) {
+      return { name, missing: [], blockedByRace: true };
+    }
     const minimums = {};
     for (const component of name.split("/")) {
       const requirements = classes[component] ?? { int: 9, ...specialists[component].minimums };

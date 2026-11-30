@@ -2,16 +2,18 @@ import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
 import {
   abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet
-} from "./character-rules.js?v=character-roller";
+} from "./character-rules.js?v=character-options";
 
 function fillChoices(select, placeholder, choices, preferred) {
   select.replaceChildren(new Option(placeholder, ""));
-  for (const { name, missing } of choices) {
-    const option = new Option(missing.length ? `${name} (needs ${missing.join(", ")})` : name, name);
-    option.disabled = missing.length > 0;
+  for (const { name, missing, blockedByRace } of choices) {
+    const reason = blockedByRace ? "unavailable for this race" : missing.length ? `needs ${missing.join(", ")}` : "";
+    const option = new Option(reason ? `${name} (${reason})` : name, name);
+    option.disabled = Boolean(reason);
     select.add(option);
   }
-  select.value = choices.some(({ name, missing }) => name === preferred && !missing.length) ? preferred : "";
+  const selection = [...select.options].find(option => option.value === preferred && !option.disabled);
+  select.value = selection?.value ?? "";
 }
 
 export class CharacterRoller {
@@ -126,13 +128,14 @@ export class CharacterRoller {
     const scores = adjustedScores(base, race.value);
     const classes = classOptions(scores, race.value);
     fillChoices(chosenClass, "Choose a class", classes, chosenClass.value);
-    chosenClass.disabled = !race.value || !classes.some(({ missing }) => !missing.length);
+    chosenClass.disabled = !race.value;
+    const hasEligibleClass = classes.some(({ missing, blockedByRace }) => !blockedByRace && !missing.length);
     for (const element of ui["character-scores"].querySelectorAll("[data-adjusted-ability]")) {
       const key = element.dataset.adjustedAbility;
       element.textContent = scores[key] === base[key] ? "" : `→ ${scores[key]}`;
     }
     ui["character-feedback"].textContent = !race.value ? "Choose a race that meets the rolled score requirements."
-      : chosenClass.disabled ? "No class qualifies. Reassign or reroll the scores."
+      : !hasEligibleClass ? "No class qualifies. Reassign or reroll the scores."
       : qualifiesForExceptionalStrength(scores, race.value, chosenClass.value) ? "Exceptional Strength will be rolled when this PC joins." : "";
     ui["character-join"].disabled = !chosenClass.value;
   }

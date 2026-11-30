@@ -5,6 +5,7 @@ import { readAdventure } from "../adventure.js";
 import { adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet } from "../character-rules.js";
 import { Session } from "../session.js";
 
+const blocked = (choices, name) => choices.find(option => option.name === name)?.blockedByRace;
 const check = (choices, name) => choices.find(option => option.name === name)?.missing;
 const average = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
 
@@ -30,7 +31,7 @@ test("racial minimums and maximums use rolled values; classes use modified value
   assert.equal(adjusted.dex, 13);
   assert.equal(adjusted.con, 13);
   assert.deepEqual(check(classOptions(adjusted, "Elf"), "Ranger"), ["CON ≥ 14"]);
-  assert.equal(check(classOptions(adjusted, "Elf"), "Paladin"), undefined);
+  assert.equal(blocked(classOptions(adjusted, "Elf"), "Paladin"), true);
   assert.equal(adjustedScores({ ...average, dex: 18 }, "Elf").dex, 19);
 });
 
@@ -38,13 +39,13 @@ test("specialist and multiclass choices enforce each component and race restrict
   const gnome = adjustedScores({ ...average, dex: 16, int: 8 }, "Gnome");
   assert.deepEqual(check(classOptions(gnome, "Gnome"), "Fighter/Illusionist"), []);
   assert.deepEqual(check(classOptions({ ...gnome, str: 8, int: 8 }, "Gnome"), "Fighter/Illusionist"), ["STR ≥ 9", "INT ≥ 9"]);
-  assert.equal(check(classOptions(gnome, "Gnome"), "Mage"), undefined);
-  assert.equal(check(classOptions(gnome, "Gnome"), "Conjurer"), undefined);
-  assert.equal(check(classOptions({ ...average, con: 18 }, "Elf"), "Conjurer"), undefined);
+  assert.equal(blocked(classOptions(gnome, "Gnome"), "Mage"), true);
+  assert.equal(blocked(classOptions(gnome, "Gnome"), "Conjurer"), true);
+  assert.equal(blocked(classOptions({ ...average, con: 18 }, "Elf"), "Conjurer"), true);
   assert.deepEqual(check(classOptions({ ...average, cha: 17, wis: 13 }, "Human"), "Paladin"), ["STR ≥ 12"]);
   assert.deepEqual(check(classOptions({ ...average, dex: 12, int: 13, cha: 15 }, "Half-elf"), "Bard"), []);
   assert.deepEqual(check(classOptions({ ...average, int: 9, wis: 12, cha: 15 }, "Half-elf"), "Fighter/Mage/Druid"), []);
-  assert.equal(check(classOptions(average, "Human"), "Fighter/Mage"), undefined);
+  assert.equal(blocked(classOptions(average, "Human"), "Fighter/Mage"), true);
 });
 
 test("exceptional Strength is limited to qualifying warriors", () => {
