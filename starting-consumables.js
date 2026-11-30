@@ -1,4 +1,5 @@
 import { rollDice } from "./event-data.js";
+import { rollSecondaryGear } from "./starting-gear.js?v=one-secondary";
 import { firstLevelSpellsFor } from "./starting-spells.js?v=starting-consumables";
 
 const wizardScrolls = [
@@ -17,22 +18,32 @@ const bardItems = [
   "Potion of levitation", "Potion of water breathing", "Potion of ventriloquism"
 ];
 
-export function rollStartingConsumable(chosenClass, wizard, random = Math.random) {
-  const components = chosenClass.split("/");
+function rollStartingConsumable(table, wizard, random) {
   let options;
-  if (wizard) {
+  if (table === wizard) {
     const allowed = new Set(firstLevelSpellsFor(wizard).map(({ name }) => name));
     options = wizardScrolls.filter(spell => allowed.has(spell))
       .map(spell => `Wizard scroll of ${spell} (deciphered)`);
-  } else if (components.includes("Cleric")) {
-    options = clericItems;
-  } else if (components.includes("Bard")) {
-    options = bardItems;
   } else {
-    return undefined;
+    options = table === "Cleric" ? clericItems : bardItems;
   }
   const code = `d${options.length}`;
   const { total } = rollDice(code, random);
   const name = options[total - 1];
-  return { name, result: `${code} = ${total} → ${name} ×1` };
+  return { name, label: "Consumable", quantity: 1, result: `${code} = ${total} → ${name} ×1` };
+}
+
+export function rollStartingSecondary(chosenClass, race, primaryName, wizard, random = Math.random) {
+  const tables = chosenClass.split("/").filter(component =>
+    component === wizard || ["Fighter", "Thief", "Cleric", "Bard"].includes(component));
+  if (!tables.length) return undefined;
+
+  const code = `d${tables.length}`;
+  const choice = tables.length > 1 ? rollDice(code, random).total : 1;
+  const table = tables[choice - 1];
+  const item = table === "Fighter" || table === "Thief"
+    ? rollSecondaryGear(table, chosenClass, race, primaryName, random)
+    : rollStartingConsumable(table, wizard, random);
+  if (tables.length > 1) item.result = `Class table ${code} = ${choice} → ${table} · ${item.result}`;
+  return item;
 }

@@ -74,20 +74,19 @@ function pick(options, label, results, random) {
   return selection;
 }
 
-function secondaryItem(components, weapons, primary, results, random) {
-  const thief = components.includes("Thief");
-  if (!thief && !components.includes("Fighter")) return undefined;
-
-  if (thief) {
+export function rollSecondaryGear(table, chosenClass, race, primaryName, random) {
+  const primary = weaponList[primaryName];
+  const results = [];
+  if (table === "Thief") {
     const { total } = rollDice("d2", random);
     results.push(`Thief secondary d2 = ${total} → ${total === 1 ? "expendable" : "weapon"}`);
     if (total === 1) {
       const { name } = pick(thiefExpendables, "Thief expendable", results, random);
-      return { name, expendable: true };
+      return { name, label: "Thief expendable", quantity: 1, result: results.join(" · ") };
     }
   }
 
-  const alternatives = weapons.filter(weapon => weapon.name !== primary.name);
+  const alternatives = availableWeapons(chosenClass.split("/"), isSmallRace(race)).filter(weapon => weapon.name !== primaryName);
   let options;
   if (primary.melee) {
     options = alternatives.filter(weapon => weapon.missile || weapon.thrown ||
@@ -98,7 +97,7 @@ function secondaryItem(components, weapons, primary, results, random) {
     options = lightMelee.length ? lightMelee : melee.filter(weapon => weapon.size === "M");
   }
   const weapon = pick(options, "Secondary weapon", results, random);
-  return { name: weaponDescription(weapon), expendable: false };
+  return { name: weaponDescription(weapon), label: "Secondary weapon", result: results.join(" · ") };
 }
 
 function armorOptions(components, wizard, shieldPossible) {
@@ -121,15 +120,23 @@ function armorOptions(components, wizard, shieldPossible) {
   return [...choices, ...choices.map(({ name, ac }) => ({ name: `${name} and ${shield}`, ac: ac - 1, shield: true }))];
 }
 
-export function rollStartingGear(chosenClass, race, scores, exceptionalStrength, wizard, random = Math.random) {
-  const components = chosenClass.split("/");
+function isSmallRace(race) {
+  return race === "Gnome" || race === "Halfling";
+}
+
+function availableWeapons(components, small) {
   const priest = components.find(component => Object.hasOwn(priestWeapons, component));
   const available = priest ? priestWeapons[priest]
     : components.some(component => classesWithAnyWeapon.includes(component)) ? Object.keys(weaponList)
     : components.includes("Thief") ? thiefWeapons : wizardWeapons;
-  const small = race === "Gnome" || race === "Halfling";
-  const weapons = available.filter(name => !small || weaponList[name].size !== "L")
+  return available.filter(name => !small || weaponList[name].size !== "L")
     .map(name => ({ name, ...weaponList[name] }));
+}
+
+export function rollStartingGear(chosenClass, race, scores, exceptionalStrength, wizard, random = Math.random) {
+  const components = chosenClass.split("/");
+  const small = isSmallRace(race);
+  const weapons = availableWeapons(components, small);
   // Give a racial favorite an extra entry while keeping other permitted weapons in the draw.
   const favorites = weapons.filter(weapon => racialAttackBonus(race, weapon, Boolean(weapon.thrown || weapon.missile)));
   const results = [];
@@ -147,6 +154,6 @@ export function rollStartingGear(chosenClass, race, scores, exceptionalStrength,
     weaponName: weapon.name,
     weapon: weaponDescription(weapon), armor: armor.name,
     ac, shield: armor.shield === true, thac0, melee, ranged,
-    secondary: secondaryItem(components, weapons, weapon, results, random), result: results.join(" · ")
+    result: results.join(" · ")
   };
 }
