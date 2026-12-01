@@ -2,6 +2,7 @@ import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.j
 import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
 import { Session } from "./session.js?v=character-roller";
+import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=adventure-flow";
 import { MapView } from "./map-view.js?v=adventure-flow";
 import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
@@ -33,8 +34,7 @@ try {
 } catch {
   // Use the page defaults if settings cannot be loaded.
 }
-let saveBaseline;
-let pendingSave;
+let sessionStore;
 const mapView = new MapView(ui.map, {
   onSelect(id, markerId) {
     if (!ui["tile-actions"].open) actOnTile(id, markerId);
@@ -89,87 +89,13 @@ function updateHistoryControls() {
   ui.redo.disabled = !session.canRedo;
 }
 
-function recoveryKey(key) {
-  return `${key}:pending-save`;
-}
-
-function keepPendingSave(key, baseline) {
-  try {
-    sessionStorage.setItem(recoveryKey(key), JSON.stringify({
-      before: baseline.snapshot,
-      after: baseline.pendingSnapshot
-    }));
-  } catch {
-    // The current browser may restrict session storage.
-  }
-}
-
-function clearPendingSave(key) {
-  try {
-    sessionStorage.removeItem(recoveryKey(key));
-  } catch {
-    // The primary save is independent of the recovery copy.
-  }
-}
-
-function readSessionSave(key, baseline) {
-  const snapshot = localStorage.getItem(key);
-  if (Object.hasOwn(baseline, "snapshot")) return snapshot;
-  baseline.snapshot = snapshot;
-  try {
-    const pending = JSON.parse(sessionStorage.getItem(recoveryKey(key)));
-    if (pending?.before === snapshot && typeof pending.after === "string") {
-      baseline.recovered = true;
-      return pending.after;
-    }
-  } catch {
-    // Fall back to the primary save when the recovery copy is unavailable.
-  }
-  clearPendingSave(key);
-  return snapshot;
-}
-
-function saveState(message = "Saved on this device") {
-  const currentSession = session;
-  const baseline = saveBaseline;
-  const key = currentSession.storageKey;
-  baseline.pendingSnapshot = currentSession.serialize();
-  baseline.message = message;
-  keepPendingSave(key, baseline);
+async function saveState(message = "Saved on this device") {
+  const store = sessionStore;
+  const saving = store.save(session.storageKey, session.serialize(), message);
   ui.status.textContent = "Saving…";
   updateHistoryControls();
-  if (baseline.queued) return;
-  baseline.queued = true;
-
-  function write() {
-    baseline.queued = false;
-    if (localStorage.getItem(key) !== baseline.snapshot) {
-      clearPendingSave(key);
-      return "This adventure was saved in another tab. Your latest changes are held in this tab only.";
-    }
-    localStorage.setItem(key, baseline.pendingSnapshot);
-    baseline.snapshot = baseline.pendingSnapshot;
-    clearPendingSave(key);
-    return baseline.message;
-  }
-
-  async function persist() {
-    let status;
-    try {
-      // Coordinate the comparison and write across tabs sharing this origin.
-      status = navigator.locks ? await navigator.locks.request(key, write) : write();
-    } catch {
-      baseline.queued = false;
-      status = "Could not save to browser storage. Your latest changes are held in this tab.";
-    }
-    if (session === currentSession) ui.status.textContent = status;
-  }
-
-  const saving = persist();
-  pendingSave = saving;
-  saving.then(() => {
-    if (pendingSave === saving) pendingSave = undefined;
-  });
+  const status = await saving;
+  if (store === sessionStore && !store.pending) ui.status.textContent = status;
 }
 
 function updateMap() {
@@ -745,16 +671,15 @@ async function loadAdventure(input, remember = false) {
     const manifestURL = webURL(response.url, url);
     manifestURL.hash = "";
     const next = readAdventure(await response.json(), manifestURL);
-    while (pendingSave && !request.signal.aborted) await pendingSave;
+    while (sessionStore?.pending && !request.signal.aborted) await sessionStore.pending;
     if (request.signal.aborted) return;
 
-    // Session reads the current-format save first, then optionally a legacy save.
-    const baseline = {};
-    const nextSession = new Session(next, manifestURL.href, key => readSessionSave(key, baseline));
+    const nextStore = new SessionStorage();
+    const nextSession = new Session(next, manifestURL.href, key => nextStore.read(key));
     closeAdventureDialogs();
     adventure = next;
     session = nextSession;
-    saveBaseline = baseline;
+    sessionStore = nextStore;
     const entryFloor = adventure.floors.values().next().value;
     selectedId = undefined;
     selectedTile = entryFloor.ingress;
@@ -775,7 +700,7 @@ async function loadAdventure(input, remember = false) {
     if (session.beginOpening()) {
       showAdventureSequence(adventure.opening, "Begin adventure");
       saveState("Adventure ready");
-    } else if (baseline.recovered) saveState();
+    } else if (nextStore.recovered) saveState();
   } catch (error) {
     if (request.signal.aborted) return;
     if (!adventure) ui.title.textContent = "Open an adventure";
