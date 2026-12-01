@@ -161,7 +161,8 @@ export class Session {
       const destinationName = this.isExplored(destination) ? this.tilePresentation(destination).name : `an unexplored area (exit ${index + 1})`;
       return {
         destination, destinationName, kind: connection.kind, name: connection.name ?? connection.kind,
-        state, denied: connection.denial(state, conditionOpen), actions: connection.actions(state)
+        state, denied: connection.denial(state, conditionOpen), actions: connection.actions(state),
+        bashOutcomes: connection.bashOutcomes(state)
       };
     });
   }
@@ -169,9 +170,19 @@ export class Session {
   changeConnection(source, destination, next) {
     const connection = this.connectionsAt(source).find(exit => exit.destination === destination);
     if (!connection?.actions.some(action => action.next === next)) return false;
+    return this.#changeConnectionState(source, destination, next, "change-connection");
+  }
+
+  bashConnection(source, destination, outcome) {
+    const connection = this.connectionsAt(source).find(exit => exit.destination === destination);
+    if (!connection?.bashOutcomes.some(({ next }) => next === outcome)) return false;
+    return this.#changeConnectionState(source, destination, outcome, "bash-connection");
+  }
+
+  #changeConnectionState(source, destination, next, type) {
     const id = connectionKey(source, destination);
     const original = this.#adventure.connections.get(id).state;
-    this.#recordChange({ type: "change-connection", from: source, to: destination }, [
+    this.#recordChange({ type, from: source, to: destination }, [
       this.#change("connectionStates", next === original ? null : next, id)
     ]);
     return true;

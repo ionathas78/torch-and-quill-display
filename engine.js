@@ -3,7 +3,7 @@ import { connectionKey } from "./connection.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=connections";
+import { Session } from "./session.js?v=bash-outcomes";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js";
@@ -306,6 +306,24 @@ function showEvent(title, { text = "", image, alt, dice, actions = [], destinati
   if (!dialog.open) dialog.showModal();
 }
 
+function bashDoor(source, exit, label) {
+  showEvent(`Bash ${label}`, {
+    text: "Choose the result of the attempt.",
+    actions: exit.bashOutcomes.map(({ next, label: result }) => ({
+      label: result[0].toUpperCase() + result.slice(1),
+      run() {
+        if (!session.bashConnection(source, exit.destination, next)) {
+          ui["event-roll"].textContent = "The door can no longer be bashed.";
+          return;
+        }
+        ui["event-dialog"].close();
+        selectLocation(source, selectedId);
+        saveState("Door bashed");
+      }
+    }))
+  });
+}
+
 function performDiceRoll(code, label = "GM roll") {
   const result = rollDice(code);
   if (!result) return "Use dice notation such as 2d6+3.";
@@ -584,6 +602,7 @@ function showTileActions(id, clickedEntity) {
           saveState("Party and PCs traveled");
         });
       }
+      if (exit.bashOutcomes.length) addAction(`Bash ${label}`, () => bashDoor(id, exit, label));
       for (const { next, label: action } of exit.actions) {
         addAction(`${action} ${label}`, () => {
           if (!session.changeConnection(id, exit.destination, next)) return;

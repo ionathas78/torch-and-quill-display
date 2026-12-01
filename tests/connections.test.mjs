@@ -79,7 +79,8 @@ test("connection overrides reject unknown links, duplicates, and incompatible st
 test("forced-open and damaged doors allow passage and survive reload and Undo", () => {
   for (const state of ["bashed", "broken", "shattered", "removed"]) {
     const session = makeSession();
-    assert.equal(session.changeConnection("hall", "vault", state), true);
+    const changed = state === "removed" ? session.changeConnection("hall", "vault", state) : session.bashConnection("hall", "vault", state);
+    assert.equal(changed, true);
     const restored = makeSession(fixture(), session.serialize());
     const [door] = restored.connectionsAt("hall");
     assert.equal(door.state, state);
@@ -101,7 +102,26 @@ test("a flag-gated route stays blocked after a door is shattered", () => {
   data.flags = { barrier_lifted: false };
   data.conditionalLinks = [{ between: ["hall", "vault"], flag: "barrier_lifted", value: true }];
   const session = makeSession(data);
-  assert.equal(session.changeConnection("hall", "vault", "shattered"), true);
+  assert.equal(session.bashConnection("hall", "vault", "shattered"), true);
   assert.equal(session.shadowTiles().has("vault"), false);
   assert.equal(session.tile("vault").travelThrough(session.travelActorsAt("hall")).ok, false);
+});
+
+
+test("bash is one door action with three outcomes, separate from removal", () => {
+  const session = makeSession();
+  const [door] = session.connectionsAt("hall");
+  assert.deepEqual(door.bashOutcomes, [
+    { next: "bashed", label: "bashed open" },
+    { next: "broken", label: "broken open" },
+    { next: "shattered", label: "shattered" }
+  ]);
+  assert.equal(session.changeConnection("hall", "vault", "broken"), false);
+  assert.equal(session.bashConnection("hall", "vault", "removed"), false);
+  assert.equal(session.canUndo, false);
+  assert.equal(session.bashConnection("hall", "vault", "broken"), true);
+  assert.deepEqual(session.connectionsAt("hall")[0].bashOutcomes, []);
+  assert.equal(session.bashConnection("hall", "vault", "shattered"), false);
+  assert.equal(session.undo(), true);
+  assert.equal(session.connectionsAt("hall")[0].state, "locked");
 });

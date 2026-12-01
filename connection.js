@@ -1,14 +1,14 @@
-const damageActions = { broken: "Break", shattered: "Shatter", removed: "Remove" };
-const forceActions = { bashed: "Bash open", ...damageActions };
+const bashResults = ["bashed", "broken", "shattered"];
+const bashableStates = new Set(["closed", "locked", "spiked"]);
 const passableStates = new Set(["open", "bashed", "broken", "shattered", "removed"]);
 
 const actions = {
   door: {
-    open: { closed: "Close", ...damageActions },
-    closed: { open: "Open", locked: "Lock", spiked: "Spike", ...forceActions },
-    locked: { closed: "Unlock", ...forceActions },
-    spiked: { closed: "Remove spike from", ...forceActions },
-    bashed: { closed: "Close", ...damageActions },
+    open: { closed: "Close", removed: "Remove" },
+    closed: { open: "Open", locked: "Lock", spiked: "Spike", removed: "Remove" },
+    locked: { closed: "Unlock", removed: "Remove" },
+    spiked: { closed: "Remove spike from", removed: "Remove" },
+    bashed: { closed: "Close", removed: "Remove" },
     broken: { removed: "Remove" },
     shattered: { removed: "Remove" },
     removed: {}
@@ -24,7 +24,7 @@ export function isPassableConnectionState(state) {
 }
 
 export function connectionStateLabel(state) {
-  if (state === "bashed") return "bashed open";
+  if (state === "bashed" || state === "broken") return `${state} open`;
   if (state === "spiked") return "spiked shut";
   return state;
 }
@@ -48,6 +48,12 @@ export class Connection {
 
   actions(state) {
     return Object.entries(actions[this.kind][state]).map(([next, label]) => ({ next, label }));
+  }
+
+  bashOutcomes(state) {
+    return this.kind === "door" && bashableStates.has(state) ? bashResults.map(next => ({
+      next, label: connectionStateLabel(next)
+    })) : [];
   }
 
   denial(state, conditionOpen = true) {
