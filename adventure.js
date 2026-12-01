@@ -1,3 +1,4 @@
+import { readConnections } from "./connection.js";
 import { eventFields, validEventFields } from "./event-data.js";
 
 export const marker = {
@@ -323,6 +324,7 @@ export function readAdventure(data, url) {
     connect(a, b);
   }
 
+  const tileConnections = readConnections(data.connections ?? [], neighbors, secrets);
   const imageDefaults = data.markerImages ?? {};
   if (typeof imageDefaults !== "object" || Array.isArray(imageDefaults)) {
     throw new Error("Marker images must be keyed by token type.");
@@ -387,7 +389,7 @@ export function readAdventure(data, url) {
   });
   return {
     id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities,
-    markerImages, defaultRevealed, migrateGridSave: data.migrateGridSave === true,
+    markerImages, defaultRevealed, connections: tileConnections, migrateGridSave: data.migrateGridSave === true,
     opening: readSequence(data.opening, "opening", url), closing: readSequence(data.closing, "closing", url)
   };
 }

@@ -40,9 +40,9 @@ export class Inspector {
     this.#ui["detail-title"].focus();
   }
 
-  render({ tile, fog, secretExits, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
-    this.#renderLocation(tile, fog);
-    this.#renderSecretExits(secretExits);
+  render({ tile, fog, exits, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
+    this.#renderLocation(tile, fog, occupants);
+    this.#renderExits(exits);
     this.#renderTrapNotice(traps);
     this.#renderAdventureNotes(adventureNotes);
     this.#renderTrapDetails(entity);
@@ -50,24 +50,28 @@ export class Inspector {
     this.#renderMarker(entity, entities, note, portrait);
   }
 
-  #renderLocation(tile, fog) {
+  #renderLocation(tile, fog, occupants) {
     const ui = this.#ui;
     const art = ui["location-art"];
     ui.location.hidden = !tile && !fog;
     ui.location.textContent = tile?.name ?? (fog ? "Fog" : "");
     ui["location-description"].textContent = tile?.description ??
       (fog ? "This location has not been explored." : "Select a location on the map.");
+    const present = occupants.filter(({ type }) => ["token", "party", "pc", "npc", "monster"].includes(type));
+    ui["location-contents"].textContent = present.length ? `Present: ${present.map(({ name }) => name).join(", ")}.` : "";
+    ui["location-contents"].hidden = !present.length;
     showInspectorImage(art, tile?.image, tile?.imageAlt || tile?.name);
   }
 
-  #renderSecretExits(names) {
+  #renderExits(exits) {
     const ui = this.#ui;
-    ui["secret-exit-list"].replaceChildren(...names.map(name => {
+    ui["location-exit-list"].replaceChildren(...exits.map(exit => {
       const item = document.createElement("li");
-      item.textContent = name;
+      const state = exit.state === "spiked" ? "spiked shut" : exit.denied && exit.state === "open" ? "blocked" : exit.state;
+      item.textContent = `${exit.name} to ${exit.destinationName} · ${state}`;
       return item;
     }));
-    ui["secret-exits"].hidden = !names.length;
+    ui["location-exits"].hidden = !exits.length;
   }
 
   #renderOccupants(occupants) {

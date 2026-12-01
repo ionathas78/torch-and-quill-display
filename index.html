@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=character-review">
-<script type="module" src="./engine.js?v=actor-travel"></script>
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=connections","./rules.js":"./rules.js?v=connections","./location.js":"./location.js?v=connections"}}</script>
+<script type="module" src="./engine.js?v=connections"></script>
 </head>
 <body>
 <header class="masthead">
@@ -53,9 +54,10 @@
       <h3 id="location" class="location" hidden></h3>
       <img id="location-art" hidden alt="">
       <p id="location-description"></p>
-      <section id="secret-exits" aria-labelledby="secret-exits-title" hidden>
-        <h4 id="secret-exits-title">Revealed entrances</h4>
-        <ul id="secret-exit-list"></ul>
+      <p id="location-contents" hidden></p>
+      <section id="location-exits" aria-labelledby="location-exits-title" hidden>
+        <h4 id="location-exits-title">Exits</h4>
+        <ul id="location-exit-list"></ul>
       </section>
       <section id="tile-markers" data-gm-only aria-labelledby="tile-markers-title" hidden>
         <h4 id="tile-markers-title">In this location</h4>

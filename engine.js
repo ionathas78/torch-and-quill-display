@@ -1,13 +1,14 @@
 import { markerPortrait, trapFields } from "./adventure.js";
+import { connectionKey } from "./connection.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=actor-travel";
+import { Session } from "./session.js?v=connections";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js";
 import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js";
+import { Inspector } from "./inspector.js?v=connections";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -162,17 +163,6 @@ function showEntryTrapAlert(traps) {
   }));
 }
 
-function revealedEntrances(tile) {
-  if (!tile) return [];
-  const names = [];
-  for (const { secret, path } of session.discoveredRoutes()) {
-    const exit = path.at(-1);
-    const reachedExit = path.length === 2 || session.isExplored(path.at(-2));
-    if (tile.id === path[0] || (tile.id === exit && reachedExit)) names.push(secret.name);
-  }
-  return names;
-}
-
 function updateInspector() {
   const tile = session.isExplored(selectedTile) ? session.tilePresentation(selectedTile) : undefined;
   const entity = !playerView && session.isExplored(session.positionOf(selectedId)) ? session.marker(selectedId) : undefined;
@@ -185,7 +175,7 @@ function updateInspector() {
   inspector.render({
     tile,
     fog: !tile && selectedTile && session.shadowTiles().has(selectedTile),
-    secretExits: revealedEntrances(tile),
+    exits: tile ? session.connectionsAt(tile.id) : [],
     entity,
     entities: visibleEntities,
     occupants: showTileMarkers ? entities.filter(entity =>
@@ -578,6 +568,30 @@ function showTileActions(id, clickedEntity) {
       const suffix = stairs.length > 1 ? ` · ${route.floor} · ${adventure.tiles.get(route.tile).name}` : "";
       addAction(`Go ${direction} Stairs${suffix}`, () => useStairs(id, route.tile));
     }
+    const exits = session.connectionsAt(id);
+    const travelers = session.travelActorsAt(id);
+    for (const exit of exits) {
+      const label = `${exit.name} · ${exit.destinationName}`;
+      const destination = adventure.tiles.get(exit.destination);
+      if (travelers.length && destination.floorId === adventure.tiles.get(id).floorId) {
+        addAction(`Travel through ${label}`, () => {
+          const travel = session.tile(exit.destination).travelThrough(session.travelActorsAt(id));
+          if (!travel.ok) {
+            ui.status.textContent = travel.reason;
+            return;
+          }
+          showArrival(travel.events);
+          saveState("Party and PCs traveled");
+        });
+      }
+      for (const { next, label: action } of exit.actions) {
+        addAction(`${action} ${label}`, () => {
+          if (!session.changeConnection(id, exit.destination, next)) return;
+          selectLocation(id, selectedId);
+          saveState("Connection updated");
+        });
+      }
+    }
     addAction("Check for wandering monsters", () => openWanderingCheck(id));
     const markers = session.markers();
     for (const entity of markers.filter(entity => !entity.fixed && session.positionOf(entity.id) !== id)) {
@@ -594,7 +608,8 @@ function showTileActions(id, clickedEntity) {
     }
     for (const secret of adventure.secrets.values()) {
       if (!secret.endpoints.includes(id) || session.isSecretDiscovered(secret.id)) continue;
-      const kind = secret.path.length === 2 ? "door" : "passage";
+      const kind = secret.path.length === 2
+        ? adventure.connections.get(connectionKey(...secret.path)).kind : "passage";
       addAction(`Reveal secret ${kind} · ${secret.name}`, () => {
         if (session.discoverSecret(secret.id, id)) saveState(`Secret ${kind} revealed`);
         selectLocation(id, undefined);

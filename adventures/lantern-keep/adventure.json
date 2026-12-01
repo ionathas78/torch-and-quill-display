@@ -64,6 +64,13 @@
       ]
     }
   ],
+  "connections": [
+    {
+      "between": ["cross-hall", "watch-room"],
+      "kind": "door",
+      "name": "East Watch Door"
+    }
+  ],
   "secrets": [
     {"id": "panel-door","name": "Guardroom Panel Door","path": ["west-room","watch-room"]},
     {"id": "smuggler-route","name": "Smugglers’ Passage","flag": "smugglers_run_found","path": ["store","smuggler-entry","smuggler-run","vault"]}

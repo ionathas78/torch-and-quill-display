@@ -25,7 +25,7 @@ Start with [index.html](index.html), which loads [engine.js](engine.js). The eng
 | Draw the map and work with markers | [map-view.js](map-view.js) renders the map. [inspector.js](inspector.js) shows details. [marker-editor.js](marker-editor.js) handles marker edits. |
 | Roll a Gold Box character | [character-roller.js](character-roller.js) loads when the GM chooses **Roll a character**. [character-rules.js](character-rules.js) handles eligibility and stats. [character-buildout.js](character-buildout.js) handles gear, spellbooks, and secondary items. |
 
-Use plain relative `.js` paths by default and keep one URL per module so different callers share the same browser module. The HTML entry script and the on-demand character roller use release query strings.
+Use plain relative `.js` paths by default and keep one URL per module so different callers share the same browser module. The HTML entry script and on-demand character roller use release query strings. The entry page’s import map gives shared modules one versioned URL per release when their changes require it.
 
 ## Load a separate adventure
 
@@ -157,6 +157,12 @@ The marker editor offers **No image**, **Use adventure default**, and **Custom i
 Add an optional top-level `secrets` list to the adventure manifest. Each entry has a unique `id`, a display `name`, and an ordered `path` of tile IDs. Two IDs define a secret door. Put unique, initially unexplored corridor tiles between the two endpoints to make a secret passage. Passage interiors cannot be floor ingress tiles. Secret routes control their own fog connections, including where tile edges touch.
 
 The GM can right-click or hold an explored endpoint and choose **Reveal secret door** or **Reveal secret passage**. A revealed door appears in the Inspector at either explored endpoint. A discovered passage shows Fog at the entrance used for discovery, then exposes further tiles as they are explored. **Restore Fog** closes discovered secrets too. Discovery saves with the session and supports Undo and Redo.
+
+### Doors and passages
+
+Ordinary tile links are open passages. Use an optional top-level `connections` list to configure an existing link or a segment of a secret route. For example, `{ "between": ["hall", "vault"], "kind": "door", "name": "Iron door", "state": "locked" }`. The two endpoints share one state. A door can be `open`, `closed`, `locked`, or `spiked`. A passage can be `open` or `obstructed`. An optional `blockedReason` supplies the GM’s failed-travel message. Secret routes still use `secrets` for discovery.
+
+The Inspector combines authored room prose with current occupants in GM view and known exits. Open the tile’s action menu to change a connection’s state or travel through it with the Party and detached PCs on that tile. Changes support Undo and Redo. **Move [entity] here** remains a GM repositioning command.
 
 ### Boolean adventure flags
 

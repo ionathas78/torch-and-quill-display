@@ -1,5 +1,4 @@
 import { trapFields } from "./adventure.js";
-import { linkIsOpen } from "./rules.js";
 
 export class Location {
   constructor(id) {
@@ -70,9 +69,9 @@ export class Tile extends Location {
     const stairways = this.session.markers().filter(entity =>
       entity.type === "stairway" && this.session.positionOf(entity.id) === source);
     if (!stairways.length) return [];
-    const state = { flags: this.session.flags };
+    const connections = this.session.connectionsAt(source);
     return [...neighbors.get(source)].flatMap(tile => {
-      if (!linkIsOpen(this.#adventure, state, source, tile)) return [];
+      if (!connections.some(connection => connection.destination === tile && !connection.denied)) return [];
       const floor = floors.get(tiles.get(tile).floorId);
       const explicit = stairways.find(stairway => stairway.destination === tile);
       const level = order.indexOf(floor.id);
@@ -88,6 +87,10 @@ export class Tile extends Location {
 
   teleport(actors) {
     return this.move(actors, "teleport");
+  }
+
+  travelThrough(actors) {
+    return this.move(actors, "passage");
   }
 
   takeStairs(actors) {
@@ -106,6 +109,8 @@ export class Tile extends Location {
     if (mode === "walk") {
       const { id, name, type } = actors[0].record;
       Object.assign(action, { type: "move-marker", marker: id, category: type, name });
+    } else if (mode === "passage") {
+      action.type = "travel-connection";
     } else if (mode === "stairs") {
       action.type = "traverse-stairs";
     } else {
@@ -118,8 +123,8 @@ export class Tile extends Location {
   planTravel(actors, mode) {
     const invalid = { ok: false, reason: "Choose a different destination with eligible travelers at the source." };
     const explored = this.session.isExplored(this.id);
-    if (!["walk", "stairs", "teleport"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
-        (mode !== "walk" && !this.allowsTeleport())) return invalid;
+    if (!["walk", "stairs", "teleport", "passage"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
+        (["stairs", "teleport"].includes(mode) && !this.allowsTeleport())) return invalid;
 
     const entries = new Map(actors.map(actor => [actor.id, actor]));
     const sources = new Map();
@@ -128,6 +133,11 @@ export class Tile extends Location {
       if (!record || record.fixed || !location || location.session !== this.session || location.id === this.id ||
           (mode !== "walk" && !actor.travelsWithParty) ||
           (mode === "stairs" && !location.stairDestinations().some(route => route.tile === this.id))) return invalid;
+      if (mode === "passage") {
+        const connection = this.session.connectionsAt(location.id).find(exit => exit.destination === this.id);
+        if (!connection) return { ok: false, reason: "There is no way through from here." };
+        if (connection.denied) return { ok: false, reason: connection.denied };
+      }
       if (!sources.has(location.id)) sources.set(location.id, { location, travelers: [] });
       sources.get(location.id).travelers.push(record);
     }

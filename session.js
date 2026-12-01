@@ -1,6 +1,7 @@
 import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
-import { discoveredRoutes, shadowTiles, tilePresentation, trapsAt } from "./rules.js";
+import { connectionKey } from "./connection.js";
+import { connectionDestinations, discoveredRoutes, shadowTiles, tilePresentation, trapsAt } from "./rules.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Party } from "./actor.js";
 
@@ -14,6 +15,7 @@ function initialState(adventure) {
     awards: [],
     trapResolutions: {},
     flags: Object.fromEntries(adventure.flags),
+    connectionStates: {},
     secretEntrances: {},
     addedMarkers: [],
     removedMarkers: [],
@@ -39,6 +41,10 @@ function validChange(adventure, change) {
   const values = [before, after];
   if (field === "flags") {
     return adventure.flags.has(id) && values.every(value => typeof value === "boolean");
+  }
+  if (field === "connectionStates") {
+    const connection = adventure.connections.get(id);
+    return Boolean(connection) && values.every(value => value === null || connection.supports(value));
   }
   if (field === "trapResolutions") {
     return validId(id) && values.every(value => value === null || value === "disarmed" || value === "sprung");
@@ -144,6 +150,33 @@ export class Session {
     return tilePresentation(this.#adventure.tiles.get(id), this.#state.flags);
   }
 
+  connectionsAt(tile) {
+    if (!this.isExplored(tile)) return [];
+    return [...connectionDestinations(this.#adventure, this.#state, tile)].map((destination, index) => {
+      const id = connectionKey(tile, destination);
+      const connection = this.#adventure.connections.get(id);
+      const state = this.#state.connectionStates[id] ?? connection.state;
+      const condition = this.#adventure.conditionalLinks.get(tile)?.get(destination);
+      const conditionOpen = !condition || this.#state.flags[condition.flag] === condition.value;
+      const destinationName = this.isExplored(destination) ? this.tilePresentation(destination).name : `an unexplored area (exit ${index + 1})`;
+      return {
+        destination, destinationName, kind: connection.kind, name: connection.name ?? connection.kind,
+        state, denied: connection.denial(state, conditionOpen), actions: connection.actions(state)
+      };
+    });
+  }
+
+  changeConnection(source, destination, next) {
+    const connection = this.connectionsAt(source).find(exit => exit.destination === destination);
+    if (!connection?.actions.some(action => action.next === next)) return false;
+    const id = connectionKey(source, destination);
+    const original = this.#adventure.connections.get(id).state;
+    this.#recordChange({ type: "change-connection", from: source, to: destination }, [
+      this.#change("connectionStates", next === original ? null : next, id)
+    ]);
+    return true;
+  }
+
   isSecretDiscovered(id) {
     const secret = this.#adventure.secrets.get(id);
     return secret?.flag === undefined
@@ -191,7 +224,7 @@ export class Session {
       .filter(entry => !entry.inconsistent)
       .map(entry => entry.action)
       .filter(action => ["reveal-tile", "traverse-stairs", "exit-dungeon"].includes(action.type) ||
-        action.type === "teleport" || (action.type === "resolve-trap" && action.to) ||
+        action.type === "travel-connection" || action.type === "teleport" || (action.type === "resolve-trap" && action.to) ||
         (action.type === "move-marker" && action.category === "party"))
       .map(action => ({ ...action }));
   }
@@ -690,6 +723,9 @@ export class Session {
     }
     for (const [id] of adventure.flags) {
       if (typeof saved.flags?.[id] === "boolean") fresh.flags[id] = saved.flags[id];
+    }
+    for (const [id, state] of Object.entries(saved.connectionStates ?? {})) {
+      if (adventure.connections.get(id)?.supports(state)) fresh.connectionStates[id] = state;
     }
     const hiddenTiles = new Set(adventure.secretTiles);
     for (const secret of adventure.secrets.values()) {

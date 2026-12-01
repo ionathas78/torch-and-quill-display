@@ -1,0 +1,78 @@
+const actions = {
+  door: {
+    open: { closed: "Close" },
+    closed: { open: "Open", locked: "Lock", spiked: "Spike" },
+    locked: { closed: "Unlock" },
+    spiked: { closed: "Remove spike from" }
+  },
+  passage: {
+    open: { obstructed: "Obstruct" },
+    obstructed: { open: "Clear obstruction from" }
+  }
+};
+
+export function connectionKey(a, b) {
+  return JSON.stringify([a, b].sort());
+}
+
+export class Connection {
+  constructor(between, { kind = "passage", state = "open", name, blockedReason } = {}) {
+    this.id = connectionKey(...between);
+    this.kind = kind;
+    this.state = state;
+    this.name = name;
+    this.blockedReason = blockedReason;
+  }
+
+  supports(state) {
+    return Object.hasOwn(actions[this.kind], state);
+  }
+
+  actions(state) {
+    return Object.entries(actions[this.kind][state]).map(([next, label]) => ({ next, label }));
+  }
+
+  denial(state, conditionOpen = true) {
+    if (state === "open" && conditionOpen) return undefined;
+    return this.blockedReason ?? `${this.name ?? (this.kind === "door" ? "The door" : "The passage")} is ${state === "open" ? "blocked" : state === "spiked" ? "spiked shut" : state}.`;
+  }
+}
+
+export function readConnections(authored, neighbors, secrets) {
+  if (!Array.isArray(authored)) throw new Error("Connections must be a list.");
+  const connections = new Map();
+  for (const [source, targets] of neighbors) {
+    for (const target of targets) {
+      const id = connectionKey(source, target);
+      if (!connections.has(id)) connections.set(id, new Connection([source, target]));
+    }
+  }
+  for (const { name, path } of secrets.values()) {
+    for (let index = 1; index < path.length; index += 1) {
+      const between = [path[index - 1], path[index]];
+      const kind = path.length === 2 ? "door" : "passage";
+      const connection = new Connection(between, { kind, name: path.length === 2 ? name : undefined });
+      connections.set(connection.id, connection);
+    }
+  }
+
+  const configured = new Set();
+  for (const item of authored) {
+    const between = item?.between;
+    if (!Array.isArray(between) || between.length !== 2 ||
+        !between.every(id => typeof id === "string") || between[0] === between[1]) {
+      throw new Error("A connection must name two distinct tiles.");
+    }
+    const id = connectionKey(...between);
+    if (!connections.has(id) || configured.has(id)) throw new Error("A connection must configure one existing link or secret route segment.");
+    if (!Object.hasOwn(actions, item.kind) ||
+        [item.name, item.blockedReason].some(value => value !== undefined && (typeof value !== "string" || !value.trim()))) {
+      throw new Error("Invalid connection kind, name, or blocked reason.");
+    }
+    const connection = new Connection(between, item);
+    if (!connection.supports(connection.state)) throw new Error(`Invalid state for ${connection.kind} connection.`);
+    configured.add(id);
+    connections.set(id, connection);
+  }
+  return connections;
+}

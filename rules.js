@@ -1,3 +1,5 @@
+import { connectionKey } from "./connection.js";
+
 function matchesFlag(flags, condition) {
   return flags[condition.flag] === condition.value;
 }
@@ -21,7 +23,25 @@ export function* discoveredRoutes(adventure, state) {
 export function linkIsOpen(adventure, state, source, destination) {
   if (!adventure.neighbors.get(source)?.has(destination)) return false;
   const condition = adventure.conditionalLinks.get(source)?.get(destination);
-  return !condition || matchesFlag(state.flags, condition);
+  return (!condition || matchesFlag(state.flags, condition)) && physicalConnectionOpen(adventure, state, source, destination);
+}
+
+function physicalConnectionOpen(adventure, state, source, destination) {
+  const id = connectionKey(source, destination);
+  return (state.connectionStates?.[id] ?? adventure.connections.get(id)?.state ?? "open") === "open";
+}
+
+export function connectionDestinations(adventure, state, source) {
+  const destinations = new Set(adventure.neighbors.get(source));
+  for (const { path } of discoveredRoutes(adventure, state)) {
+    const index = path.indexOf(source);
+    if (index < 0) continue;
+    if (index < path.length - 1) destinations.add(path[index + 1]);
+    if (index > 0 && (path.length === 2 || index < path.length - 1 || state.revealed.includes(path[index - 1]))) {
+      destinations.add(path[index - 1]);
+    }
+  }
+  return destinations;
 }
 
 export function shadowTiles(adventure, state) {
@@ -37,7 +57,7 @@ export function shadowTiles(adventure, state) {
     }
   }
   function expose(from, to) {
-    if (revealed.has(from) && !revealed.has(to)) shadows.add(to);
+    if (revealed.has(from) && !revealed.has(to) && physicalConnectionOpen(adventure, state, from, to)) shadows.add(to);
   }
   for (const { path } of discoveredRoutes(adventure, state)) {
     for (let index = 1; index < path.length; index += 1) {

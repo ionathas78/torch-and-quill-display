@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readAdventure } from "../adventure.js";
+import { Session } from "../session.js";
+
+const url = "https://example.test/adventure.json";
+const tile = (id, x) => ({ id, name: id, kind: "room", bounds: [x, 0, 1, 1] });
+const fixture = () => ({
+  version: 2, id: "connection-test", title: "Connection Test",
+  floors: [{ id: "ground", name: "Ground", size: [4, 1], ingress: "hall",
+    tiles: [tile("hall", 0), tile("vault", 1), tile("secret", 2), tile("passage", 3)] }],
+  secrets: [{ id: "panel", name: "Panel Door", path: ["vault", "secret"] }],
+  connections: [{ between: ["hall", "vault"], kind: "door", name: "Iron door", state: "locked" }],
+  entities: [{ id: "party", name: "Party", type: "party", tile: "hall", description: "" }]
+});
+const makeSession = (data = fixture(), saved = null) => new Session(readAdventure(data, url), url, () => saved);
+
+test("known locked doors block group travel, then opening enables travel in both directions", () => {
+  const session = makeSession();
+  const travel = () => session.tile("vault").travelThrough(session.travelActorsAt("hall"));
+  assert.deepEqual(travel(), { ok: false, reason: "Iron door is locked." });
+  assert.equal(session.canUndo, false);
+  assert.equal(session.shadowTiles().has("vault"), false);
+  assert.equal(session.changeConnection("hall", "vault", "closed"), true);
+  assert.equal(session.changeConnection("hall", "vault", "open"), true);
+  assert.equal(session.shadowTiles().has("vault"), true);
+  assert.equal(travel().ok, true);
+  assert.equal(session.positionOf("party"), "vault");
+  assert.equal(session.connectionsAt("vault").find(exit => exit.destination === "hall").state, "open");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("party"), "hall");
+  assert.equal(session.isExplored("vault"), false);
+});
+
+test("spiking a door is saved, undoable, and shared across both ends", () => {
+  const session = makeSession();
+  session.changeExploration("vault", true);
+  assert.equal(session.changeConnection("hall", "vault", "closed"), true);
+  assert.equal(session.changeConnection("vault", "hall", "spiked"), true);
+  const reloaded = makeSession(fixture(), session.serialize());
+  assert.equal(reloaded.connectionsAt("hall")[0].state, "spiked");
+  assert.equal(reloaded.undo(), true);
+  assert.equal(reloaded.connectionsAt("vault").find(exit => exit.destination === "hall").state, "closed");
+  assert.equal(reloaded.redo(), true);
+  assert.equal(reloaded.connectionsAt("hall")[0].state, "spiked");
+  assert.equal(reloaded.moveMarker("party", "vault").length, 0);
+});
+
+test("secret doors stay absent until discovery and open passages cannot be spiked", () => {
+  const session = makeSession();
+  session.changeExploration("vault", true);
+  session.moveMarker("party", "vault");
+  assert.equal(session.connectionsAt("vault").some(exit => exit.destination === "secret"), false);
+  const secret = session.tile("secret");
+  const travel = () => secret.travelThrough(session.travelActorsAt("vault"));
+  assert.deepEqual(travel(), { ok: false, reason: "There is no way through from here." });
+  assert.equal(session.discoverSecret("panel", "vault"), true);
+  assert.equal(session.connectionsAt("vault").find(exit => exit.destination === "secret").kind, "door");
+  assert.equal(travel().ok, true);
+  const passage = session.connectionsAt("secret").find(exit => exit.destination === "passage");
+  assert.equal(passage.kind, "passage");
+  assert.equal(session.changeConnection("secret", "passage", "spiked"), false);
+  assert.equal(session.changeConnection("secret", "passage", "obstructed"), true);
+  assert.equal(session.tile("passage").travelThrough(session.travelActorsAt("secret")).ok, false);
+});
+
+test("connection overrides reject unknown links, duplicates, and incompatible states", () => {
+  const unknown = fixture();
+  unknown.connections.push({ between: ["hall", "passage"], kind: "door" });
+  assert.throws(() => makeSession(unknown), /existing link/);
+  const duplicate = fixture();
+  duplicate.connections.push({ between: ["vault", "hall"], kind: "door" });
+  assert.throws(() => makeSession(duplicate), /existing link/);
+  const invalid = fixture();
+  invalid.connections[0] = { between: ["hall", "vault"], kind: "passage", state: "spiked" };
+  assert.throws(() => makeSession(invalid), /Invalid state/);
+});
