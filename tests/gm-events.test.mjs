@@ -372,3 +372,74 @@ test("walking and exiting publish the matching location events", () => {
   assert.equal(session.exitDungeon("entry"), true);
   assert.deepEqual(session.lastLocationEvents, [{ type: "leave", locationId: "entry", travelers: ["party"] }]);
 });
+
+test("a blocked source vetoes a group teleport before any actor stages a move", () => {
+  const file = structuredClone(data);
+  const floor = file.floors[0];
+  floor.tiles.find(tile => tile.id === "east-stairs").teleportBlockedReason = "Dimension Lock seals the stairwell.";
+  const locked = new Session(readAdventure(file, url), url, () => null);
+  const entry = locked.tile("entry");
+  const east = locked.tile("east-stairs");
+  const destination = locked.tile("cellar-stairs");
+  locked.changeExploration(east.id, true);
+  locked.addMarker({ id: "scout", type: "pc", name: "Scout", description: "", image: null }, east.id);
+  const party = locked.actor("party");
+  const scout = locked.actor("scout");
+  const before = locked.serialize();
+  const departures = [];
+  const leave = entry.leave.bind(entry);
+  entry.leave = (travelers, context) => {
+    departures.push(travelers.map(({ id }) => id));
+    return leave(travelers, context);
+  };
+  party.teleportTo = () => assert.fail("An actor staged a move before all sources allowed departure");
+  assert.deepEqual(destination.teleport([party, scout]), {
+    ok: false, reason: "Dimension Lock seals the stairwell."
+  });
+  assert.deepEqual(departures, [["party"]]);
+  assert.equal(locked.serialize(), before);
+  assert.equal(locked.resolveTrapAction("stair-trap", "sprung", destination.id).ok, false);
+  assert.equal(locked.serialize(), before);
+  assert.equal(scout.moveTo(entry).ok, true);
+  assert.equal(locked.positionOf("scout"), "entry");
+});
+
+test("tile teleport stages each actor once, runs one group arrival, and commits one Undo entry", () => {
+  const session = freshSession();
+  const source = session.tile("entry");
+  const destination = session.tile("east-stairs");
+  session.addMarker({ id: "scout", type: "pc", name: "Scout", description: "", image: null }, source.id);
+  session.addMarker({ id: "folded", type: "pc", name: "Folded", description: "", image: null }, source.id, "party");
+  const actors = session.travelActorsAt(source.id);
+  const sequence = [];
+  const leave = source.leave.bind(source);
+  source.leave = (travelers, context) => {
+    sequence.push(["leave", ...travelers.map(({ id }) => id)]);
+    return leave(travelers, context);
+  };
+  for (const actor of actors) {
+    const teleportTo = actor.teleportTo.bind(actor);
+    actor.teleportTo = (...args) => {
+      sequence.push(["stage", actor.id]);
+      return teleportTo(...args);
+    };
+  }
+  const arrive = destination.arrive.bind(destination);
+  destination.arrive = (travelers, context) => {
+    assert.equal(session.positionOf("party"), source.id);
+    sequence.push(["arrive", ...travelers.map(({ id }) => id)]);
+    return arrive(travelers, context);
+  };
+  const travel = destination.teleport(actors);
+  assert.equal(travel.ok, true);
+  assert.deepEqual(sequence, [
+    ["leave", "party", "scout"], ["stage", "party"], ["stage", "scout"], ["arrive", "party", "scout"]
+  ]);
+  assert.deepEqual(travel.events.at(-1).traps.map(({ id }) => id), ["stair-trap"]);
+  assert.equal(session.positionOf("folded"), destination.id);
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("party"), source.id);
+  assert.equal(session.positionOf("scout"), source.id);
+  assert.equal(session.positionOf("folded"), source.id);
+  assert.equal(session.isExplored(destination.id), false);
+});

@@ -221,8 +221,9 @@ export function readAdventure(data, url) {
       }
       if ((tile.description !== undefined && (typeof tile.description !== "string" || !tile.description.trim())) ||
           (tile.links !== undefined && (!Array.isArray(tile.links) || !tile.links.every(validId))) ||
-          (tile.gmNotes !== undefined && typeof tile.gmNotes !== "string")) {
-        throw new Error("Invalid tile description, GM notes, or links.");
+          (tile.gmNotes !== undefined && typeof tile.gmNotes !== "string") ||
+          (tile.teleportBlockedReason !== undefined && (typeof tile.teleportBlockedReason !== "string" || !tile.teleportBlockedReason.trim()))) {
+        throw new Error("Invalid tile description, GM notes, links, or teleport restriction.");
       }
       const image = tile.image ?? (tile.kind === "corridor" ? floor.corridorImage ?? data.corridorImage : undefined);
       const record = {

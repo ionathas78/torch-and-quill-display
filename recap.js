@@ -16,7 +16,9 @@ export function formatSessionRecap(adventure, actions) {
       const verb = action.type === "traverse-stairs" ? "took the stairs"
         : action.type === "resolve-trap" ? "was teleported by a trap"
         : action.type === "teleport" ? "teleported" : "moved";
-      text = `${name} ${verb} from ${locationName(adventure, action.from ?? action.tile)} to ${locationName(adventure, action.to)}.`;
+      const origin = action.origins?.map(id => locationName(adventure, id)).join(" and ") ??
+        locationName(adventure, action.from ?? action.tile);
+      text = `${name} ${verb} from ${origin} to ${locationName(adventure, action.to)}.`;
     }
     return `${index + 1}. ${text}`;
   });

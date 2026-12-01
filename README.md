@@ -200,7 +200,7 @@ In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, a
 
 ### GM commands and scripted events
 
-- Right-click or hold an explored tile to **Move [entity] here**. A move uses the usual entry warning. **Teleport party and PCs** moves the whole group on a tile straight to a destination, including a different floor. A `teleport` marker can suggest a destination using its `destination` tile ID.
+- Right-click or hold an explored tile to **Move [entity] here**. A move uses the usual entry warning. **Teleport party and PCs** moves the whole group on a tile straight to a destination, including a different floor. A `teleport` marker can suggest a destination using its `destination` tile ID. Set a tile’s optional `teleportBlockedReason` to block teleporting out of it and show that text to the GM. This also applies to trap-driven teleportation.
 - On a trap, **Disarm** shows its `disarmDC` and lets the GM mark it disarmed or trigger it. **Trigger Trap** shows `resolutionDC`. **Show Effect** marks it sprung, displays `effect`, and teleports Party and PC markers when `destination` is set. Trap difficulties can be numbers or short rules text.
 - Monster and cutscene markers can include `loot` text, optional integer `xp`, and `next` as another monster or cutscene marker’s ID. **Defeat Monster** and **Finish cutscene** record the awards and remove their marker in one undoable step. Follow **Continue to…** to play the next event.
 - A `cutscene` marker can include `slides`, an array of objects with `text`, `image`, and optional `imageAlt`. Include text, an image, or both on each slide. Manifest image paths resolve relative to the adventure. In the live marker editor, use HTTP(S) URLs in the slide JSON.

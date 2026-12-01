@@ -2,9 +2,9 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=location-events";
+import { Session } from "./session.js?v=actor-travel";
 import { SessionStorage } from "./session-storage.js";
-import { bindSessionRecap } from "./recap.js?v=location-events";
+import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js";
 import { MarkerEditor } from "./marker-editor.js";
 import { Inspector } from "./inspector.js";
@@ -244,10 +244,12 @@ function actOnTile(id, clickedEntity) {
   if (movingId && explored) {
     const moving = movingId;
     setMoving(undefined);
-    const traps = session.moveMarker(moving, id);
-    if (traps) saveState();
+    const travel = session.actor(moving)?.moveTo(session.tile(id));
     selectLocation(id, moving);
-    if (traps) showEntryTrapAlert(traps);
+    if (travel?.ok) {
+      showEntryTrapAlert(travel.events.at(-1).traps);
+      saveState();
+    } else if (travel?.reason) ui.status.textContent = travel.reason;
   } else if (explored) {
     if (clickedEntity) inspectMarker(id, clickedEntity);
     else selectLocation(id, undefined);
@@ -271,11 +273,14 @@ function markerEventOptions(tile, markerId) {
 }
 
 function moveHere(id, tile) {
-  const traps = session.moveMarker(id, tile);
-  if (!traps) return;
+  const travel = session.actor(id)?.moveTo(session.tile(tile));
+  if (!travel?.ok) {
+    if (travel?.reason) ui.status.textContent = travel.reason;
+    return;
+  }
   setMoving(undefined);
   selectLocation(tile, id);
-  showEntryTrapAlert(traps);
+  showEntryTrapAlert(travel.events.at(-1).traps);
   saveState("Marker moved");
 }
 
@@ -336,8 +341,8 @@ function rewardText(entity) {
     entity.xp === undefined ? "" : `XP: ${entity.xp}`].filter(Boolean).join("\n");
 }
 
-function showArrival() {
-  const arrival = session.lastLocationEvents.find(event => event.type === "arrive");
+function showArrival(events) {
+  const arrival = events.find(event => event.type === "arrive");
   if (!arrival) return false;
   const { locationId, travelers, traps } = arrival;
   setMoving(undefined);
@@ -354,12 +359,13 @@ function openTeleport(source, marker) {
     destination: { source, tile: marker?.destination },
     actions: [{ label: "Teleport", run() {
       const tile = ui["event-destination"].value;
-      if (!session.teleport(source, tile)) {
-        ui["event-roll"].textContent = "Choose a different destination with Party or PC markers at the source.";
+      const travel = session.tile(tile)?.teleport(session.travelActorsAt(source));
+      if (!travel?.ok) {
+        ui["event-roll"].textContent = travel?.reason ?? "Choose a destination.";
         return;
       }
       ui["event-dialog"].close();
-      showArrival();
+      showArrival(travel.events);
       saveState("Party and PCs teleported");
     } }]
   });
@@ -389,11 +395,12 @@ function openTrap(entity, disarm) {
     text: [entity.trigger, `Resolution difficulty: ${entity.resolutionDC ?? "GM decides"}`].filter(Boolean).join("\n\n"),
     dice: entity.dice,
     actions: [{ label: "Show Effect", run() {
-      if (!session.resolveTrap(entity.id, "sprung", entity.destination)) {
-        ui["event-roll"].textContent = "The trap is resolved already or its destination is unavailable.";
+      const resolution = session.resolveTrapAction(entity.id, "sprung", entity.destination);
+      if (!resolution.ok) {
+        ui["event-roll"].textContent = resolution.reason;
         return;
       }
-      if (!showArrival()) inspectMarker(tile, entity.id);
+      if (!showArrival(resolution.events)) inspectMarker(tile, entity.id);
       saveState("Trap triggered");
       showEvent(entity.name, {
         text: entity.effect || entity.description || "Resolve the effect at the table.",
@@ -439,14 +446,19 @@ function showAdventureSequence(sequence, finishLabel) {
 }
 
 function useStairs(source, destination) {
-  if (!session.traverseStairs(source, destination)) return;
-  showArrival();
+  const travel = session.tile(destination)?.takeStairs(session.travelActorsAt(source));
+  if (!travel?.ok) {
+    if (travel?.reason) ui.status.textContent = travel.reason;
+    return;
+  }
+  showArrival(travel.events);
   saveState("Party took the stairs");
 }
 
 function exitDungeon(tile) {
-  const closing = session.exitAt(tile)?.closing ?? adventure.closing;
-  if (!session.exitDungeon(tile)) return;
+  const location = session.tile(tile);
+  const closing = location.exitMarker()?.closing ?? adventure.closing;
+  if (!location.exit()) return;
   setMoving(undefined);
   selectLocation(tile, undefined);
   saveState("Party exited the dungeon");

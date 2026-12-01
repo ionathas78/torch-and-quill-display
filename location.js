@@ -1,4 +1,5 @@
 import { trapFields } from "./adventure.js";
+import { linkIsOpen } from "./rules.js";
 
 export class Location {
   constructor(id) {
@@ -15,6 +16,22 @@ export class Location {
 }
 
 export class Tile extends Location {
+  #adventure;
+  #commit;
+
+  constructor(id, session, adventure, commit) {
+    super(id);
+    this.session = session;
+    this.#adventure = adventure;
+    this.#commit = commit;
+  }
+
+  leave(travelers, { mode } = {}) {
+    const event = super.leave(travelers);
+    const reason = this.#adventure.tiles.get(this.id).teleportBlockedReason;
+    return mode === "teleport" && reason ? { ...event, blocked: reason } : event;
+  }
+
   arrive(travelers, { traps, reveal }) {
     const partyArrived = travelers.some(({ type }) => type === "party" || type === "pc");
     return {
@@ -22,5 +39,116 @@ export class Tile extends Location {
       reveal,
       traps: partyArrived ? traps.filter(trap => trapFields(trap).trapState === "armed") : []
     };
+  }
+
+  exitMarker() {
+    if (!this.session.isExplored(this.id)) return undefined;
+    return this.session.markers().find(entity => entity.type === "entrance" &&
+      this.session.positionOf(entity.id) === this.id);
+  }
+
+  canExit() {
+    return Boolean(this.exitMarker() && this.session.travelersAt(this.id).length);
+  }
+
+  exit() {
+    if (!this.canExit()) return false;
+    const travelers = this.session.travelersAt(this.id);
+    const departure = this.leave(travelers, { mode: "exit" });
+    if (departure.blocked) return false;
+    this.#commit({ type: "exit-dungeon", tile: this.id, name: travelers.find(({ type }) => type === "party")?.name },
+      { moves: [], events: [departure] });
+    return true;
+  }
+
+  stairDestinations() {
+    const source = this.id;
+    if (!this.session.isExplored(source) || !this.session.travelersAt(source).length) return [];
+    const { floors, neighbors, tiles } = this.#adventure;
+    const order = [...floors.keys()];
+    const origin = order.indexOf(tiles.get(source).floorId);
+    const stairways = this.session.markers().filter(entity =>
+      entity.type === "stairway" && this.session.positionOf(entity.id) === source);
+    if (!stairways.length) return [];
+    const state = { flags: this.session.flags };
+    return [...neighbors.get(source)].flatMap(tile => {
+      if (!linkIsOpen(this.#adventure, state, source, tile)) return [];
+      const floor = floors.get(tiles.get(tile).floorId);
+      const explicit = stairways.find(stairway => stairway.destination === tile);
+      const level = order.indexOf(floor.id);
+      if (!explicit && level === origin) return [];
+      return [{ tile, direction: explicit?.direction ?? (level > origin ? "down" : "up"), floor: floor.name }];
+    });
+  }
+
+  allowsTeleport() {
+    return !this.#adventure.secretTiles.has(this.id) ||
+      this.session.isExplored(this.id) || this.session.shadowTiles().has(this.id);
+  }
+
+  teleport(actors) {
+    return this.move(actors, "teleport");
+  }
+
+  takeStairs(actors) {
+    return this.move(actors, "stairs");
+  }
+
+  move(actors, mode) {
+    const travel = this.planTravel(actors, mode);
+    if (!travel.ok) return travel;
+    const { moves, events } = travel;
+    const origins = events.filter(({ type }) => type === "leave").map(event => event.locationId);
+    const from = origins[0];
+    const party = actors.map(actor => actor.record).find(({ type }) => type === "party");
+    const action = { from, to: this.id, name: party?.name };
+    if (origins.length > 1) action.origins = origins;
+    if (mode === "walk") {
+      const { id, name, type } = actors[0].record;
+      Object.assign(action, { type: "move-marker", marker: id, category: type, name });
+    } else if (mode === "stairs") {
+      action.type = "traverse-stairs";
+    } else {
+      Object.assign(action, { type: "teleport", tile: from });
+    }
+    this.#commit(action, { moves, events });
+    return travel;
+  }
+
+  planTravel(actors, mode) {
+    const invalid = { ok: false, reason: "Choose a different destination with eligible travelers at the source." };
+    const explored = this.session.isExplored(this.id);
+    if (!["walk", "stairs", "teleport"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
+        (mode !== "walk" && !this.allowsTeleport())) return invalid;
+
+    const entries = new Map(actors.map(actor => [actor.id, actor]));
+    const sources = new Map();
+    for (const actor of entries.values()) {
+      const { record, location } = actor;
+      if (!record || record.fixed || !location || location.session !== this.session || location.id === this.id ||
+          (mode !== "walk" && !actor.travelsWithParty) ||
+          (mode === "stairs" && !location.stairDestinations().some(route => route.tile === this.id))) return invalid;
+      if (!sources.has(location.id)) sources.set(location.id, { location, travelers: [] });
+      sources.get(location.id).travelers.push(record);
+    }
+
+    const events = [];
+    for (const { location, travelers } of sources.values()) {
+      const departure = location.leave(travelers, { mode, destination: this });
+      if (departure.blocked) return { ok: false, reason: departure.blocked };
+      events.push(departure);
+    }
+
+    const moves = [];
+    for (const actor of entries.values()) {
+      const staged = mode === "teleport" ? actor.teleportTo(this, moves) : actor.stageMove(this, moves);
+      if (!staged) return invalid;
+    }
+    const travelers = [...entries.values()].map(actor => actor.record);
+    events.push(this.arrive(travelers, {
+      traps: this.session.trapsAt(this.id, this.session.markers()),
+      reveal: !explored
+    }));
+    return { ok: true, moves, events };
   }
 }
