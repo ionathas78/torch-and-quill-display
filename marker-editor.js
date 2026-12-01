@@ -1,5 +1,5 @@
 import { eventFields, validEventFields } from "./event-data.js";
-import { marker, markerTypes, trapFields, webURL } from "./adventure.js?v=gm-events";
+import { marker, markerTypes, trapFields, webURL } from "./adventure.js";
 
 export class MarkerEditor {
   #dialog;

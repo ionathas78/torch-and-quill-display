@@ -1,4 +1,4 @@
-import { isEgressMarker, marker } from "./adventure.js?v=gm-events";
+import { isEgressMarker, marker } from "./adventure.js";
 
 function fitTileName(label, fullName) {
   label.textContent = fullName;

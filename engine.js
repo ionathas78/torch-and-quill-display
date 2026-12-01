@@ -1,14 +1,13 @@
-import { markerPortrait, trapFields } from "./adventure.js?v=exit-scenes";
+import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
-import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
+import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=character-roller";
+import { Session } from "./session.js";
 import { SessionStorage } from "./session-storage.js";
-import { bindSessionRecap } from "./recap.js?v=adventure-flow";
-import { MapView } from "./map-view.js?v=adventure-flow";
-import { MarkerEditor } from "./marker-editor.js?v=adventure-flow";
-import { CharacterRoller } from "./character-roller.js?v=character-buildout";
-import { Inspector } from "./inspector.js?v=adventure-flow";
+import { bindSessionRecap } from "./recap.js";
+import { MapView } from "./map-view.js";
+import { MarkerEditor } from "./marker-editor.js";
+import { Inspector } from "./inspector.js";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -68,22 +67,48 @@ const inspector = new Inspector(ui.inspector, {
   }
 });
 
-const characterRoller = new CharacterRoller(ui["character-roller"], {
-  onRoll(label, result) {
-    session.logRoll(label, result);
-    saveState("Character scores rolled");
-  },
-  onJoin(partyId, details, logs) {
-    const tile = session.positionOf(partyId);
-    const pc = { id: `session-${crypto.randomUUID()}`, type: "pc", ...details };
-    if (playerView || !session.addMarker(pc, tile, partyId)) return false;
-    for (const { label, result } of logs) session.logRoll(`${pc.name} · ${label}`, result);
-    setMoving(undefined);
-    selectLocation(tile, partyId);
-    saveState(`${pc.name} joined ${session.marker(partyId).name}`);
-    return true;
+let characterRoller;
+
+async function getCharacterRoller() {
+  if (characterRoller) return characterRoller;
+  const { CharacterRoller } = await import("./character-roller.js");
+  return characterRoller ??= new CharacterRoller(ui["character-roller"], {
+    onRoll(label, result) {
+      session.logRoll(label, result);
+      saveState("Character scores rolled");
+    },
+    onJoin(partyId, details, logs) {
+      const tile = session.positionOf(partyId);
+      const pc = { id: `session-${crypto.randomUUID()}`, type: "pc", ...details };
+      if (playerView || !session.addMarker(pc, tile, partyId)) return false;
+      for (const { label, result } of logs) session.logRoll(`${pc.name} · ${label}`, result);
+      setMoving(undefined);
+      selectLocation(tile, partyId);
+      saveState(`${pc.name} joined ${session.marker(partyId).name}`);
+      return true;
+    }
+  });
+}
+
+async function openCharacterRoller(partyId) {
+  const currentSession = session;
+  const currentLoad = pendingLoad;
+  try {
+    const roller = await getCharacterRoller();
+    if (session !== currentSession || pendingLoad !== currentLoad ||
+        playerView || !settingControls.goldBoxCharacterCreation.checked) return;
+
+    const party = session.marker(partyId);
+    if (party?.type === "party" && !party.fixed && session.isExplored(session.positionOf(partyId))) {
+      roller.open(party);
+    }
+  } catch {
+    if (session === currentSession && pendingLoad === currentLoad &&
+        !playerView && settingControls.goldBoxCharacterCreation.checked) {
+      ui.status.textContent = "Could not load character creation. Try again or reload the page.";
+    }
   }
-});
+}
 
 function updateHistoryControls() {
   ui.undo.disabled = !session.canUndo;
@@ -488,7 +513,7 @@ function markerCommands(entity) {
       }
     }));
     if (settingControls.goldBoxCharacterCreation.checked) {
-      detach.push({ label: "Roll a character", run: () => characterRoller.open(entity) });
+      detach.push({ label: "Roll a character", run: () => openCharacterRoller(entity.id) });
     }
     return detach;
   }

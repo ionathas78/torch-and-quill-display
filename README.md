@@ -14,6 +14,19 @@ From the repository root, run `python3 -m http.server 8000` and open [localhost:
 - **Undo** and **Redo** step through the saved change log. A continuous edit in the notes field counts as one change. A new edit after Undo replaces the forward entries. The log and its current position survive reloads on the same browser. If an adventure revision invalidates a history entry, Undo and Redo mark and skip it, then continue to the next usable entry. The status reports any skipped entries. **Session recap** copies the timeline of Party moves and GM tile reveals through the current Undo/Redo position. It is available in GM view. **Restore Fog** restores starting visibility. **Clear Tokens and Flags** clears movable markers, including pins and stickers, and keeps fixed landmarks. **Reset GM Notes** clears notes independently. All three can be undone.
 - Fog, marker additions and removals, locations, and notes autosave in the current browser, separately for each manifest URL and adventure ID.
 
+## Where the code lives
+
+Start with [index.html](index.html), which loads [engine.js](engine.js). The engine wires up UI events and coordinates switching adventures.
+
+| Responsibility | Files |
+| --- | --- |
+| Load and validate an adventure | [adventure-loader.js](adventure-loader.js) fetches the manifest. [adventure.js](adventure.js) validates it and resolves asset URLs. |
+| Run and save a session | [session.js](session.js) owns state and Undo/Redo. [rules.js](rules.js) handles exploration and encounter rules. [session-storage.js](session-storage.js) queues browser saves and handles recovery. |
+| Draw the map and work with markers | [map-view.js](map-view.js) renders the map. [inspector.js](inspector.js) shows details. [marker-editor.js](marker-editor.js) handles marker edits. |
+| Roll a Gold Box character | [character-roller.js](character-roller.js) loads when the GM chooses **Roll a character**. [character-rules.js](character-rules.js) handles eligibility and stats. [character-buildout.js](character-buildout.js) handles gear, spellbooks, and secondary items. |
+
+Use plain relative `.js` paths for module imports so different callers share the same browser module. The HTML entry script carries the release query string.
+
 ## Load a separate adventure
 
 Enter its hosted manifest in **Adventure manifest**, or link directly to the engine with a URL-encoded `?adventure=...` parameter. The host must allow cross-origin manifest requests when the engine and manifest have different origins.

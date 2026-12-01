@@ -1,4 +1,4 @@
-import { readAdventure, webURL } from "./adventure.js?v=exit-scenes";
+import { readAdventure, webURL } from "./adventure.js";
 
 export async function loadAdventureManifest(input, baseURL, signal) {
   const url = webURL(input, baseURL);

@@ -1,4 +1,4 @@
-import { isEgressMarker, marker, trapFields, trapStates } from "./adventure.js?v=gm-events";
+import { isEgressMarker, marker, trapFields, trapStates } from "./adventure.js";
 
 function updateImageVisibility(image) {
   image.hidden = !image.complete || image.naturalWidth === 0;

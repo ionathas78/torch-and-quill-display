@@ -1,10 +1,10 @@
-import { webURL } from "./adventure.js?v=exit-scenes";
+import { webURL } from "./adventure.js";
 import { rollDice } from "./event-data.js";
-import { rollStartingGear, rollStartingSecondary, rollStartingSpellbook, weaponDamageCode } from "./character-buildout.js?v=character-buildout";
+import { rollStartingGear, rollStartingSecondary, rollStartingSpellbook, weaponDamageCode } from "./character-buildout.js";
 import {
   abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet,
   startingHitPoints, startingSpellcasting
-} from "./character-rules.js?v=character-record";
+} from "./character-rules.js";
 
 function fillChoices(select, placeholder, choices, preferred) {
   select.replaceChildren(new Option(placeholder, ""));

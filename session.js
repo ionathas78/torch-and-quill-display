@@ -1,6 +1,6 @@
 import { eventFields, validEventFields } from "./event-data.js";
-import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js?v=exit-scenes";
-import { discoveredRoutes, entryTraps, linkIsOpen, shadowTiles, tilePresentation, trapsAt } from "./rules.js?v=adventure-flow";
+import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
+import { discoveredRoutes, entryTraps, linkIsOpen, shadowTiles, tilePresentation, trapsAt } from "./rules.js";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];

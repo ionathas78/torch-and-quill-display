@@ -1,4 +1,4 @@
-import { trapFields } from "./adventure.js?v=dungeon-flags";
+import { trapFields } from "./adventure.js";
 
 function matchesFlag(flags, condition) {
   return flags[condition.flag] === condition.value;
