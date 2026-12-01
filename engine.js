@@ -1,4 +1,5 @@
-import { markerPortrait, readAdventure, trapFields, webURL } from "./adventure.js?v=exit-scenes";
+import { markerPortrait, trapFields } from "./adventure.js?v=exit-scenes";
+import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js?v=adventure-flow";
 import { eventFields, rollDice } from "./event-data.js";
 import { Session } from "./session.js?v=character-roller";
@@ -665,12 +666,7 @@ async function loadAdventure(input, remember = false) {
   pendingLoad = request;
   ui.status.textContent = "Loading adventure…";
   try {
-    const url = webURL(input, document.baseURI);
-    const response = await fetch(url, { signal: request.signal, cache: "no-cache" });
-    if (!response.ok) throw new Error(`Manifest request failed (HTTP ${response.status}).`);
-    const manifestURL = webURL(response.url, url);
-    manifestURL.hash = "";
-    const next = readAdventure(await response.json(), manifestURL);
+    const { adventure: next, manifestURL } = await loadAdventureManifest(input, document.baseURI, request.signal);
     while (sessionStore?.pending && !request.signal.aborted) await sessionStore.pending;
     if (request.signal.aborted) return;
 
