@@ -1,6 +1,7 @@
 import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
-import { discoveredRoutes, entryTraps, linkIsOpen, shadowTiles, tilePresentation, trapsAt } from "./rules.js";
+import { discoveredRoutes, linkIsOpen, shadowTiles, tilePresentation, trapsAt } from "./rules.js";
+import { Tile } from "./location.js";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
@@ -92,6 +93,7 @@ export class Session {
   #cursor = 0;
   #editingNote;
   #lastHistoryStep;
+  #lastLocationEvents = [];
 
   constructor(adventure, manifestURL, readSave) {
     this.#adventure = adventure;
@@ -171,6 +173,10 @@ export class Session {
     return this.#lastHistoryStep && { ...this.#lastHistoryStep };
   }
 
+  get lastLocationEvents() {
+    return this.#lastLocationEvents;
+  }
+
   serialize() {
     return JSON.stringify({
       ...this.#state,
@@ -183,6 +189,7 @@ export class Session {
       .filter(entry => !entry.inconsistent)
       .map(entry => entry.action)
       .filter(action => ["reveal-tile", "traverse-stairs", "exit-dungeon"].includes(action.type) ||
+        action.type === "teleport" || (action.type === "resolve-trap" && action.to) ||
         (action.type === "move-marker" && action.category === "party"))
       .map(action => ({ ...action }));
   }
@@ -191,10 +198,10 @@ export class Session {
     const entity = this.marker(id);
     const from = this.#state.positions[id];
     if (!entity || entity.fixed || from === destination || !this.isExplored(destination)) return undefined;
-    this.#recordChange({ type: "move-marker", marker: id, category: entity.type, name: entity.name, from, to: destination }, [
-      this.#change("positions", destination, id)
-    ]);
-    return entryTraps(destination, entity, this.markers(), this.#state.positions);
+    const { changes, events } = this.#relocation(from, destination, [entity], false);
+    this.#recordChange({ type: "move-marker", marker: id, category: entity.type, name: entity.name, from, to: destination },
+      changes, events);
+    return events[1].traps;
   }
 
   changeExploration(id, reveal) {
@@ -352,7 +359,7 @@ export class Session {
     const travelers = this.travelersAt(tile);
     this.#recordChange({ type: "exit-dungeon", tile, name: travelers.find(marker => marker.type === "party")?.name }, [
       this.#change("departed", [...this.#state.departed, ...travelers.map(entity => entity.id)])
-    ]);
+    ], [new Tile(tile).leave(travelers)]);
     return true;
   }
 
@@ -377,11 +384,12 @@ export class Session {
   traverseStairs(source, destination) {
     if (!this.stairDestinations(source).some(route => route.tile === destination)) return undefined;
     const travelers = this.travelersAt(source);
-    const changes = this.#teleportChanges(source, destination);
-    if (!changes?.length) return undefined;
+    const movement = this.#groupRelocation(source, destination, travelers);
+    if (!movement?.changes.length) return undefined;
+    const { changes, events } = movement;
     this.#recordChange({ type: "traverse-stairs", from: source, to: destination,
-      name: travelers.find(marker => marker.type === "party")?.name }, changes);
-    return entryTraps(destination, travelers[0], this.markers(), this.#state.positions);
+      name: travelers.find(marker => marker.type === "party")?.name }, changes, events);
+    return events[1].traps;
   }
 
   canTeleportTo(tile) {
@@ -389,19 +397,29 @@ export class Session {
       this.isExplored(tile) || this.shadowTiles().has(tile));
   }
 
-  #teleportChanges(source, destination) {
+  #relocation(source, destination, travelers, reveal) {
+    const changes = travelers.map(entity => this.#change("positions", destination, entity.id));
+    if (!travelers.length) return { changes, events: [] };
+    const departure = new Tile(source).leave(travelers);
+    const arrival = new Tile(destination).arrive(travelers, {
+      traps: this.trapsAt(destination, this.markers()),
+      reveal
+    });
+    if (arrival.reveal) changes.push(this.#change("revealed", [...this.#state.revealed, destination]));
+    return { changes, events: [departure, arrival] };
+  }
+
+  #groupRelocation(source, destination, travelers) {
     if (source === destination || !this.canTeleportTo(destination)) return undefined;
-    const changes = this.travelersAt(source).map(entity => this.#change("positions", destination, entity.id));
-    if (changes.length && !this.isExplored(destination)) {
-      changes.push(this.#change("revealed", [...this.#state.revealed, destination]));
-    }
-    return changes;
+    return this.#relocation(source, destination, travelers, !this.isExplored(destination));
   }
 
   teleport(source, destination) {
-    const changes = this.#teleportChanges(source, destination);
-    if (!changes?.length) return false;
-    this.#recordChange({ type: "teleport", tile: source, to: destination }, changes);
+    const travelers = this.travelersAt(source);
+    const movement = this.#groupRelocation(source, destination, travelers);
+    if (!movement?.changes.length) return false;
+    this.#recordChange({ type: "teleport", tile: source, from: source, to: destination,
+      name: travelers.find(marker => marker.type === "party")?.name }, movement.changes, movement.events);
     return true;
   }
 
@@ -410,11 +428,20 @@ export class Session {
     if (trap?.type !== "trap" || trapFields(trap).trapState !== "armed" ||
         !["disarmed", "sprung"].includes(status)) return false;
     const tile = this.positionOf(id);
-    const movement = status === "sprung" && destination ? this.#teleportChanges(tile, destination) : [];
-    if (!movement) return false;
-    this.#recordChange({ type: "resolve-trap", marker: id, tile }, [
-      this.#change("trapResolutions", status, id), ...movement
-    ]);
+    const action = { type: "resolve-trap", marker: id, tile };
+    const changes = [this.#change("trapResolutions", status, id)];
+    let events = [];
+    if (status === "sprung" && destination) {
+      const travelers = this.travelersAt(tile);
+      const movement = this.#groupRelocation(tile, destination, travelers);
+      if (!movement) return false;
+      if (movement.changes.length) {
+        Object.assign(action, { from: tile, to: destination, name: travelers.find(marker => marker.type === "party")?.name });
+        changes.push(...movement.changes);
+        events = movement.events;
+      }
+    }
+    this.#recordChange(action, changes, events);
     return true;
   }
 
@@ -546,6 +573,7 @@ export class Session {
   }
 
   #stepHistory(step) {
+    this.#lastLocationEvents = [];
     const undoing = step < 0;
     const direction = undoing ? "before" : "after";
     let skipped = 0;
@@ -804,7 +832,8 @@ export class Session {
     }
   }
 
-  #recordChange(action, changes) {
+  #recordChange(action, changes, locationEvents = []) {
+    this.#lastLocationEvents = locationEvents;
     this.#editingNote = undefined;
     this.#changeLog.splice(this.#cursor, this.#changeLog.length - this.#cursor, { action, changes });
     this.#applyChanges(changes, "after");

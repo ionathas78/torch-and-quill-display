@@ -2,9 +2,9 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js";
+import { Session } from "./session.js?v=location-events";
 import { SessionStorage } from "./session-storage.js";
-import { bindSessionRecap } from "./recap.js";
+import { bindSessionRecap } from "./recap.js?v=location-events";
 import { MapView } from "./map-view.js";
 import { MarkerEditor } from "./marker-editor.js";
 import { Inspector } from "./inspector.js";
@@ -336,14 +336,15 @@ function rewardText(entity) {
     entity.xp === undefined ? "" : `XP: ${entity.xp}`].filter(Boolean).join("\n");
 }
 
-function firstTravelerAt(tile) {
-  return session.travelersAt(tile)[0]?.id;
-}
-
-function destinationView(tile, traveler) {
+function showArrival() {
+  const arrival = session.lastLocationEvents.find(event => event.type === "arrive");
+  if (!arrival) return false;
+  const { locationId, travelers, traps } = arrival;
   setMoving(undefined);
-  selectFloor(adventure.tiles.get(tile).floorId);
-  selectLocation(tile, traveler);
+  selectFloor(adventure.tiles.get(locationId).floorId);
+  selectLocation(locationId, travelers[0]);
+  showEntryTrapAlert(traps);
+  return true;
 }
 
 function openTeleport(source, marker) {
@@ -353,13 +354,12 @@ function openTeleport(source, marker) {
     destination: { source, tile: marker?.destination },
     actions: [{ label: "Teleport", run() {
       const tile = ui["event-destination"].value;
-      const traveler = firstTravelerAt(source);
       if (!session.teleport(source, tile)) {
         ui["event-roll"].textContent = "Choose a different destination with Party or PC markers at the source.";
         return;
       }
       ui["event-dialog"].close();
-      destinationView(tile, traveler);
+      showArrival();
       saveState("Party and PCs teleported");
     } }]
   });
@@ -389,13 +389,11 @@ function openTrap(entity, disarm) {
     text: [entity.trigger, `Resolution difficulty: ${entity.resolutionDC ?? "GM decides"}`].filter(Boolean).join("\n\n"),
     dice: entity.dice,
     actions: [{ label: "Show Effect", run() {
-      const traveler = firstTravelerAt(tile);
       if (!session.resolveTrap(entity.id, "sprung", entity.destination)) {
         ui["event-roll"].textContent = "The trap is resolved already or its destination is unavailable.";
         return;
       }
-      if (entity.destination && traveler) destinationView(entity.destination, traveler);
-      else inspectMarker(tile, entity.id);
+      if (!showArrival()) inspectMarker(tile, entity.id);
       saveState("Trap triggered");
       showEvent(entity.name, {
         text: entity.effect || entity.description || "Resolve the effect at the table.",
@@ -441,11 +439,8 @@ function showAdventureSequence(sequence, finishLabel) {
 }
 
 function useStairs(source, destination) {
-  const traveler = firstTravelerAt(source);
-  const traps = session.traverseStairs(source, destination);
-  if (!traps) return;
-  destinationView(destination, traveler);
-  showEntryTrapAlert(traps);
+  if (!session.traverseStairs(source, destination)) return;
+  showArrival();
   saveState("Party took the stairs");
 }
 
@@ -576,7 +571,7 @@ function showTileActions(id, clickedEntity) {
     for (const entity of markers.filter(entity => !entity.fixed && session.positionOf(entity.id) !== id)) {
       addAction(`Move ${entity.name} here`, () => moveHere(entity.id, id));
     }
-    if (firstTravelerAt(id)) addAction("Teleport party and PCs", () => openTeleport(id));
+    if (session.travelersAt(id).length) addAction("Teleport party and PCs", () => openTeleport(id));
     const flags = session.flags;
     for (const action of adventure.tiles.get(id).flagActions) {
       const label = flags[action.flag] ? action.activeLabel : action.label;

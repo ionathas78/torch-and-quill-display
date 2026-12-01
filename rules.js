@@ -1,5 +1,3 @@
-import { trapFields } from "./adventure.js";
-
 function matchesFlag(flags, condition) {
   return flags[condition.flag] === condition.value;
 }
@@ -54,11 +52,6 @@ export function shadowTiles(adventure, state) {
 
 export function trapsAt(tile, entities, positions) {
   return entities.filter(entity => entity.type === "trap" && positions[entity.id] === tile);
-}
-
-export function entryTraps(tile, entity, entities, positions) {
-  if (entity.type !== "party" && entity.type !== "pc") return [];
-  return trapsAt(tile, entities, positions).filter(trap => trapFields(trap).trapState === "armed");
 }
 
 const wanderingSuggestions = [

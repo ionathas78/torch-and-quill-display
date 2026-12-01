@@ -13,8 +13,10 @@ export function formatSessionRecap(adventure, actions) {
     if (action.type === "reveal-tile") text = `Revealed ${locationName(adventure, action.tile)}.`;
     else if (action.type === "exit-dungeon") text = `${name} exited at ${locationName(adventure, action.tile)}.`;
     else {
-      const verb = action.type === "traverse-stairs" ? "took the stairs" : "moved";
-      text = `${name} ${verb} from ${locationName(adventure, action.from)} to ${locationName(adventure, action.to)}.`;
+      const verb = action.type === "traverse-stairs" ? "took the stairs"
+        : action.type === "resolve-trap" ? "was teleported by a trap"
+        : action.type === "teleport" ? "teleported" : "moved";
+      text = `${name} ${verb} from ${locationName(adventure, action.from ?? action.tile)} to ${locationName(adventure, action.to)}.`;
     }
     return `${index + 1}. ${text}`;
   });

@@ -126,6 +126,11 @@ test("stair commands follow their links, reveal arrivals and move the whole grou
   assert.equal(session.addMarker({ id: "pc", type: "pc", name: "Scout", description: "", image: null }, "west-stairs"), true);
   assert.deepEqual(session.stairDestinations("west-stairs"), [{ tile: "cellar-stairs", direction: "down", floor: "Cellar" }]);
   assert.deepEqual(session.traverseStairs("west-stairs", "cellar-stairs"), []);
+  assert.deepEqual(session.lastLocationEvents.map(({ type, locationId, travelers }) =>
+    [type, locationId, travelers]), [
+    ["leave", "west-stairs", ["party", "pc"]],
+    ["arrive", "cellar-stairs", ["party", "pc"]]
+  ]);
   assert.equal(session.positionOf("party"), "cellar-stairs");
   assert.equal(session.positionOf("pc"), "cellar-stairs");
   assert.equal(session.isExplored("cellar-stairs"), true);
@@ -322,4 +327,48 @@ test("restart recovers PCs folded by the old restart without reviving manually d
   assert.equal(restored.detachPC("party", "scout"), true);
   assert.equal(restored.noteFor("scout"), "Kept in the old save");
   assert.equal(restored.marker("deleted"), undefined);
+});
+
+test("group teleport emits one departure and one arrival, with one warning per armed trap", () => {
+  const session = freshSession();
+  for (const id of ["scout", "guide"]) {
+    assert.equal(session.addMarker({ id, type: "pc", name: id, description: "", image: null }, "entry"), true);
+  }
+  assert.equal(session.addMarker({ id: "silent-trap", type: "trap", name: "Silent trap", description: "",
+    image: null, trapState: "disarmed" }, "east-stairs"), true);
+  assert.equal(session.teleport("entry", "east-stairs"), true);
+  const [departure, arrival] = session.lastLocationEvents;
+  assert.deepEqual(departure, {
+    type: "leave", locationId: "entry", travelers: ["party", "scout", "guide"]
+  });
+  assert.equal(arrival.type, "arrive");
+  assert.equal(arrival.locationId, "east-stairs");
+  assert.deepEqual(arrival.travelers, departure.travelers);
+  assert.equal(arrival.reveal, true);
+  assert.deepEqual(arrival.traps.map(trap => trap.id), ["stair-trap"]);
+  assert.deepEqual(session.explorationActions().at(-1), {
+    type: "teleport", tile: "entry", from: "entry", to: "east-stairs", name: "The Fellowship"
+  });
+  assert.equal(session.undo(), true);
+  assert.deepEqual(session.lastLocationEvents, []);
+  assert.equal(session.isExplored("east-stairs"), false);
+  for (const id of departure.travelers) assert.equal(session.positionOf(id), "entry");
+  assert.equal(session.redo(), true);
+  assert.deepEqual(session.lastLocationEvents, []);
+  for (const id of departure.travelers) assert.equal(session.positionOf(id), "east-stairs");
+});
+
+test("walking and exiting publish the matching location events", () => {
+  const session = freshSession();
+  session.changeExploration("east-stairs", true);
+  assert.deepEqual(session.moveMarker("party", "east-stairs").map(trap => trap.id), ["stair-trap"]);
+  assert.deepEqual(session.lastLocationEvents.map(event => [event.type, event.locationId]),
+    [["leave", "entry"], ["arrive", "east-stairs"]]);
+  assert.equal(session.lastLocationEvents[1].reveal, false);
+  assert.equal(session.resolveTrap("stair-trap", "sprung", "entry"), true);
+  assert.deepEqual(session.lastLocationEvents.map(event => [event.type, event.locationId]),
+    [["leave", "east-stairs"], ["arrive", "entry"]]);
+  assert.equal(session.explorationActions().at(-1).type, "resolve-trap");
+  assert.equal(session.exitDungeon("entry"), true);
+  assert.deepEqual(session.lastLocationEvents, [{ type: "leave", locationId: "entry", travelers: ["party"] }]);
 });
