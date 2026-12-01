@@ -24,6 +24,8 @@ export class CharacterRoller {
   #onRoll;
   #onJoin;
   #partyId;
+  #drafts = new Map();
+  #rollMethod;
   #rolled = [];
   #assignment = [];
 
@@ -34,6 +36,7 @@ export class CharacterRoller {
     this.#onJoin = onJoin;
     const ui = this.#ui;
     ui["character-cancel"].addEventListener("click", () => dialog.close());
+    ui["character-start-over"].addEventListener("click", () => this.#resetDraft());
     ui["character-roll"].addEventListener("click", () => this.#roll());
     ui["character-method"].addEventListener("change", () => this.#updateRollControls());
     ui["character-race"].addEventListener("change", () => this.#refreshChoices());
@@ -50,22 +53,68 @@ export class CharacterRoller {
     });
   }
 
+  hasDraft(partyId) {
+    return this.#partyId === partyId || this.#drafts.has(partyId);
+  }
+
+  clearDrafts() {
+    this.#partyId = undefined;
+    this.#drafts.clear();
+  }
+
   open(party) {
+    if (this.#partyId !== party.id) {
+      const ui = this.#ui;
+      if (this.#partyId !== undefined) {
+        this.#drafts.set(this.#partyId, {
+          rolled: this.#rolled,
+          assignment: this.#assignment,
+          rollMethod: this.#rollMethod,
+          method: ui["character-method"].value,
+          name: ui["character-name"].value,
+          image: ui["character-image"].value,
+          race: ui["character-race"].value,
+          chosenClass: ui["character-class"].value
+        });
+      }
+
+      this.#partyId = party.id;
+      const draft = this.#drafts.get(party.id);
+      this.#drafts.delete(party.id);
+      this.#resetDraft();
+      if (draft) {
+        this.#rolled = draft.rolled;
+        this.#assignment = draft.assignment;
+        this.#rollMethod = draft.rollMethod;
+        ui["character-method"].value = draft.method;
+        ui["character-name"].value = draft.name;
+        ui["character-image"].value = draft.image;
+        this.#updatePortrait();
+        this.#updateRollControls();
+        if (this.#rolled.length) this.#showRolledScores(draft.race, draft.chosenClass);
+      }
+    }
+
+    this.#ui["character-party"].textContent = party.name;
+    this.#dialog.showModal();
+  }
+
+  #resetDraft() {
     const ui = this.#ui;
-    this.#partyId = party.id;
     this.#rolled = [];
     this.#assignment = [];
+    this.#rollMethod = undefined;
     ui["character-form"].reset();
+    ui["character-race"].value = "";
+    ui["character-class"].value = "";
     ui["character-name"].setCustomValidity("");
     ui["character-image"].setCustomValidity("");
-    ui["character-party"].textContent = party.name;
     this.#updatePortrait();
     ui["character-scores"].hidden = true;
     ui["character-result"].textContent = "";
     ui["character-choices"].hidden = true;
     ui["character-join"].disabled = true;
     this.#updateRollControls();
-    this.#dialog.showModal();
   }
 
   #updateRollControls() {
@@ -78,17 +127,23 @@ export class CharacterRoller {
 
   #roll() {
     const method = this.#ui["character-method"].value;
+    this.#rollMethod = method;
     this.#rolled = rollAbilitySet(method);
     this.#assignment = this.#rolled.map((_, index) => index);
     const notation = method === "I" ? "3d6 in order" : "4d6, drop lowest";
     const results = this.#rolled.map(({ rolls, score }) => `[${rolls.join(", ")}] → ${score}`).join(" · ");
     this.#onRoll("Character ability scores", `Method ${method} · ${notation} · ${results}`);
-    this.#ui["character-result"].textContent = `Method ${method} · ${notation}`;
+    this.#showRolledScores();
+    this.#updateRollControls();
+  }
+
+  #showRolledScores(race, chosenClass) {
+    const method = this.#rollMethod;
+    this.#ui["character-result"].textContent = method === "I" ? "Method I · 3d6 in order" : "Method V · 4d6, drop lowest";
     this.#ui["character-choices"].hidden = false;
     this.#ui["character-scores"].hidden = false;
     this.#renderScores(method);
-    this.#updateRollControls();
-    this.#refreshChoices();
+    this.#refreshChoices(race, chosenClass);
   }
 
   #renderScores(method) {
@@ -115,7 +170,7 @@ export class CharacterRoller {
         select.id = `character-score-${key}`;
         name.htmlFor = select.id;
         this.#rolled.forEach(({ score }, slot) => select.add(new Option(`${score} · #${slot + 1}`, slot)));
-        select.value = index;
+        select.value = this.#assignment[index];
         select.addEventListener("change", () => {
           const slot = Number(select.value);
           const other = this.#assignment.indexOf(slot);
@@ -136,15 +191,15 @@ export class CharacterRoller {
     return Object.fromEntries(Object.keys(abilities).map((key, index) => [key, this.#rolled[this.#assignment[index]].score]));
   }
 
-  #refreshChoices() {
+  #refreshChoices(preferredRace, preferredClass) {
     const ui = this.#ui;
     const base = this.#baseScores();
     const race = ui["character-race"];
     const chosenClass = ui["character-class"];
-    fillChoices(race, "Choose a race", raceOptions(base), race.value || "Human");
+    fillChoices(race, "Choose a race", raceOptions(base), preferredRace ?? (race.value || "Human"));
     const scores = adjustedScores(base, race.value);
     const classes = classOptions(scores, race.value);
-    fillChoices(chosenClass, "Choose a class", classes, chosenClass.value);
+    fillChoices(chosenClass, "Choose a class", classes, preferredClass ?? chosenClass.value);
     chosenClass.disabled = !race.value;
     const hasEligibleClass = classes.some(({ missing, blockedByRace }) => !blockedByRace && !missing.length);
     for (const element of ui["character-scores"].querySelectorAll("[data-adjusted-ability]")) {
@@ -230,6 +285,7 @@ export class CharacterRoller {
       ui["character-feedback"].textContent = "This Party token is unavailable.";
       return;
     }
+    this.#partyId = undefined;
     this.#dialog.close();
   }
 }

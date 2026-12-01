@@ -68,10 +68,11 @@ const inspector = new Inspector(ui.inspector, {
 });
 
 let characterRoller;
+ui["character-roller"].addEventListener("close", updateInspector);
 
 async function getCharacterRoller() {
   if (characterRoller) return characterRoller;
-  const { CharacterRoller } = await import("./character-roller.js");
+  const { CharacterRoller } = await import("./character-roller.js?v=character-drafts");
   return characterRoller ??= new CharacterRoller(ui["character-roller"], {
     onRoll(label, result) {
       session.logRoll(label, result);
@@ -513,7 +514,8 @@ function markerCommands(entity) {
       }
     }));
     if (settingControls.goldBoxCharacterCreation.checked) {
-      detach.push({ label: "Roll a character", run: () => openCharacterRoller(entity.id) });
+      const label = characterRoller?.hasDraft(entity.id) ? "Resume character" : "Roll a character";
+      detach.push({ label, run: () => openCharacterRoller(entity.id) });
     }
     return detach;
   }
@@ -698,6 +700,7 @@ async function loadAdventure(input, remember = false) {
     const nextStore = new SessionStorage();
     const nextSession = new Session(next, manifestURL.href, key => nextStore.read(key));
     closeAdventureDialogs();
+    characterRoller?.clearDrafts();
     adventure = next;
     session = nextSession;
     sessionStore = nextStore;

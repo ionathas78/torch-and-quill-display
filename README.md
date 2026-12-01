@@ -25,7 +25,7 @@ Start with [index.html](index.html), which loads [engine.js](engine.js). The eng
 | Draw the map and work with markers | [map-view.js](map-view.js) renders the map. [inspector.js](inspector.js) shows details. [marker-editor.js](marker-editor.js) handles marker edits. |
 | Roll a Gold Box character | [character-roller.js](character-roller.js) loads when the GM chooses **Roll a character**. [character-rules.js](character-rules.js) handles eligibility and stats. [character-buildout.js](character-buildout.js) handles gear, spellbooks, and secondary items. |
 
-Use plain relative `.js` paths for module imports so different callers share the same browser module. The HTML entry script carries the release query string.
+Use plain relative `.js` paths by default and keep one URL per module so different callers share the same browser module. The HTML entry script and the on-demand character roller use release query strings.
 
 ## Load a separate adventure
 
@@ -112,7 +112,7 @@ Select a PC token on the same tile as a Party token and choose **Rejoin Party**.
 
 ### AD&D 2e character roller
 
-Turn on **Gold Box Character Creation** in **Settings**. This browser-local setting is off by default. Select a Party token in GM view and choose **Roll a character** from the Inspector or action menu. Method V rolls 4d6 and drops the lowest die. Each score selector swaps two rolls so you can assign the six totals. Method I rolls 3d6 in ability order. The roller checks race requirements against the original scores, applies racial adjustments, then uses the adjusted scores to check class, multiclass, and specialist options. Qualifying warriors roll for exceptional Strength when they join.
+Turn on **Gold Box Character Creation** in **Settings**. This browser-local setting is off by default. Select a Party token in GM view and choose **Roll a character** from the Inspector or action menu. Method V rolls 4d6 and drops the lowest die. Each score selector swaps two rolls so you can assign the six totals. Method I rolls 3d6 in ability order. The roller checks race requirements against the original scores, applies racial adjustments, then uses the adjusted scores to check class, multiclass, and specialist options. Qualifying warriors roll for exceptional Strength when they join. Close the hall and choose **Resume character** to pick up that party’s draft, even if you turned the setting off in between. **Start over** clears that draft. Drafts live on the current page and clear when you load an adventure.
 
 Enter a character name and optionally a portrait URL. **Join the Party** saves the new PC’s race, class, level, ability scores, and hit points. The Recruitment Hall uses a house rule that grants maximum Hit Dice at level 1. Multiclass PCs average their class die maxima and round down before adding the Constitution adjustment. The record also lists first-level spells per day, including Wisdom bonuses for priests and a specialty slot for specialist wizards.
 
