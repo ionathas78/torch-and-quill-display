@@ -304,13 +304,15 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 }
 #character-preview { width: 100%; height: 100%; object-fit: cover; }
 #character-preview:not([hidden]) + span { display: none; }
+#character-sheet { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+#character-review-feedback:empty { display: none; }
 .recruitment-actions {
   justify-content: flex-end;
   border-top: 3px double var(--hall-frame);
   margin-top: .85rem;
   padding-top: .75rem;
 }
-#character-roller :is(#character-roll, #character-join) {
+#character-roller :is(#character-roll, #character-next, #character-join) {
   background: var(--hall-brass);
   color: #22202a;
   font-weight: 700;

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=starting-details">
-<script type="module" src="./engine.js?v=character-drafts"></script>
+<link rel="stylesheet" href="./style.css?v=character-review">
+<script type="module" src="./engine.js?v=character-review"></script>
 </head>
 <body>
 <header class="masthead">
@@ -159,7 +159,7 @@
         <h2 id="character-title">Recruitment Hall</h2>
         <p id="character-party"></p>
       </header>
-      <div class="recruitment-panels">
+      <div id="character-edit" class="recruitment-panels">
         <section class="recruitment-panel" aria-labelledby="character-abilities-title">
           <h3 id="character-abilities-title">Ability scores</h3>
           <label for="character-method">AD&amp;D 2e rolling method</label>
@@ -192,8 +192,16 @@
           <input id="character-image" type="url">
         </section>
       </div>
+      <section id="character-review" class="recruitment-panel" aria-labelledby="character-sheet-title" hidden>
+        <h3 id="character-sheet-title" tabindex="-1"></h3>
+        <p id="character-sheet" aria-live="polite"></p>
+        <p id="character-review-feedback" role="status"></p>
+      </section>
       <div class="tools recruitment-actions">
-        <button id="character-join" type="submit" disabled>Join the Party</button>
+        <button id="character-next" type="submit" disabled>Next</button>
+        <button id="character-back" type="button" hidden>Back</button>
+        <button id="character-reroll-gear" type="button" hidden>Reroll gear</button>
+        <button id="character-join" type="button" hidden>Join the Party</button>
         <button id="character-start-over" type="button">Start over</button>
         <button id="character-cancel" type="button">Close</button>
       </div>

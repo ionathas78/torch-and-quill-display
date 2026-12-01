@@ -72,17 +72,16 @@ ui["character-roller"].addEventListener("close", updateInspector);
 
 async function getCharacterRoller() {
   if (characterRoller) return characterRoller;
-  const { CharacterRoller } = await import("./character-roller.js?v=character-drafts");
+  const { CharacterRoller } = await import("./character-roller.js?v=character-review");
   return characterRoller ??= new CharacterRoller(ui["character-roller"], {
-    onRoll(label, result) {
-      session.logRoll(label, result);
-      saveState("Character scores rolled");
+    onRolls(logs, message) {
+      for (const { label, result } of logs) session.logRoll(label, result);
+      saveState(message);
     },
-    onJoin(partyId, details, logs) {
+    onJoin(partyId, details) {
       const tile = session.positionOf(partyId);
       const pc = { id: `session-${crypto.randomUUID()}`, type: "pc", ...details };
       if (playerView || !session.addMarker(pc, tile, partyId)) return false;
-      for (const { label, result } of logs) session.logRoll(`${pc.name} · ${label}`, result);
       setMoving(undefined);
       selectLocation(tile, partyId);
       saveState(`${pc.name} joined ${session.marker(partyId).name}`);
