@@ -1,4 +1,4 @@
-import { connectionKey } from "./connection.js";
+import { connectionKey, isPassableConnectionState } from "./connection.js";
 
 function matchesFlag(flags, condition) {
   return flags[condition.flag] === condition.value;
@@ -28,7 +28,7 @@ export function linkIsOpen(adventure, state, source, destination) {
 
 function physicalConnectionOpen(adventure, state, source, destination) {
   const id = connectionKey(source, destination);
-  return (state.connectionStates?.[id] ?? adventure.connections.get(id)?.state ?? "open") === "open";
+  return isPassableConnectionState(state.connectionStates?.[id] ?? adventure.connections.get(id)?.state ?? "open");
 }
 
 export function connectionDestinations(adventure, state, source) {

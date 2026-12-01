@@ -1,15 +1,33 @@
+const damageActions = { broken: "Break", shattered: "Shatter", removed: "Remove" };
+const forceActions = { bashed: "Bash open", ...damageActions };
+const passableStates = new Set(["open", "bashed", "broken", "shattered", "removed"]);
+
 const actions = {
   door: {
-    open: { closed: "Close" },
-    closed: { open: "Open", locked: "Lock", spiked: "Spike" },
-    locked: { closed: "Unlock" },
-    spiked: { closed: "Remove spike from" }
+    open: { closed: "Close", ...damageActions },
+    closed: { open: "Open", locked: "Lock", spiked: "Spike", ...forceActions },
+    locked: { closed: "Unlock", ...forceActions },
+    spiked: { closed: "Remove spike from", ...forceActions },
+    bashed: { closed: "Close", ...damageActions },
+    broken: { removed: "Remove" },
+    shattered: { removed: "Remove" },
+    removed: {}
   },
   passage: {
     open: { obstructed: "Obstruct" },
     obstructed: { open: "Clear obstruction from" }
   }
 };
+
+export function isPassableConnectionState(state) {
+  return passableStates.has(state);
+}
+
+export function connectionStateLabel(state) {
+  if (state === "bashed") return "bashed open";
+  if (state === "spiked") return "spiked shut";
+  return state;
+}
 
 export function connectionKey(a, b) {
   return JSON.stringify([a, b].sort());
@@ -33,8 +51,10 @@ export class Connection {
   }
 
   denial(state, conditionOpen = true) {
-    if (state === "open" && conditionOpen) return undefined;
-    return this.blockedReason ?? `${this.name ?? (this.kind === "door" ? "The door" : "The passage")} is ${state === "open" ? "blocked" : state === "spiked" ? "spiked shut" : state}.`;
+    const passable = isPassableConnectionState(state);
+    if (passable && conditionOpen) return undefined;
+    const name = this.name ?? (this.kind === "door" ? "The door" : "The passage");
+    return this.blockedReason ?? `${name} is ${passable ? "blocked" : connectionStateLabel(state)}.`;
   }
 }
 

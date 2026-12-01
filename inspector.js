@@ -1,3 +1,4 @@
+import { connectionStateLabel, isPassableConnectionState } from "./connection.js";
 import { isEgressMarker, marker, trapFields, trapStates } from "./adventure.js";
 
 function updateImageVisibility(image) {
@@ -67,8 +68,9 @@ export class Inspector {
     const ui = this.#ui;
     ui["location-exit-list"].replaceChildren(...exits.map(exit => {
       const item = document.createElement("li");
-      const state = exit.state === "spiked" ? "spiked shut" : exit.denied && exit.state === "open" ? "blocked" : exit.state;
-      item.textContent = `${exit.name} to ${exit.destinationName} · ${state}`;
+      const state = connectionStateLabel(exit.state);
+      const blocked = exit.denied && isPassableConnectionState(exit.state) ? " · blocked" : "";
+      item.textContent = `${exit.name} to ${exit.destinationName} · ${state}${blocked}`;
       return item;
     }));
     ui["location-exits"].hidden = !exits.length;

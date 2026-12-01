@@ -8,7 +8,7 @@ import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js";
 import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=connections";
+import { Inspector } from "./inspector.js?v=door-damage";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])

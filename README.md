@@ -160,7 +160,7 @@ The GM can right-click or hold an explored endpoint and choose **Reveal secret d
 
 ### Doors and passages
 
-Ordinary tile links are open passages. Use an optional top-level `connections` list to configure an existing link or a segment of a secret route. For example, `{ "between": ["hall", "vault"], "kind": "door", "name": "Iron door", "state": "locked" }`. The two endpoints share one state. A door can be `open`, `closed`, `locked`, or `spiked`. A passage can be `open` or `obstructed`. An optional `blockedReason` supplies the GM’s failed-travel message. Secret routes still use `secrets` for discovery.
+Ordinary tile links are open passages. Use an optional top-level `connections` list to configure an existing link or a segment of a secret route. For example, `{ "between": ["hall", "vault"], "kind": "door", "name": "Iron door", "state": "locked" }`. The two endpoints share one state. A door can be `open`, `closed`, `locked`, `spiked`, `bashed`, `broken`, `shattered`, or `removed`. The last four states let travelers pass. A bashed-open door can still be closed. Broken and shattered doors can be removed, and a removed door has no door actions. A passage can be `open` or `obstructed`. An optional `blockedReason` supplies the GM’s failed-travel message. Secret routes still use `secrets` for discovery.
 
 The Inspector combines authored room prose with current occupants in GM view and known exits. Open the tile’s action menu to change a connection’s state or travel through it with the Party and detached PCs on that tile. Changes support Undo and Redo. **Move [entity] here** remains a GM repositioning command.
 

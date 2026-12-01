@@ -75,3 +75,33 @@ test("connection overrides reject unknown links, duplicates, and incompatible st
   invalid.connections[0] = { between: ["hall", "vault"], kind: "passage", state: "spiked" };
   assert.throws(() => makeSession(invalid), /Invalid state/);
 });
+
+test("forced-open and damaged doors allow passage and survive reload and Undo", () => {
+  for (const state of ["bashed", "broken", "shattered", "removed"]) {
+    const session = makeSession();
+    assert.equal(session.changeConnection("hall", "vault", state), true);
+    const restored = makeSession(fixture(), session.serialize());
+    const [door] = restored.connectionsAt("hall");
+    assert.equal(door.state, state);
+    assert.equal(door.denied, undefined);
+    assert.equal(restored.shadowTiles().has("vault"), true);
+    assert.equal(restored.tile("vault").travelThrough(restored.travelActorsAt("hall")).ok, true);
+    assert.equal(restored.positionOf("party"), "vault");
+    assert.equal(restored.changeConnection("vault", "hall", "closed"), state === "bashed");
+    if (state === "removed") assert.deepEqual(door.actions, []);
+    if (state === "bashed") assert.equal(restored.undo(), true);
+    assert.equal(restored.undo(), true);
+    assert.equal(restored.undo(), true);
+    assert.equal(restored.connectionsAt("hall")[0].state, "locked");
+  }
+});
+
+test("a flag-gated route stays blocked after a door is shattered", () => {
+  const data = fixture();
+  data.flags = { barrier_lifted: false };
+  data.conditionalLinks = [{ between: ["hall", "vault"], flag: "barrier_lifted", value: true }];
+  const session = makeSession(data);
+  assert.equal(session.changeConnection("hall", "vault", "shattered"), true);
+  assert.equal(session.shadowTiles().has("vault"), false);
+  assert.equal(session.tile("vault").travelThrough(session.travelActorsAt("hall")).ok, false);
+});
