@@ -30,11 +30,6 @@ const priestWeapons = {
 const thiefWeapons = ["Club", "Dagger", "Dart", "Long sword", "Short bow", "Short sword", "Sling", "Staff"];
 const wizardWeapons = ["Dagger", "Dart", "Sling", "Staff"];
 
-const thiefExpendables = [
-  "Vial of aniseed", "Bag of marbles", "Packet of dog pepper", "Vial of catstink",
-  "Vial of weaponblack", "Block of wax"
-].map(name => ({ name }));
-
 function weaponDescription(weapon) {
   const { name, ammunition } = weapon;
   return ammunition ? `${name} with ${ammunition.quantity} ${ammunition.name}` : name;
@@ -103,32 +98,6 @@ function pick(options, label, results, random) {
   return selection;
 }
 
-export function rollSecondaryGear(table, chosenClass, race, primaryName, random) {
-  const primary = weaponList[primaryName];
-  const results = [];
-  if (table === "Thief") {
-    const { total } = rollDice("d2", random);
-    results.push(`Thief secondary d2 = ${total} → ${total === 1 ? "expendable" : "weapon"}`);
-    if (total === 1) {
-      const { name } = pick(thiefExpendables, "Thief expendable", results, random);
-      return { name, quantity: 1, result: results.join(" · ") };
-    }
-  }
-
-  const alternatives = availableWeapons(chosenClass.split("/"), isSmallRace(race)).filter(weapon => weapon.name !== primaryName);
-  let options;
-  if (primary.melee) {
-    options = alternatives.filter(weapon => weapon.missile || weapon.thrown ||
-      (weapon.melee && weapon.size === "S" && primary.size !== "S"));
-  } else {
-    const melee = alternatives.filter(weapon => weapon.melee);
-    const lightMelee = melee.filter(weapon => weapon.size === "S");
-    options = lightMelee.length ? lightMelee : melee.filter(weapon => weapon.size === "M");
-  }
-  const weapon = pick(options, "Secondary weapon", results, random);
-  return { name: weaponDescription(weapon), weaponName: weapon.name, result: results.join(" · ") };
-}
-
 function armorOptions(components, wizard, shieldPossible) {
   const has = name => components.includes(name);
   // Give multiclass wizards gear they can cast in and thieves gear they can use their skills in.
@@ -185,4 +154,167 @@ export function rollStartingGear(chosenClass, race, scores, exceptionalStrength,
     ac, shield: armor.shield === true, thac0, melee, ranged,
     result: results.join(" · ")
   };
+}
+
+// First-level wizard spells from the AD&D 2e Player's Handbook, Appendix 3.
+const spellSchools = {
+  Abjuration: ["Protection from Evil"],
+  Alteration: [
+    "Affect Normal Fires", "Burning Hands", "Color Spray", "Comprehend Languages", "Dancing Lights",
+    "Enlarge", "Erase", "Feather Fall", "Gaze Reflection", "Hold Portal", "Jump", "Light", "Mending",
+    "Message", "Shocking Grasp", "Spider Climb", "Wizard Mark"
+  ],
+  Conjuration: ["Armor", "Find Familiar", "Grease", "Mount", "Unseen Servant"],
+  Divination: ["Detect Magic", "Identify", "Read Magic"],
+  Enchantment: ["Charm Person", "Friends", "Hypnotism", "Sleep", "Taunt"],
+  Evocation: ["Magic Missile", "Shield", "Tenser’s Floating Disc", "Wall of Fog"],
+  Illusion: ["Audible Glamer", "Change Self", "Nystul’s Magical Aura", "Phantasmal Force", "Spook", "Ventriloquism"],
+  Necromancy: ["Chill Touch"]
+};
+
+const firstLevel = [
+  ...Object.entries(spellSchools).flatMap(([school, names]) => names.map(name => ({ name, schools: [school] }))),
+  { name: "Alarm", schools: ["Abjuration", "Evocation"] },
+  { name: "Cantrip", schools: [] },
+  { name: "Detect Undead", schools: ["Divination", "Necromancy"] }
+];
+
+const specialties = {
+  Abjurer: { school: "Abjuration", opposed: ["Alteration", "Illusion"] },
+  Conjurer: { school: "Conjuration", opposed: ["Evocation"] },
+  Diviner: { school: "Divination", opposed: ["Conjuration"] },
+  Enchanter: { school: "Enchantment", opposed: ["Evocation", "Necromancy"] },
+  Illusionist: { school: "Illusion", opposed: ["Necromancy", "Evocation", "Abjuration"] },
+  Invoker: { school: "Evocation", opposed: ["Enchantment", "Conjuration"] },
+  Necromancer: { school: "Necromancy", opposed: ["Illusion", "Enchantment"] },
+  Transmuter: { school: "Alteration", opposed: ["Abjuration", "Necromancy"] }
+};
+
+function firstLevelSpellsFor(wizard) {
+  const specialty = specialties[wizard];
+  return firstLevel.filter(({ schools }) =>
+    !specialty || !schools.length || schools.some(school => !specialty.opposed.includes(school)));
+}
+
+// PHB Table 4, Intelligence 9–19. A rolled PC cannot start above 19.
+const spellLimits = [6, 7, 7, 7, 9, 9, 11, 11, 14, 18, Infinity];
+const learnChances = [35, 40, 45, 50, 55, 60, 65, 70, 75, 85, 95];
+
+// DMG Chapter 7, Player/DM Collaboration. The Complete Wizard's Handbook
+// allows diviners to use lesser divination for their specialization benefits.
+export function rollStartingSpellbook(wizard, intelligence, random = Math.random) {
+  const { rolls, total } = rollDice("3d4", random);
+  const limit = Math.min(total, spellLimits[intelligence - 9]);
+  const specialty = specialties[wizard];
+  const spells = ["Read Magic", "Detect Magic"];
+  const pool = firstLevelSpellsFor(wizard).filter(({ name }) => !spells.includes(name));
+  const results = [`3d4 [${rolls.join(", ")}] = ${total} · target ${limit} including Read Magic and Detect Magic`];
+
+  function draw(options) {
+    const count = options.length;
+    const index = count === 1 ? 1 : rollDice(`d${count}`, random).total;
+    const spell = options[index - 1];
+    pool.splice(pool.indexOf(spell), 1);
+    return { spell, selection: count === 1 ? spell.name : `d${count} = ${index} → ${spell.name}` };
+  }
+
+  if (specialty) {
+    const { spell, selection } = draw(pool.filter(candidate => candidate.schools.includes(specialty.school)));
+    spells.push(spell.name);
+    results.push(`${selection} (specialty spell)`);
+  }
+
+  while (spells.length < limit && pool.length) {
+    const { spell, selection } = draw(pool);
+    if (!specialty) {
+      spells.push(spell.name);
+      results.push(selection);
+      continue;
+    }
+    const chance = learnChances[intelligence - 9] + (spell.schools.includes(specialty.school) ? 15 : -15);
+    const check = rollDice("d100", random).total;
+    const learned = check <= chance;
+    if (learned) spells.push(spell.name);
+    results.push(`${selection} · d100 = ${check} vs ${Math.min(chance, 100)}% · ${learned ? "learned" : "failed"}`);
+  }
+
+  return { spells, result: results.join(" | ") };
+}
+
+// Secondary items, including multiclass table selection.
+const wizardScrolls = [
+  "Magic Missile", "Burning Hands", "Sleep", "Grease", "Color Spray",
+  "Spook", "Phantasmal Force", "Wall of Fog", "Shield", "Protection from Evil"
+];
+
+const clericItems = [
+  "Vial of holy water", "Potion of healing", "Priest scroll of Bless",
+  "Priest scroll of Command", "Priest scroll of Cure Light Wounds",
+  "Priest scroll of Protection from Evil"
+];
+
+const bardItems = [
+  "Potion of healing", "Potion of climbing", "Potion of invisibility",
+  "Potion of levitation", "Potion of water breathing", "Potion of ventriloquism"
+];
+
+const thiefExpendables = [
+  "Vial of aniseed", "Bag of marbles", "Packet of dog pepper", "Vial of catstink",
+  "Vial of weaponblack", "Block of wax"
+].map(name => ({ name }));
+
+function rollSecondaryGear(table, chosenClass, race, primaryName, random) {
+  const primary = weaponList[primaryName];
+  const results = [];
+  if (table === "Thief") {
+    const { total } = rollDice("d2", random);
+    results.push(`Thief secondary d2 = ${total} → ${total === 1 ? "expendable" : "weapon"}`);
+    if (total === 1) {
+      const { name } = pick(thiefExpendables, "Thief expendable", results, random);
+      return { name, quantity: 1, result: results.join(" · ") };
+    }
+  }
+
+  const alternatives = availableWeapons(chosenClass.split("/"), isSmallRace(race)).filter(weapon => weapon.name !== primaryName);
+  let options;
+  if (primary.melee) {
+    options = alternatives.filter(weapon => weapon.missile || weapon.thrown ||
+      (weapon.melee && weapon.size === "S" && primary.size !== "S"));
+  } else {
+    const melee = alternatives.filter(weapon => weapon.melee);
+    const lightMelee = melee.filter(weapon => weapon.size === "S");
+    options = lightMelee.length ? lightMelee : melee.filter(weapon => weapon.size === "M");
+  }
+  const weapon = pick(options, "Secondary weapon", results, random);
+  return { name: weaponDescription(weapon), weaponName: weapon.name, result: results.join(" · ") };
+}
+
+function rollStartingConsumable(table, wizard, random) {
+  let options;
+  if (table === wizard) {
+    const allowed = new Set(firstLevelSpellsFor(wizard).map(({ name }) => name));
+    options = wizardScrolls.filter(spell => allowed.has(spell))
+      .map(spell => `Wizard scroll of ${spell} (deciphered)`);
+  } else {
+    options = table === "Cleric" ? clericItems : bardItems;
+  }
+  const code = `d${options.length}`;
+  const { total } = rollDice(code, random);
+  const name = options[total - 1];
+  return { name, quantity: 1, result: `${code} = ${total} → ${name} ×1` };
+}
+
+export function rollStartingSecondary(chosenClass, race, primaryName, wizard, random = Math.random) {
+  const tables = chosenClass.split("/").filter(component =>
+    component === wizard || ["Fighter", "Thief", "Cleric", "Bard"].includes(component));
+  if (!tables.length) return undefined;
+
+  const code = `d${tables.length}`;
+  const choice = tables.length > 1 ? rollDice(code, random).total : 1;
+  const table = tables[choice - 1];
+  const item = table === "Fighter" || table === "Thief"
+    ? rollSecondaryGear(table, chosenClass, race, primaryName, random)
+    : rollStartingConsumable(table, wizard, random);
+  if (tables.length > 1) item.result = `Class table ${code} = ${choice} → ${table} · ${item.result}`;
+  return item;
 }

@@ -3,9 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { readAdventure } from "../adventure.js";
 import { adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet, startingHitPoints, startingSpellcasting } from "../character-rules.js";
-import { rollStartingSecondary } from "../starting-consumables.js";
-import { rollStartingGear, weaponDamageCode } from "../starting-gear.js";
-import { rollStartingSpellbook } from "../starting-spells.js";
+import { rollStartingGear, rollStartingSecondary, rollStartingSpellbook, weaponDamageCode } from "../character-buildout.js";
 import { Session } from "../session.js";
 
 const blocked = (choices, name) => choices.find(option => option.name === name)?.blockedByRace;

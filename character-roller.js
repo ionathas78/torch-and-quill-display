@@ -1,8 +1,6 @@
 import { webURL } from "./adventure.js?v=exit-scenes";
 import { rollDice } from "./event-data.js";
-import { rollStartingGear, weaponDamageCode } from "./starting-gear.js?v=plain-item";
-import { rollStartingSpellbook } from "./starting-spells.js?v=starting-consumables";
-import { rollStartingSecondary } from "./starting-consumables.js?v=plain-item";
+import { rollStartingGear, rollStartingSecondary, rollStartingSpellbook, weaponDamageCode } from "./character-buildout.js?v=character-buildout";
 import {
   abilities, adjustedScores, classOptions, qualifiesForExceptionalStrength, raceOptions, rollAbilitySet,
   startingHitPoints, startingSpellcasting
