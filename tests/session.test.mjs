@@ -47,6 +47,46 @@ test("a version 2 save made before Session can replay the same movement entry", 
   assert.deepEqual(JSON.parse(session.serialize()).changeLog.entries, oldLog);
 });
 
+test("a version 1 grid save is read from the legacy key and serialized with tile IDs", () => {
+  const currentKey = `torch-and-quill:v2:${JSON.stringify([manifestURL, adventure.id])}`;
+  const legacyKey = `torch-and-quill:v1:${JSON.stringify([manifestURL, adventure.id])}`;
+  const keysRead = [];
+  const session = new Session(adventure, manifestURL, key => {
+    keysRead.push(key);
+    return key === legacyKey ? JSON.stringify({
+      revealed: ["1,5", "3,4", "30,40"],
+      positions: { party: [3, 4] },
+      notes: { party: "Meet at the stairs." }
+    }) : null;
+  });
+
+  assert.deepEqual(keysRead, [currentKey, legacyKey]);
+  assert.equal(session.storageKey, currentKey);
+  assert.deepEqual([...session.revealedTiles], ["entry", "west-stairs"]);
+  assert.equal(session.positionOf("party"), "west-stairs");
+  assert.equal(session.noteFor("party"), "Meet at the stairs.");
+  assert.equal(session.canUndo, false);
+
+  const restored = new Session(adventure, manifestURL, key => {
+    assert.equal(key, currentKey);
+    return session.serialize();
+  });
+  assert.equal(restored.serialize(), session.serialize());
+});
+
+test("an invalid history cursor leaves the rest of the saved session usable", () => {
+  const session = new Session(adventure, manifestURL, emptyStorage);
+  session.editNote("party", "Keep this note.");
+  const saved = JSON.parse(session.serialize());
+  saved.changeLog.cursor = saved.changeLog.entries.length + 1;
+
+  const restored = new Session(adventure, manifestURL, () => JSON.stringify(saved));
+  assert.equal(restored.noteFor("party"), "Keep this note.");
+  assert.equal(restored.canUndo, false);
+  assert.equal(restored.canRedo, false);
+  assert.deepEqual(JSON.parse(restored.serialize()).changeLog, { version: 1, cursor: 0, entries: [] });
+});
+
 test("the recap follows the cursor and separates Party movement from GM reveals", () => {
   const session = new Session(adventure, manifestURL, emptyStorage);
   assert.equal(formatSessionRecap(adventure, session.explorationActions()), "");

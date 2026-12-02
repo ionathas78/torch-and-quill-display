@@ -1,118 +1,17 @@
 import { committedEvents } from "./session-events.js?v=session-history";
-import { eventFields, validEventFields } from "./event-data.js";
-import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
-import { validConnectionTrap } from "./connection.js";
+import { eventFields } from "./event-data.js";
+import { markerTypes, namedRecord, trapFields, validMarkerDetails } from "./adventure.js";
 import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
-import { initialInitiative, InitiativeTracker, validInitiative } from "./initiative.js";
+import { initialInitiative, InitiativeTracker } from "./initiative.js";
 import { Tile } from "./location.js";
-import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter, validCharacterStats } from "./actor.js";
-
-function initialState(adventure) {
-  const entities = [...adventure.entities.values()];
-  return {
-    revealed: [...adventure.defaultRevealed],
-    openingSeen: !adventure.opening,
-    departed: [],
-    rolls: [],
-    awards: [],
-    trapResolutions: {},
-    flags: Object.fromEntries(adventure.flags),
-    connectionStates: {},
-    connectionTraps: {},
-    secretEntrances: {},
-    addedMarkers: [],
-    removedMarkers: [],
-    markerEdits: {},
-    characterStats: {},
-    initiative: initialInitiative(),
-    partyMembership: {},
-    positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
-    notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
-  };
-}
-
-function legacyTile(adventure, key) {
-  if (typeof key !== "string" || !/^\d+,\d+$/.test(key)) return undefined;
-  const [x, y] = key.split(",").map(Number);
-  const ground = adventure.floors.values().next().value;
-  return ground.tiles.find(({ bounds: [left, top, width, height] }) =>
-    x >= left && x < left + width && y >= top && y < top + height
-  )?.id;
-}
-
-function validChange(adventure, change) {
-  if (!change) return false;
-  const { field, id, before, after } = change;
-  const values = [before, after];
-  if (field === "flags") {
-    return adventure.flags.has(id) && values.every(value => typeof value === "boolean");
-  }
-  if (field === "connectionTraps") {
-    return adventure.connections.has(id) && values.every(value => value === null || value === false || validConnectionTrap(value));
-  }
-  if (field === "connectionStates") {
-    const connection = adventure.connections.get(id);
-    return Boolean(connection) && values.every(value => value === null || connection.supports(value));
-  }
-  if (field === "trapResolutions") {
-    return validId(id) && values.every(value => value === null || value === "disarmed" || value === "sprung");
-  }
-  if (field === "notes") {
-    return validId(id) && values.every(value => value === null || typeof value === "string");
-  }
-  if (field === "secretEntrances") {
-    const secret = adventure.secrets.get(id);
-    return Boolean(secret) && values.every(value => value === null || secret.endpoints.includes(value));
-  }
-  if (field === "characterStats") {
-    return validId(id) && values.every(value => value === null || validCharacterStats(value));
-  }
-  if (field === "markerEdits") {
-    return validId(id) && !adventure.entities.get(id)?.fixed &&
-      values.every(value => value === null || validMarkerDetails(value));
-  }
-  if (field === "partyMembership") {
-    return validId(id) && values.every(value => value === null || validId(value) && value !== id);
-  }
-  if (field === "positions") {
-    return validId(id) && !adventure.entities.get(id)?.fixed &&
-      values.every(value => value === null || adventure.tiles.has(value));
-  }
-  if (id !== null) return false;
-  switch (field) {
-    case "openingSeen":
-      return values.every(value => typeof value === "boolean");
-    case "initiative":
-      return values.every(validInitiative);
-    case "departed":
-      return values.every(value => Array.isArray(value) && value.every(validId));
-    case "awards":
-      return values.every(value => Array.isArray(value) && value.every(validAward));
-    case "revealed":
-      return values.every(value => Array.isArray(value) && value.every(tile => adventure.tiles.has(tile)));
-    case "removedMarkers":
-      return values.every(value => Array.isArray(value) &&
-        value.every(markerId => validId(markerId) &&
-          (!adventure.entities.get(markerId)?.fixed || adventure.entities.get(markerId).type === "pc")));
-    case "addedMarkers":
-      return values.every(value => Array.isArray(value) && value.every(entity =>
-        namedRecord(entity) && !adventure.entities.has(entity.id) && markerTypes.includes(entity.type) && validMarkerDetails(entity)
-      ));
-    default:
-      return false;
-  }
-}
-
-function validAward(award) {
-  return award && typeof award.name === "string" && typeof award.loot === "string" &&
-    (award.xp === undefined || Number.isSafeInteger(award.xp) && award.xp >= 0);
-}
+import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
+import { readSessionSave, serializeSessionSave } from "./session-save.js?v=save-codec";
 
 export class Session {
   #adventure;
   #state;
-  #changeLog = [];
-  #historyCursor = 0;
+  #changeLog;
+  #historyCursor;
   #editingNoteForMarkerId;
   #lastHistoryStep;
   #lastLocationEvents = [];
@@ -125,8 +24,11 @@ export class Session {
 
   constructor(adventure, manifestURL, readSave) {
     this.#adventure = adventure;
-    this.storageKey = `torch-and-quill:v2:${JSON.stringify([manifestURL, adventure.id])}`;
-    this.#state = this.#restoreState(manifestURL, readSave);
+    const { storageKey, state, history } = readSessionSave(adventure, manifestURL, readSave);
+    this.storageKey = storageKey;
+    this.#state = state;
+    this.#changeLog = history.entries;
+    this.#historyCursor = history.cursor;
     this.#syncTileVisibility();
     this.initiative = new InitiativeTracker(() => this.#state.initiative, () => this.#initiativeCombatants(),
       (next, { rolls, events }) => {
@@ -340,10 +242,7 @@ export class Session {
   }
 
   serialize() {
-    return JSON.stringify({
-      ...this.#state,
-      changeLog: { version: 1, cursor: this.#historyCursor, entries: this.#changeLog }
-    });
+    return serializeSessionSave(this.#state, this.#changeLog, this.#historyCursor);
   }
 
   explorationActions() {
@@ -931,168 +830,6 @@ export class Session {
     if (state.removedMarkers.includes(id) || state.departed.includes(id)) return undefined;
     const entity = this.#adventure.entities.get(id) ?? state.addedMarkers.find(item => item.id === id);
     return this.#resolvedMarker(entity, state);
-  }
-
-  #restoreState(manifestURL, readSave) {
-    const adventure = this.#adventure;
-    const fresh = initialState(adventure);
-    let saved;
-    let legacy = false;
-    try {
-      saved = JSON.parse(readSave(this.storageKey));
-      if (!saved && adventure.migrateGridSave) {
-        saved = JSON.parse(readSave(`torch-and-quill:v1:${JSON.stringify([manifestURL, adventure.id])}`));
-        legacy = Boolean(saved);
-      }
-    } catch {
-      return fresh;
-    }
-    if (!saved) return fresh;
-    fresh.openingSeen = saved.openingSeen !== false;
-    if (validInitiative(saved.initiative)) fresh.initiative = saved.initiative;
-    this.#restoreChangeLog(saved.changeLog);
-    if (Array.isArray(saved.rolls)) fresh.rolls = saved.rolls.filter(roll =>
-      roll && typeof roll.label === "string" && typeof roll.result === "string" && typeof roll.time === "string");
-    if (Array.isArray(saved.awards)) fresh.awards = saved.awards.filter(validAward);
-    if (Array.isArray(saved.revealed)) {
-      const revealed = legacy ? saved.revealed.map(key => legacyTile(adventure, key)) : saved.revealed;
-      fresh.revealed = [...new Set(revealed.filter(id => adventure.tiles.has(id)))];
-    }
-    for (const secret of adventure.secrets.values()) {
-      const entrance = saved.secretEntrances?.[secret.id];
-      if (secret.endpoints.includes(entrance)) fresh.secretEntrances[secret.id] = entrance;
-    }
-    for (const [id] of adventure.flags) {
-      if (typeof saved.flags?.[id] === "boolean") fresh.flags[id] = saved.flags[id];
-    }
-    for (const [key, state] of Object.entries(saved.connectionStates ?? {})) {
-      const id = adventure.legacyConnectionIds.get(key) ?? key;
-      if (adventure.connections.get(id)?.supports(state)) fresh.connectionStates[id] = state;
-    }
-    for (const [key, trap] of Object.entries(saved.connectionTraps ?? {})) {
-      const id = adventure.legacyConnectionIds.get(key) ?? key;
-      if (adventure.connections.has(id) && (trap === false || validConnectionTrap(trap))) fresh.connectionTraps[id] = trap;
-    }
-    const hiddenTiles = new Set(adventure.secretTiles);
-    for (const secret of adventure.secrets.values()) {
-      if (secret.flag === undefined) continue;
-      if (typeof saved.flags?.[secret.flag] !== "boolean" && Object.hasOwn(fresh.secretEntrances, secret.id)) {
-        fresh.flags[secret.flag] = true;
-      }
-      // Closing a flagged connection keeps tiles that have already been explored.
-      for (const tile of secret.path) hiddenTiles.delete(tile);
-    }
-    for (const id of Object.keys(fresh.secretEntrances)) {
-      for (const tile of adventure.secrets.get(id).path) hiddenTiles.delete(tile);
-    }
-    fresh.revealed = fresh.revealed.filter(id => !hiddenTiles.has(id));
-    const knownMarkerIds = new Set(adventure.entities.keys());
-    if (Array.isArray(saved.addedMarkers)) {
-      for (const entity of saved.addedMarkers) {
-        if (!namedRecord(entity) || knownMarkerIds.has(entity.id) || !markerTypes.includes(entity.type) ||
-            !adventure.tiles.has(saved.positions?.[entity.id]) || typeof entity.description !== "string" ||
-            !validTrapFields(entity) || !validEventFields(entity)) continue;
-        let image = null;
-        if (typeof entity.image === "string" && entity.image) {
-          try {
-            image = webURL(entity.image, manifestURL).href;
-          } catch {
-            // Keep the marker when its saved image URL is unusable.
-          }
-        }
-        knownMarkerIds.add(entity.id);
-        const { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } = entity;
-        const stats = isCharacter(entity) && validCharacterStats(entity) ? { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } : {};
-        fresh.addedMarkers.push({
-          id: entity.id, name: entity.name, type: entity.type, description: entity.description, image,
-          ...(entity.useDefaultImage === true && image === null ? { useDefaultImage: true } : {}),
-          ...eventFields(entity), ...trapFields(entity), ...stats
-        });
-      }
-    }
-    if (Array.isArray(saved.removedMarkers)) {
-      fresh.removedMarkers = [...new Set(saved.removedMarkers.filter(id => knownMarkerIds.has(id) &&
-        (!adventure.entities.get(id)?.fixed || adventure.entities.get(id).type === "pc")))];
-    }
-    if (Array.isArray(saved.departed)) {
-      fresh.departed = [...new Set(saved.departed.filter(id => knownMarkerIds.has(id) && !adventure.entities.get(id)?.fixed))];
-    }
-    for (const id of knownMarkerIds) {
-      const savedPosition = saved.positions?.[id];
-      const tile = legacy && Array.isArray(savedPosition) ? legacyTile(adventure, savedPosition.join(",")) : savedPosition;
-      if (adventure.tiles.has(tile) && !adventure.entities.get(id)?.fixed) fresh.positions[id] = tile;
-      fresh.notes[id] = typeof saved.notes?.[id] === "string" ? saved.notes[id] : "";
-      const resolution = saved.trapResolutions?.[id];
-      if (resolution === "disarmed" || resolution === "sprung") fresh.trapResolutions[id] = resolution;
-      const stats = saved.characterStats?.[id];
-      if (stats && validCharacterStats(stats)) {
-        const { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } = stats;
-        fresh.characterStats[id] = { hitPoints, maxHitPoints, experiencePoints,
-          ...(initiativeBonus === undefined ? {} : { initiativeBonus }) };
-      }
-      const edit = saved.markerEdits?.[id];
-      if (!adventure.entities.get(id)?.fixed && validMarkerDetails(edit)) fresh.markerEdits[id] = edit;
-    }
-    const records = new Map([...adventure.entities.values(), ...fresh.addedMarkers].map(entity => [entity.id, entity]));
-    const removed = new Set(fresh.removedMarkers);
-    for (const [id, carrier] of Object.entries(saved.partyMembership ?? {})) {
-      const pc = records.get(id);
-      const party = records.get(carrier);
-      if (!pc || !party || id === carrier || pc.fixed || party.fixed || removed.has(id) || removed.has(carrier)) continue;
-      if ((Object.hasOwn(fresh.markerEdits, id) ? fresh.markerEdits[id].type : pc.type) === "pc" &&
-          (Object.hasOwn(fresh.markerEdits, carrier) ? fresh.markerEdits[carrier].type : party.type) === "party") {
-        fresh.partyMembership[id] = carrier;
-      }
-    }
-    return fresh;
-  }
-
-  #restoreChangeLog(log) {
-    if (log?.version !== 1 || !Array.isArray(log.entries) ||
-        !Number.isInteger(log.cursor) || log.cursor < 0 || log.cursor > log.entries.length) return;
-    this.#changeLog = log.entries.map(entry => this.#restoreHistoryEntry(entry));
-    this.#historyCursor = log.cursor;
-  }
-
-  #restoreHistoryEntry(entry) {
-    const adventure = this.#adventure;
-    const type = entry?.action?.type;
-    if (entry?.inconsistent || typeof type !== "string" ||
-        !Array.isArray(entry.changes) || !entry.changes.length ||
-        (["reveal-tile", "conceal-tile"].includes(type) && !adventure.tiles.has(entry.action.tile))) {
-      return { ...entry, inconsistent: true };
-    }
-
-    // Fog entries store full snapshots, which can contain unrelated removed tiles.
-    const changes = entry.changes.map(change => {
-      if (["connectionStates", "connectionTraps"].includes(change?.field)) {
-        return { ...change, id: adventure.legacyConnectionIds.get(change.id) ?? change.id };
-      }
-      if (change?.field !== "revealed" ||
-          ![change.before, change.after].every(ids => Array.isArray(ids) && ids.every(validId))) {
-        return change;
-      }
-      return {
-        ...change,
-        before: change.before.filter(id => adventure.tiles.has(id)),
-        after: change.after.filter(id => adventure.tiles.has(id))
-      };
-    });
-    if (!changes.every(change => validChange(adventure, change))) {
-      return { ...entry, inconsistent: true };
-    }
-    // Saves made before a secret was assigned a flag still undo its discovery.
-    for (const change of changes.filter(change => change.field === "secretEntrances")) {
-      const flag = adventure.secrets.get(change.id).flag;
-      if (flag === undefined || changes.some(item => item.field === "flags" && item.id === flag)) continue;
-      const starting = adventure.flags.get(flag);
-      changes.push({
-        field: "flags", id: flag,
-        before: change.before === null ? starting : true,
-        after: change.after === null ? starting : true
-      });
-    }
-    return { ...entry, changes };
   }
 
   #change(field, after, id = null) {

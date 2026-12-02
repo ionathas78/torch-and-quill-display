@@ -23,7 +23,8 @@ Start with [index.html](index.html), which loads [engine.js](engine.js). The eng
 | Load and validate an adventure | [adventure-loader.js](adventure-loader.js) fetches the manifest. [adventure.js](adventure.js) validates it and resolves asset URLs. |
 | Track initiative | [initiative.js](initiative.js) controls turns, rounds, and condition timing. [initiative-view.js](initiative-view.js) binds the tracker, order picker, and condition dialogs. |
 | Present encounter and story events | [event-dialog.js](event-dialog.js) renders event messages, dice controls, teleport destinations, and cutscene slides. |
-| Run and save a session | [session.js](session.js) owns state and Undo/Redo. [rules.js](rules.js) handles exploration and encounter rules. [session-storage.js](session-storage.js) queues browser saves and handles recovery. |
+| Run a session | [session.js](session.js) applies commands, owns Undo/Redo, and publishes events. [rules.js](rules.js) handles exploration and encounter rules. |
+| Read and write saves | [session-save.js](session-save.js) encodes saves, validates loaded state and history, and migrates legacy data. [session-storage.js](session-storage.js) queues browser writes and handles recovery. |
 | Draw the map and work with markers | [map-view.js](map-view.js) renders the map. [inspector.js](inspector.js) shows details. [marker-editor.js](marker-editor.js) handles marker edits. |
 | Roll a Gold Box character | [character-roller.js](character-roller.js) loads when the GM chooses **Roll a character**. [character-rules.js](character-rules.js) handles eligibility and stats. [character-buildout.js](character-buildout.js) handles gear, spellbooks, and secondary items. |
 
