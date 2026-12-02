@@ -35,9 +35,18 @@ export function connectionStateLabel(state) {
   return state;
 }
 
-export function connectionKey(a, b) {
-  return JSON.stringify([a, b].sort());
+function roomKey(between) {
+  return JSON.stringify([...between].sort());
 }
+
+function nextSequence(sequence) {
+  const last = sequence.at(-1);
+  const prefix = sequence.slice(0, -1);
+  if (last !== "Z") return prefix + String.fromCharCode(last.charCodeAt(0) + 1);
+  return (prefix ? nextSequence(prefix) : "A") + "A";
+}
+
+const facings = new Set(["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest", "up", "down"]);
 
 export function validConnectionTrap(trap) {
   return Boolean(trap && typeof trap.name === "string" && trap.name.trim() &&
@@ -46,13 +55,34 @@ export function validConnectionTrap(trap) {
 }
 
 export class Connection {
-  constructor(between, { kind = "passage", state = "open", name, blockedReason, trap } = {}) {
-    this.id = connectionKey(...between);
+  constructor(id, between, { kind = "passage", state = "open", name, blockedReason, trap, facings = {}, secret } = {}) {
+    this.id = id;
+    this.endpoints = between.map(tile => ({ tile, facing: Object.hasOwn(facings, tile) ? facings[tile] : undefined }));
+    this.secret = secret;
     this.kind = kind;
     this.state = state;
     this.name = name;
     this.blockedReason = blockedReason;
     this.trap = trap;
+  }
+
+  facingFrom(tile) {
+    return this.endpoints.find(end => end.tile === tile)?.facing;
+  }
+
+  destinationsFrom(tile) {
+    if (!this.endpoints.some(end => end.tile === tile)) return [];
+    return this.endpoints.filter(end => end.tile !== tile).map(end => end.tile);
+  }
+
+  discover(fromTile, recordDiscovery) {
+    return this.secret?.endpoints.includes(fromTile) === true && this.destinationsFrom(fromTile).length > 0 &&
+      recordDiscovery(this.secret, fromTile);
+  }
+
+  transition(state, next, bash, commit) {
+    const available = bash ? this.bashOutcomes(state) : this.actions(state);
+    return available.some(action => action.next === next) && commit(next);
   }
 
   get label() {
@@ -85,42 +115,97 @@ export class Connection {
   }
 }
 
-export function readConnections(authored, neighbors, secrets) {
+export function readConnections(authored, tiles, neighbors, secrets, secretTiles) {
   if (!Array.isArray(authored)) throw new Error("Connections must be a list.");
   const connections = new Map();
+  const legacyConnectionIds = new Map();
+  const connectionsByTile = new Map([...tiles.keys()].map(tile => [tile, []]));
+  const secretEntrances = new Map();
+  const idFor = (between, sequence = "A") =>
+    [...between.map(tile => tiles.get(tile).number).sort((a, b) => a - b), sequence].join("-");
+
+  function addDefault(between, options) {
+    const id = idFor(between);
+    connections.set(id, new Connection(id, between, options));
+    legacyConnectionIds.set(roomKey(between), id);
+  }
+
   for (const [source, targets] of neighbors) {
     for (const target of targets) {
-      const id = connectionKey(source, target);
-      if (!connections.has(id)) connections.set(id, new Connection([source, target]));
+      if (!connections.has(idFor([source, target]))) addDefault([source, target]);
     }
   }
-  for (const { name, path } of secrets.values()) {
+  for (const secret of secrets.values()) {
+    const { path, name } = secret;
     for (let index = 1; index < path.length; index += 1) {
       const between = [path[index - 1], path[index]];
       const kind = path.length === 2 ? "door" : "passage";
-      const connection = new Connection(between, { kind, name: path.length === 2 ? name : undefined });
-      connections.set(connection.id, connection);
+      let sequence = "A";
+      while (connections.has(idFor(between, sequence))) sequence = nextSequence(sequence);
+      const id = idFor(between, sequence);
+      connections.set(id, new Connection(id, between, { kind, name: path.length === 2 ? name : undefined, secret }));
+      legacyConnectionIds.set(roomKey(between), id);
     }
   }
 
   const configured = new Set();
   for (const item of authored) {
     const between = item?.between;
-    if (!Array.isArray(between) || between.length !== 2 ||
-        !between.every(id => typeof id === "string") || between[0] === between[1]) {
-      throw new Error("A connection must name two distinct tiles.");
+    if (!Array.isArray(between) || between.length < 2 ||
+        !between.every(id => tiles.has(id)) || new Set(between).size !== between.length) {
+      throw new Error("A connection must name at least two distinct tiles.");
     }
-    const id = connectionKey(...between);
-    if (!connections.has(id) || configured.has(id)) throw new Error("A connection must configure one existing link or secret route segment.");
+    if (item.sequence !== undefined && (typeof item.sequence !== "string" || !/^[A-Z]+$/.test(item.sequence))) {
+      throw new Error("A connector sequence must use uppercase letters.");
+    }
+    const id = idFor(between, item.sequence);
+    const original = connections.get(id);
+    if (configured.has(id) || (!original && between.length === 2 && item.sequence === undefined)) {
+      throw new Error("A connection must configure one existing link or use a distinct sequence.");
+    }
+    if (!original && between.some(tile => secretTiles.has(tile))) {
+      throw new Error("A new connector cannot bypass a secret passage.");
+    }
     if (!Object.hasOwn(actions, item.kind) ||
         [item.name, item.blockedReason].some(value => value !== undefined && (typeof value !== "string" || !value.trim()))) {
       throw new Error("Invalid connection kind, name, or blocked reason.");
     }
-    const connection = new Connection(between, item);
+    if (item.facings !== undefined && (!item.facings || typeof item.facings !== "object" || Array.isArray(item.facings) ||
+        Object.entries(item.facings).some(([tile, facing]) => !between.includes(tile) || !facings.has(facing)))) {
+      throw new Error("Connector facings must name endpoints and use compass directions, up, or down.");
+    }
+    const connection = new Connection(id, between, { ...item, secret: original?.secret });
     if (item.trap !== undefined && !validConnectionTrap(item.trap)) throw new Error("Invalid connector trap.");
     if (!connection.supports(connection.state)) throw new Error(`Invalid state for ${connection.kind} connection.`);
     configured.add(id);
     connections.set(id, connection);
   }
-  return connections;
+
+  // An authored multiway connector replaces incidental edge adjacency among its rooms.
+  for (const connection of connections.values()) {
+    if (connection.endpoints.length < 3) continue;
+    for (const [index, { tile }] of connection.endpoints.entries()) {
+      for (const { tile: other } of connection.endpoints.slice(index + 1)) {
+        const pair = [tile, other];
+        const id = idFor(pair);
+        if (!connections.has(id) || configured.has(id) || connections.get(id).secret ||
+            tiles.get(tile).links?.includes(other) || tiles.get(other).links?.includes(tile)) continue;
+        connections.delete(id);
+        legacyConnectionIds.delete(roomKey(pair));
+      }
+    }
+  }
+
+  for (const connection of connections.values()) {
+    for (const { tile } of connection.endpoints) {
+      connectionsByTile.get(tile).push(connection);
+      if (!connection.secret) {
+        for (const other of connection.destinationsFrom(tile)) neighbors.get(tile).add(other);
+      } else if (connection.secret.endpoints.includes(tile)) {
+        if (!secretEntrances.has(tile)) secretEntrances.set(tile, []);
+        secretEntrances.get(tile).push(connection);
+      }
+    }
+  }
+  return { connections, connectionsByTile, legacyConnectionIds, secretEntrances };
 }

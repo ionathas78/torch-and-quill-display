@@ -206,3 +206,106 @@ test("connection manifests reject malformed trap data", () => {
   data.connections[0].trap = { name: "", trapState: "unknown" };
   assert.throws(() => makeSession(data), /Invalid connector trap/);
 });
+
+test("parallel connectors use room-number IDs and keep their traps and state separate", () => {
+  const data = fixture();
+  const [hall, vault] = data.floors[0].tiles;
+  hall.number = 2;
+  vault.number = 1;
+  data.connections.push({
+    between: ["vault", "hall"], kind: "door", sequence: "B",
+    facings: { hall: "south", vault: "west" }, trap: { name: "Second door trap" }
+  });
+  const session = makeSession(data);
+  assert.deepEqual(session.tile("hall").connections().map(({ id }) => id), ["1-2-A", "1-2-B"]);
+  assert.equal(session.tile("hall").connections()[1].facing, "south");
+  assert.equal(session.changeConnection("hall", "vault", "closed"), false);
+  assert.equal(session.changeConnection("hall", "1-2-B", "closed"), true);
+  assert.equal(session.tile("vault").visibility, "hidden");
+  assert.equal(session.undo(), true);
+
+  const actors = session.travelActorsAt("hall");
+  assert.match(session.tile("vault").travelThrough(actors, "1-2-A").reason, /locked/);
+  const result = session.tile("vault").travelThrough(actors, "1-2-B");
+  assert.deepEqual(result.events.at(-1).traps.map(({ name }) => name), ["Second door trap"]);
+  assert.equal(session.tile("vault").connections().find(exit => exit.id === "1-2-B").facing, "west");
+  assert.equal(session.connectionTrapAt("vault", "1-2-A"), undefined);
+});
+
+test("a multiway gate shares state while suppressing incidental open passages", () => {
+  const data = fixture();
+  data.secrets = [];
+  const [hall, vault, gallery] = data.floors[0].tiles;
+  hall.number = 12;
+  vault.number = 5;
+  gallery.number = 10;
+  data.connections = [{ between: ["secret", "hall", "vault"], kind: "gate", state: "closed", sequence: "B" }];
+  const adventure = readAdventure(data, url);
+  const gate = adventure.connections.get("5-10-12-B");
+  assert.deepEqual(gate.destinationsFrom("hall"), ["secret", "vault"]);
+  const session = new Session(adventure, url, () => null);
+  assert.equal(session.tile("vault").visibility, "sighted");
+  assert.deepEqual(session.tile("hall").connections().map(({ id }) => id), ["5-10-12-B", "5-10-12-B"]);
+  assert.equal(session.tile("vault").travelThrough(session.travelActorsAt("hall")).ok, false);
+
+  assert.equal(session.changeConnection("hall", gate.id, "open"), true);
+  assert.equal(session.tile("vault").travelThrough(session.travelActorsAt("hall"), gate.id).ok, true);
+  assert.equal(session.tile("vault").connections().find(exit => exit.id === gate.id).state, "open");
+  assert.equal(session.changeConnection("vault", gate.id, "closed"), true);
+  assert.equal(session.tile("secret").travelThrough(session.travelActorsAt("vault"), gate.id).ok, false);
+  assert.equal(session.undo(), true);
+  assert.equal(session.tile("secret").travelThrough(session.travelActorsAt("vault"), gate.id).ok, true);
+});
+
+test("legacy connector state, traps and undo history migrate to the numbered ID", () => {
+  const data = fixture();
+  const session = makeSession(data);
+  assert.equal(session.changeConnection("hall", "1-2-A", "closed"), true);
+  assert.equal(session.setConnectionTrap("hall", "1-2-A", { name: "Tripwire" }), true);
+  const old = JSON.parse(session.serialize());
+  const key = JSON.stringify(["hall", "vault"]);
+  for (const field of ["connectionStates", "connectionTraps"]) {
+    old[field][key] = old[field]["1-2-A"];
+    delete old[field]["1-2-A"];
+  }
+  for (const entry of old.changeLog.entries) {
+    for (const change of entry.changes) change.id = key;
+  }
+
+  const restored = makeSession(data, JSON.stringify(old));
+  assert.equal(restored.connectionsAt("hall")[0].state, "closed");
+  assert.equal(restored.connectionTrapAt("hall", "1-2-A").name, "Tripwire");
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.connectionTrapAt("hall", "1-2-A"), undefined);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.connectionsAt("hall")[0].state, "locked");
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.connectionTrapAt("hall", "1-2-A").name, "Tripwire");
+});
+
+test("secret discovery belongs to its connector and reveals only its route", () => {
+  const data = fixture();
+  data.secrets.push({ id: "other-panel", name: "Other Panel", path: ["vault", "secret"] });
+  const session = makeSession(data);
+  assert.equal(session.discoverConnection("vault", "2-3-B"), false);
+  session.tile("vault").reveal();
+  assert.equal(session.discoverConnection("vault", "2-3-B"), true);
+  assert.equal(session.isSecretDiscovered("panel"), false);
+  assert.equal(session.isSecretDiscovered("other-panel"), true);
+  assert.deepEqual(session.tile("vault").connections().filter(exit => exit.destination === "secret").map(exit => exit.id), ["2-3-B"]);
+  assert.equal(session.undo(), true);
+  assert.equal(session.isSecretDiscovered("other-panel"), false);
+});
+
+test("room numbers and endpoint facings are validated", () => {
+  const data = fixture();
+  const [hall, vault] = data.floors[0].tiles;
+  hall.number = vault.number = 4;
+  assert.throws(() => makeSession(data), /Room numbers/);
+  vault.number = 5;
+  data.connections[0].facings = { passage: "south" };
+  assert.throws(() => makeSession(data), /Connector facings/);
+  data.connections[0].facings = { vault: "sideways" };
+  assert.throws(() => makeSession(data), /Connector facings/);
+});

@@ -1,4 +1,4 @@
-import { connectionKey, isPassableConnectionState } from "./connection.js";
+import { isPassableConnectionState } from "./connection.js";
 
 function matchesFlag(flags, condition) {
   return flags[condition.flag] === condition.value;
@@ -20,39 +20,45 @@ export function* discoveredRoutes(adventure, state) {
   }
 }
 
-export function linkIsOpen(adventure, state, source, destination) {
-  if (!adventure.neighbors.get(source)?.has(destination)) return false;
+export function connectionConditionOpen(adventure, state, source, destination) {
   const condition = adventure.conditionalLinks.get(source)?.get(destination);
-  return (!condition || matchesFlag(state.flags, condition)) && physicalConnectionOpen(adventure, state, source, destination);
+  return !condition || matchesFlag(state.flags, condition);
 }
 
-function physicalConnectionOpen(adventure, state, source, destination) {
-  const id = connectionKey(source, destination);
-  return isPassableConnectionState(state.connectionStates?.[id] ?? adventure.connections.get(id)?.state ?? "open");
+export function connectionState(state, connection) {
+  return state.connectionStates[connection.id] ?? connection.state;
 }
 
-export function connectionDestinations(adventure, state, source) {
-  const destinations = new Set(adventure.neighbors.get(source));
-  for (const { path } of discoveredRoutes(adventure, state)) {
-    const index = path.indexOf(source);
-    if (index < 0) continue;
-    if (index < path.length - 1) destinations.add(path[index + 1]);
-    if (index > 0 && (path.length === 2 || index < path.length - 1 || state.revealed.includes(path[index - 1]))) {
-      destinations.add(path[index - 1]);
+function physicalConnectionOpen(adventure, state, source, destination, secret) {
+  return adventure.connectionsByTile.get(source).some(connection =>
+    connection.secret === secret && connection.destinationsFrom(source).includes(destination) &&
+    isPassableConnectionState(connectionState(state, connection)));
+}
+
+export function* connectionsFrom(adventure, state, source) {
+  const paths = new Map([...discoveredRoutes(adventure, state)].map(({ secret, path }) => [secret, path]));
+  for (const connection of adventure.connectionsByTile.get(source) ?? []) {
+    for (const destination of connection.destinationsFrom(source)) {
+      if (connection.secret) {
+        const path = paths.get(connection.secret);
+        if (!path) continue;
+        const index = path.indexOf(source);
+        const allowedBack = index > 0 && (path.length === 2 || index < path.length - 1 ||
+          state.revealed.includes(destination));
+        if (path[index + 1] !== destination && (!allowedBack || path[index - 1] !== destination)) continue;
+      }
+      yield { connection, destination };
     }
   }
-  return destinations;
 }
 
 export function sightedTiles(adventure, state) {
   const explored = new Set(state.revealed);
   const sighted = new Set();
   for (const source of explored) {
-    for (const destination of connectionDestinations(adventure, state, source)) {
+    for (const { connection, destination } of connectionsFrom(adventure, state, source)) {
       if (explored.has(destination) || adventure.tiles.get(source).floorId !== adventure.tiles.get(destination).floorId) continue;
-      const connection = adventure.connections.get(connectionKey(source, destination));
-      const condition = adventure.conditionalLinks.get(source)?.get(destination);
-      if (connection?.seeThrough && (!condition || matchesFlag(state.flags, condition))) sighted.add(destination);
+      if (connection.seeThrough && connectionConditionOpen(adventure, state, source, destination)) sighted.add(destination);
     }
   }
   return sighted;
@@ -64,21 +70,22 @@ export function shadowTiles(adventure, state) {
   const exploredFloors = new Set([...revealed].map(id => adventure.tiles.get(id).floorId));
   for (const id of revealed) {
     for (const neighbor of adventure.neighbors.get(id)) {
-      if (!linkIsOpen(adventure, state, id, neighbor)) continue;
+      if (!connectionConditionOpen(adventure, state, id, neighbor) ||
+          !physicalConnectionOpen(adventure, state, id, neighbor)) continue;
       if (!revealed.has(neighbor) && exploredFloors.has(adventure.tiles.get(neighbor).floorId)) {
         shadows.add(neighbor);
       }
     }
   }
-  function expose(from, to) {
-    if (revealed.has(from) && !revealed.has(to) && physicalConnectionOpen(adventure, state, from, to)) shadows.add(to);
+  function expose(from, to, secret) {
+    if (revealed.has(from) && !revealed.has(to) && physicalConnectionOpen(adventure, state, from, to, secret)) shadows.add(to);
   }
-  for (const { path } of discoveredRoutes(adventure, state)) {
+  for (const { secret, path } of discoveredRoutes(adventure, state)) {
     for (let index = 1; index < path.length; index += 1) {
       const from = path[index - 1];
       const to = path[index];
-      expose(from, to);
-      if (path.length === 2 || index < path.length - 1) expose(to, from);
+      expose(from, to, secret);
+      if (path.length === 2 || index < path.length - 1) expose(to, from, secret);
     }
   }
   return shadows;

@@ -15,8 +15,8 @@ function tileId(reference) {
   return id;
 }
 
-export function dungeon(title, { id, floors = [], entities = [], secrets = [], ...options } = {}) {
-  return { ...options, version: 2, id: recordId(title, id), title, floors: [...floors], entities: [...entities], secrets: [...secrets] };
+export function dungeon(title, { id, floors = [], entities = [], secrets = [], connections = [], ...options } = {}) {
+  return { ...options, version: 2, id: recordId(title, id), title, floors: [...floors], entities: [...entities], secrets: [...secrets], connections: [...connections] };
 }
 
 export function floor(name, size, { id, tiles = [], ingress, ...options } = {}) {
@@ -51,6 +51,10 @@ export function link(from, to) {
   if (tileId(from) === target) throw new Error("A tile cannot link to itself.");
   from.links ??= [];
   if (!from.links.includes(target)) from.links.push(target);
+}
+
+export function connector(kind, endpoints, options = {}) {
+  return { ...options, kind, between: endpoints.map(tileId) };
 }
 
 export function marker(type, name, location, { id, description = "", ...options } = {}) {

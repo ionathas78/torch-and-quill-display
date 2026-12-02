@@ -1,7 +1,7 @@
 import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
-import { connectionKey, validConnectionTrap } from "./connection.js";
-import { connectionDestinations, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
+import { validConnectionTrap } from "./connection.js";
+import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Party } from "./actor.js";
 
@@ -157,48 +157,48 @@ export class Session {
 
   connectionsAt(tile) {
     if (!this.isExplored(tile)) return [];
-    return [...connectionDestinations(this.#adventure, this.#state, tile)].map((destination, index) => {
-      const id = connectionKey(tile, destination);
-      const connection = this.#adventure.connections.get(id);
-      const state = this.#state.connectionStates[id] ?? connection.state;
-      const condition = this.#adventure.conditionalLinks.get(tile)?.get(destination);
-      const conditionOpen = !condition || this.#state.flags[condition.flag] === condition.value;
+    return [...connectionsFrom(this.#adventure, this.#state, tile)].map(({ connection, destination }, index) => {
+      const { id } = connection;
+      const state = connectionState(this.#state, connection);
+      const conditionOpen = connectionConditionOpen(this.#adventure, this.#state, tile, destination);
       const visibility = this.tile(destination).visibility;
       const destinationName = visibility === "explored" || visibility === "sighted"
         ? this.tilePresentation(destination).name : `an unexplored area (exit ${index + 1})`;
       return {
-        destination, destinationName, kind: connection.kind, name: connection.label,
+        id, destination, destinationName, kind: connection.kind, name: connection.label,
+        facing: connection.facingFrom(tile), destinationFacing: connection.facingFrom(destination),
         state, denied: connection.denial(state, conditionOpen), actions: connection.actions(state),
         bashOutcomes: connection.bashOutcomes(state)
       };
     });
   }
 
-  changeConnection(source, destination, next) {
-    const connection = this.connectionsAt(source).find(exit => exit.destination === destination);
-    if (!connection?.actions.some(action => action.next === next)) return false;
-    return this.#changeConnectionState(source, destination, next, "change-connection");
+  changeConnection(source, reference, next) {
+    return this.#transitionConnection(source, reference, next, false);
   }
 
-  bashConnection(source, destination, outcome) {
-    const connection = this.connectionsAt(source).find(exit => exit.destination === destination);
-    if (!connection?.bashOutcomes.some(({ next }) => next === outcome)) return false;
-    return this.#changeConnectionState(source, destination, outcome, "bash-connection");
+  bashConnection(source, reference, outcome) {
+    return this.#transitionConnection(source, reference, outcome, true);
   }
 
-  #changeConnectionState(source, destination, next, type) {
-    const id = connectionKey(source, destination);
-    const original = this.#adventure.connections.get(id).state;
-    this.#recordChange({ type, from: source, to: destination }, [
-      this.#change("connectionStates", next === original ? null : next, id)
-    ]);
-    return true;
+  #transitionConnection(source, reference, next, bash) {
+    const connection = this.#knownConnection(source, reference);
+    if (!connection) return false;
+    return connection.transition(connectionState(this.#state, connection), next, bash, state => {
+      this.#recordChange({ type: bash ? "bash-connection" : "change-connection", from: source,
+        to: connection.destinationsFrom(source)[0], connector: connection.id }, [
+        this.#change("connectionStates", state === connection.state ? null : state, connection.id)
+      ]);
+      return true;
+    });
   }
 
-  #knownConnection(source, destination) {
-    if (!this.isExplored(source) ||
-        !connectionDestinations(this.#adventure, this.#state, source).has(destination)) return undefined;
-    return this.#adventure.connections.get(connectionKey(source, destination));
+  #knownConnection(source, reference) {
+    const exits = this.connectionsAt(source);
+    const byId = exits.find(exit => exit.id === reference);
+    const byDestination = exits.filter(exit => exit.destination === reference);
+    const exit = byId ?? (byDestination.length === 1 ? byDestination[0] : undefined);
+    return this.#adventure.connections.get(exit?.id);
   }
 
   #connectionTrap(connection) {
@@ -211,8 +211,8 @@ export class Session {
     return connection && this.#connectionTrap(connection);
   }
 
-  setConnectionTrap(source, destination, details) {
-    const connection = this.#knownConnection(source, destination);
+  setConnectionTrap(source, reference, details) {
+    const connection = this.#knownConnection(source, reference);
     if (!connection) return false;
     const current = this.#connectionTrap(connection);
     if (details === null ? !current : !validConnectionTrap(details)) return false;
@@ -225,7 +225,8 @@ export class Session {
     if (next && current && next.name === current.name &&
         next.trigger === (current.trigger ?? "") && next.effect === (current.effect ?? "") &&
         next.trapState === current.trapState) return false;
-    this.#recordChange({ type: "change-connection-trap", from: source, to: destination }, [
+    this.#recordChange({ type: "change-connection-trap", from: source,
+      to: connection.destinationsFrom(source)[0], connector: connection.id }, [
       this.#change("connectionTraps", next === false && !connection.trap ? null : next, connection.id)
     ]);
     return true;
@@ -327,14 +328,25 @@ export class Session {
     return reveal ? tile.reveal() : tile.conceal();
   }
 
+  discoverableConnectionsAt(tile) {
+    if (!this.isExplored(tile)) return [];
+    return (this.#adventure.secretEntrances.get(tile) ?? []).filter(connection =>
+      !this.isSecretDiscovered(connection.secret.id));
+  }
+
   discoverSecret(id, tile) {
-    const secret = this.#adventure.secrets.get(id);
-    if (!secret?.endpoints.includes(tile) || this.isSecretDiscovered(id) ||
-        !this.isExplored(tile)) return false;
-    const changes = [this.#change("secretEntrances", tile, id)];
-    if (secret.flag !== undefined) changes.push(this.#change("flags", true, secret.flag));
-    this.#recordChange({ type: "discover-secret", secret: id, tile }, changes);
-    return true;
+    const connector = this.discoverableConnectionsAt(tile).find(connection => connection.secret.id === id);
+    return connector ? this.discoverConnection(tile, connector.id) : false;
+  }
+
+  discoverConnection(tile, id) {
+    const connection = this.discoverableConnectionsAt(tile).find(connector => connector.id === id);
+    return connection?.discover(tile, (secret, from) => {
+      const changes = [this.#change("secretEntrances", from, secret.id)];
+      if (secret.flag !== undefined) changes.push(this.#change("flags", true, secret.flag));
+      this.#recordChange({ type: "discover-secret", secret: secret.id, tile: from, connector: id }, changes);
+      return true;
+    }) ?? false;
   }
 
   toggleFlag(flag, tile) {
@@ -793,10 +805,12 @@ export class Session {
     for (const [id] of adventure.flags) {
       if (typeof saved.flags?.[id] === "boolean") fresh.flags[id] = saved.flags[id];
     }
-    for (const [id, state] of Object.entries(saved.connectionStates ?? {})) {
+    for (const [key, state] of Object.entries(saved.connectionStates ?? {})) {
+      const id = adventure.legacyConnectionIds.get(key) ?? key;
       if (adventure.connections.get(id)?.supports(state)) fresh.connectionStates[id] = state;
     }
-    for (const [id, trap] of Object.entries(saved.connectionTraps ?? {})) {
+    for (const [key, trap] of Object.entries(saved.connectionTraps ?? {})) {
+      const id = adventure.legacyConnectionIds.get(key) ?? key;
       if (adventure.connections.has(id) && (trap === false || validConnectionTrap(trap))) fresh.connectionTraps[id] = trap;
     }
     const hiddenTiles = new Set(adventure.secretTiles);
@@ -883,6 +897,9 @@ export class Session {
 
     // Fog entries store full snapshots, which can contain unrelated removed tiles.
     const changes = entry.changes.map(change => {
+      if (["connectionStates", "connectionTraps"].includes(change?.field)) {
+        return { ...change, id: adventure.legacyConnectionIds.get(change.id) ?? change.id };
+      }
       if (change?.field !== "revealed" ||
           ![change.before, change.after].every(ids => Array.isArray(ids) && ids.every(validId))) {
         return change;

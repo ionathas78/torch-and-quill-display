@@ -86,7 +86,8 @@ export class Inspector {
       const item = document.createElement("li");
       const state = connectionStateLabel(exit.state);
       const blocked = exit.denied && isPassableConnectionState(exit.state) ? " · blocked" : "";
-      item.textContent = `${exit.name} to ${exit.destinationName} · ${state}${blocked}`;
+      const facing = exit.facing ? ` · ${exit.facing}` : "";
+      item.textContent = `${exit.name} to ${exit.destinationName}${facing} · ${state}${blocked}`;
       return item;
     }));
     ui["location-exits"].hidden = !exits.length;
@@ -95,14 +96,17 @@ export class Inspector {
   #renderConnector(connectors, connector, trap) {
     const ui = this.#ui;
     const placeholder = new Option("Choose a connector", "");
-    ui.connector.replaceChildren(placeholder, ...connectors.map(exit =>
-      new Option(`${exit.name} to ${exit.destinationName}`, exit.destination)));
-    ui.connector.value = connector?.destination ?? "";
+    ui.connector.replaceChildren(placeholder, ...connectors.map(group => {
+      const destinations = group.exits.map(exit => exit.destinationName).join(", ");
+      return new Option(`${group.name} to ${destinations} · ${group.id}`, group.id);
+    }));
+    ui.connector.value = connector?.id ?? "";
     ui["connector-inspector"].hidden = !connectors.length;
     ui["connector-details"].hidden = !connector;
     const condition = connector ? connectionStateLabel(connector.state) : "";
-    const blocked = connector?.denied && isPassableConnectionState(connector.state) ? " · blocked" : "";
-    ui["connector-state"].textContent = condition + blocked;
+    const blocked = connector?.exits.every(exit => exit.denied) && isPassableConnectionState(connector.state) ? " · blocked" : "";
+    const facing = connector?.facing ? ` · ${connector.facing}` : "";
+    ui["connector-state"].textContent = condition + blocked + facing;
     ui["connector-trap-state"].textContent = trap ? trapStates[trap.trapState] : "No trap";
     ui["connector-trap-name"].value = trap?.name ?? "";
     ui["connector-trap-trigger"].value = trap?.trigger ?? "";

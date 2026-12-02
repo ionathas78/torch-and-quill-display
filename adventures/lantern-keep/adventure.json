@@ -32,14 +32,14 @@
       "ingress": "entry",
       "size": [12, 9],
       "tiles": [
-          {"id": "west-room","name": "West Guardroom","kind": "room","bounds": [1,1,4,2],"description": "A cold hearth and a bare weapon rack stand against the guardroom walls.","image": "./west-guardroom.webp","imageAlt": "A bare weapon rack and benches in a stone guardroom."},
-          {"id": "watch-room","name": "East Watch Room","kind": "room","bounds": [6,1,5,2],"description": "A dry bell rope hangs beside a slit window overlooking the eastern approach.","image": "./east-watch.webp","imageAlt": "A bell rope hanging beside a narrow window."},
-          {"id": "cross-hall","name": "Cross Hall","kind": "corridor","bounds": [1,3,10,1],"description": "An east–west hallway joins the two guardrooms. Two short passages run south."},
-          {"id": "west-stairs","name": "Western Stairwell","kind": "corridor","bounds": [3,4,1,1],"description": "Worn steps go down toward the cellar landing.","links": ["cellar-stairs"],"image": "./stone-stairwell.webp?v=cramped","imageAlt": "Steep, uneven stone steps squeeze between two bare walls."},
-          {"id": "east-stairs","name": "East Stair","kind": "corridor","bounds": [7,4,1,1],"description": "A tight flight of stone steps drops from the cross hall toward the old tollhouse.","image": "./stone-stairwell.webp?v=cramped","imageAlt": "Steep, uneven stone steps squeeze between two bare walls."},
-          {"id": "entry","name": "Entry Passage","kind": "corridor","bounds": [1,5,4,3],"description": "The passage bends around a buttress. Drafts from the keep stir the dust along the flagstones.","image": "./keep-exterior.webp","imageAlt": "A stone path leads to the lantern-lit entrance of a weathered keep."},
-          {"id": "toll-room","name": "Old Tollhouse","kind": "room","bounds": [6,5,5,2],"description": "A brass lantern burns above a mossy arch. The threshold has been swept clean.","image": "./tollhouse.webp","imageAlt": "Lantern light falls across a mossy stone arch."},
-          {"id": "toll-passage","name": "South Passage","kind": "corridor","bounds": [5,7,6,1],"description": "A narrow stone passage skirts the south wall of the tollhouse."}
+          {"id": "west-room","name": "West Guardroom","number": 1,"kind": "room","bounds": [1,1,4,2],"description": "A cold hearth and a bare weapon rack stand against the guardroom walls.","image": "./west-guardroom.webp","imageAlt": "A bare weapon rack and benches in a stone guardroom."},
+          {"id": "watch-room","name": "East Watch Room","number": 2,"kind": "room","bounds": [6,1,5,2],"description": "A dry bell rope hangs beside a slit window overlooking the eastern approach.","image": "./east-watch.webp","imageAlt": "A bell rope hanging beside a narrow window."},
+          {"id": "cross-hall","name": "Cross Hall","number": 3,"kind": "corridor","bounds": [1,3,10,1],"description": "An east–west hallway joins the two guardrooms. Two short passages run south."},
+          {"id": "west-stairs","name": "Western Stairwell","number": 4,"kind": "corridor","bounds": [3,4,1,1],"description": "Worn steps go down toward the cellar landing.","links": ["cellar-stairs"],"image": "./stone-stairwell.webp?v=cramped","imageAlt": "Steep, uneven stone steps squeeze between two bare walls."},
+          {"id": "east-stairs","name": "East Stair","number": 5,"kind": "corridor","bounds": [7,4,1,1],"description": "A tight flight of stone steps drops from the cross hall toward the old tollhouse.","image": "./stone-stairwell.webp?v=cramped","imageAlt": "Steep, uneven stone steps squeeze between two bare walls."},
+          {"id": "entry","name": "Entry Passage","number": 6,"kind": "corridor","bounds": [1,5,4,3],"description": "The passage bends around a buttress. Drafts from the keep stir the dust along the flagstones.","image": "./keep-exterior.webp","imageAlt": "A stone path leads to the lantern-lit entrance of a weathered keep."},
+          {"id": "toll-room","name": "Old Tollhouse","number": 7,"kind": "room","bounds": [6,5,5,2],"description": "A brass lantern burns above a mossy arch. The threshold has been swept clean.","image": "./tollhouse.webp","imageAlt": "Lantern light falls across a mossy stone arch."},
+          {"id": "toll-passage","name": "South Passage","number": 8,"kind": "corridor","bounds": [5,7,6,1],"description": "A narrow stone passage skirts the south wall of the tollhouse."}
       ]
     },
     {
@@ -48,10 +48,10 @@
       "ingress": "cellar-stairs",
       "size": [12, 9],
       "tiles": [
-          {"id": "cellar-stairs","name": "Cellar Landing","kind": "corridor","bounds": [3,1,2,2],"description": "The stairs open onto a low landing where damp has darkened the stone.","image": "./stone-stairwell.webp?v=cramped","imageAlt": "Steep, uneven stone steps squeeze between two bare walls."},
-          {"id": "vault-hall","name": "Vault Passage","kind": "corridor","bounds": [3,3,6,2],"description": "A low corridor connects the cellar landing with the stores and vault."},
-          {"id": "store","name": "Stores","kind": "room","bounds": [1,5,4,3],"description": "Barrels and sagging sacks crowd a storeroom that smells of old grain.","image": "./cellar-stores.webp","imageAlt": "Barrels and sacks in a shuttered stone storeroom."},
-          {"id": "vault","name": "Sealed Vault","kind": "room","bounds": [6,5,5,3],"description": "An iron-bound door stands in a vaulted chamber. Faded heraldry hangs above it.","image": "./sealed-vault.webp","imageAlt": "An iron-bound door beneath faded heraldry.",
+          {"id": "cellar-stairs","name": "Cellar Landing","number": 9,"kind": "corridor","bounds": [3,1,2,2],"description": "The stairs open onto a low landing where damp has darkened the stone.","image": "./stone-stairwell.webp?v=cramped","imageAlt": "Steep, uneven stone steps squeeze between two bare walls."},
+          {"id": "vault-hall","name": "Vault Passage","number": 10,"kind": "corridor","bounds": [3,3,6,2],"description": "A low corridor connects the cellar landing with the stores and vault."},
+          {"id": "store","name": "Stores","number": 11,"kind": "room","bounds": [1,5,4,3],"description": "Barrels and sagging sacks crowd a storeroom that smells of old grain.","image": "./cellar-stores.webp","imageAlt": "Barrels and sacks in a shuttered stone storeroom."},
+          {"id": "vault","name": "Sealed Vault","number": 12,"kind": "room","bounds": [6,5,5,3],"description": "An iron-bound door stands in a vaulted chamber. Faded heraldry hangs above it.","image": "./sealed-vault.webp","imageAlt": "An iron-bound door beneath faded heraldry.",
             "variants": [{
               "flag": "smugglers_run_found",
               "description": "The iron-bound vault door still stands beneath faded heraldry. Beside it, a shifted slab opens onto the smugglers’ narrow stone passage.",
@@ -59,14 +59,15 @@
               "imageAlt": "A narrow stone passage beyond the vault’s open side panel."
             }]
           },
-          {"id": "smuggler-entry","name": "Behind the Barrel Rack","kind": "corridor","bounds": [5,5,1,1],"description": "A panel behind the barrel rack leads into a tight stone passage."},
-          {"id": "smuggler-run","name": "Smugglers’ Run","kind": "corridor","bounds": [5,6,1,2],"description": "A low crawlspace bends toward a loose slab beside the vault."}
+          {"id": "smuggler-entry","name": "Behind the Barrel Rack","number": 13,"kind": "corridor","bounds": [5,5,1,1],"description": "A panel behind the barrel rack leads into a tight stone passage."},
+          {"id": "smuggler-run","name": "Smugglers’ Run","number": 14,"kind": "corridor","bounds": [5,6,1,2],"description": "A low crawlspace bends toward a loose slab beside the vault."}
       ]
     }
   ],
   "connections": [
     {
       "between": ["cross-hall", "watch-room"],
+      "facings": {"cross-hall": "north", "watch-room": "south"},
       "kind": "door",
       "name": "East Watch Door",
       "trap": {
@@ -77,6 +78,7 @@
     },
     {
       "between": ["cross-hall", "west-room"],
+      "facings": {"cross-hall": "north", "west-room": "south"},
       "kind": "portcullis",
       "name": "West Guard Portcullis",
       "state": "open"

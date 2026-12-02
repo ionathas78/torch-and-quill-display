@@ -247,6 +247,21 @@ export function readAdventure(data, url) {
     });
   }
 
+  const roomNumbers = new Set();
+  for (const tile of tiles.values()) {
+    if (tile.number === undefined) continue;
+    if (!Number.isSafeInteger(tile.number) || tile.number < 1 || roomNumbers.has(tile.number)) {
+      throw new Error("Room numbers must be unique positive integers.");
+    }
+    roomNumbers.add(tile.number);
+  }
+  let nextNumber = 1;
+  for (const tile of tiles.values()) {
+    if (tile.number !== undefined) continue;
+    while (roomNumbers.has(nextNumber)) nextNumber += 1;
+    tile.number = nextNumber++;
+  }
+
   const secrets = new Map();
   const secretTiles = new Set();
   const secretFlags = new Set();
@@ -324,7 +339,7 @@ export function readAdventure(data, url) {
     connect(a, b);
   }
 
-  const tileConnections = readConnections(data.connections ?? [], neighbors, secrets);
+  const tileConnections = readConnections(data.connections ?? [], tiles, neighbors, secrets, secretTiles);
   const imageDefaults = data.markerImages ?? {};
   if (typeof imageDefaults !== "object" || Array.isArray(imageDefaults)) {
     throw new Error("Marker images must be keyed by token type.");
@@ -389,7 +404,7 @@ export function readAdventure(data, url) {
   });
   return {
     id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities,
-    markerImages, defaultRevealed, connections: tileConnections, migrateGridSave: data.migrateGridSave === true,
+    markerImages, defaultRevealed, ...tileConnections, migrateGridSave: data.migrateGridSave === true,
     opening: readSequence(data.opening, "opening", url), closing: readSequence(data.closing, "closing", url)
   };
 }

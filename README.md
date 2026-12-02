@@ -95,6 +95,7 @@ await writeFile("./adventures/bell-keep/adventure.json", json);
 - **IDs.** Names produce lowercase, hyphenated IDs. Set `{ id: "west-landing" }` when names repeat or need a stable reference across renames. Tile IDs must be unique across the dungeon.
 - **Layout.** Bounds are `[left, top, width, height]`. Tiles sharing an edge on a floor connect automatically. Use `link(fromTile, destination)` across gaps or floors. A destination, ingress, marker location, or secret path element can be a tile object or its ID. If a floor has no explicit ingress, export uses its first tile.
 - **Details.** Tile constructors include a default description. Add room art and alt text as you finish each room. Set `corridorImage` on a floor or dungeon for shared corridor art. Use `marker("room", name, tile, options)` for a fixed landmark and the `gmNotes` option for keyed encounters.
+- **Connectors.** Give tiles a `number` option, then append `connector("gate", [entry, stores, gallery], { state: "closed" })` to `draft.connections`.
 - **Secrets.** Import `secretRoute` and append `secretRoute("Hidden Door", [entry, stores])` to `draft.secrets` to define a secret door. Include hidden corridor tiles between the endpoints to make a secret passage.
 - **Export.** `toDungeonJSON` runs the engine’s manifest validator before returning formatted JSON. It catches errors such as overlapping tiles and unknown destinations, and keeps image references relative to the manifest. With the local server running, open [the generated adventure](http://localhost:8000/?adventure=./adventures/bell-keep/adventure.json).
 
@@ -160,7 +161,23 @@ The GM can right-click or hold an explored endpoint and choose **Reveal secret d
 
 ### Doors and passages
 
-Ordinary tile links are open passages. Use an optional top-level `connections` list to configure an existing link or a segment of a secret route. For example, `{ "between": ["hall", "vault"], "kind": "door", "name": "Iron door", "state": "locked" }`. The two endpoints share one state. A door can be `open`, `closed`, `locked`, `spiked`, `bashed`, `broken`, `shattered`, or `removed`. The last four states let travelers pass. Choose **Bash** on a closed, locked, or spiked door and record the result as **Bashed open**, **Broken open**, or **Shattered**. Close the result dialog to leave the door as it was. A bashed-open door can still be closed. Broken and shattered doors can be removed, and a removed door has no door actions. A passage can be `open` or `obstructed`. An optional `blockedReason` supplies the GM’s failed-travel message. Secret routes still use `secrets` for discovery.
+Ordinary tile links are open passages. Give tiles unique positive integer `number` values to keep connector IDs stable as you edit the layout. The engine assigns missing numbers in floor and tile order, skipping numbers already assigned. Tile IDs such as `hall` still identify tiles in the manifest.
+
+Use the top-level `connections` list to configure connectors. Each connector has two or more distinct tile IDs in `between`. Its ID is the sorted room numbers followed by a sequence letter. For example, `1-2-A` is the first door between rooms 1 and 2, and `1-2-B` is a separate door with the same endpoints. Use `sequence` to set a suffix. It defaults to `A`. A two-room entry without an explicit sequence configures an existing link or secret-route segment. Use an explicit sequence to add a new link between two nonadjacent rooms.
+
+```json
+{
+  "between": ["gallery", "hall", "vault"],
+  "kind": "gate",
+  "name": "Gallery gate",
+  "state": "closed",
+  "facings": {"hall": "south", "vault": "west", "gallery": "east"}
+}
+```
+
+Facings are optional and relative to the named tile. Use compass directions such as `north` or `southwest`, or use `up` or `down`. A multiway connector replaces the open passages that touching room edges would otherwise create among those rooms. Use an explicit tile link or authored connector for a separate route. All endpoints share the connector’s state and trap. Select the connector by ID in the Inspector and choose a destination when traveling through it.
+
+A door can be `open`, `closed`, `locked`, `spiked`, `bashed`, `broken`, `shattered`, or `removed`. The last four states let travelers pass. Choose **Bash** on a closed, locked, or spiked door and record the result as **Bashed open**, **Broken open**, or **Shattered**. Close the result dialog to leave the door as it was. A bashed-open door can still be closed. Broken and shattered doors can be removed, and a removed door has no door actions. A passage can be `open` or `obstructed`. An optional `blockedReason` supplies the GM’s failed-travel message. Secret routes still use `secrets` for discovery.
 
 Use `half-door`, `portcullis`, or `gate` as the connection kind when the barrier can be seen through. An explored tile gives a one-tile view through these barriers, even when closed or locked. The map shows the visible room’s name and the Inspector shows its art. Its occupants, trap details, and exits stay hidden until the room is explored. Secret connections still need to be discovered first.
 
