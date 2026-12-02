@@ -47,6 +47,21 @@ export class Tile extends Location {
     return this.session.isExplored(this.id) && this.session.initiative.startLocation(this.id);
   }
 
+  featureActions() {
+    if (!this.session.isExplored(this.id)) return [];
+    const flags = this.session.flags;
+    return this.#adventure.tiles.get(this.id).flagActions.map(({ flag, label, activeLabel }) => ({
+      flag, label: flags[flag] ? activeLabel : label, value: !flags[flag]
+    }));
+  }
+
+  activateFeature(flag) {
+    const feature = this.featureActions().find(action => action.flag === flag);
+    if (!feature) return false;
+    this.#commit({ type: "toggle-flag", flag, tile: this.id, label: feature.label }, { flagValue: feature.value });
+    return true;
+  }
+
   reveal() {
     return this.#setExplored(true);
   }

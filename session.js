@@ -4,7 +4,7 @@ import { validConnectionTrap } from "./connection.js";
 import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { initialInitiative, InitiativeTracker, validInitiative } from "./initiative.js";
 import { Tile } from "./location.js";
-import { Actor, Character, Monster, Party, characterStatsFor, isCharacter, validCharacterStats } from "./actor.js";
+import { Actor, Character, Monster, Party, Trap, characterStatsFor, isCharacter, validCharacterStats } from "./actor.js";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
@@ -332,6 +332,10 @@ export class Session {
         detach: pc => this.#detachPC(id, pc)
       });
     }
+    if (entity.type === "trap") {
+      return new Trap(id, this, (action, status, travel) =>
+        this.#commitLocation(action, travel, [this.#change("trapResolutions", status, id)]));
+    }
     if (!isCharacter(entity)) return new Actor(id, this);
     return this.#characterActor(entity);
   }
@@ -435,13 +439,7 @@ export class Session {
   }
 
   toggleFlag(flag, tile) {
-    const location = this.#adventure.tiles.get(tile);
-    const action = location?.flagActions.find(action => action.flag === flag);
-    if (!action || !this.isExplored(tile)) return false;
-    const active = this.#state.flags[flag];
-    const label = active ? action.activeLabel : action.label;
-    this.#recordChange({ type: "toggle-flag", flag, tile, label }, [this.#change("flags", !active, flag)]);
-    return true;
+    return this.tile(tile)?.activateFeature(flag) ?? false;
   }
 
   addMarker(entity, tile, partyId) {
@@ -611,31 +609,16 @@ export class Session {
   }
 
   resolveTrapAction(id, status, destination) {
-    const trap = this.marker(id);
-    const invalid = { ok: false, reason: "The trap is resolved already or its destination is unavailable." };
-    if (trap?.type !== "trap" || trapFields(trap).trapState !== "armed" ||
-        !["disarmed", "sprung"].includes(status)) return invalid;
-    const source = this.positionOf(id);
-    const action = { type: "resolve-trap", marker: id, tile: source };
-    const changes = [this.#change("trapResolutions", status, id)];
-    if (status === "sprung" && destination) {
-      const target = this.tile(destination);
-      if (source === destination || !target?.allowsTeleport()) return invalid;
-      const actors = this.travelActorsAt(source);
-      if (actors.length) {
-        const travel = target.planTravel(actors, "teleport");
-        if (!travel.ok) return travel;
-        const party = actors.find(actor => actor.record.type === "party");
-        Object.assign(action, { from: source, to: destination, name: party?.record.name });
-        this.#commitLocation(action, travel, changes);
-        return travel;
-      }
+    const trap = this.actor(id);
+    if (trap instanceof Trap) {
+      if (status === "disarmed") return trap.disarm();
+      if (status === "sprung") return trap.trigger(destination ?? null);
     }
-    this.#recordChange(action, changes);
-    return { ok: true, events: [] };
+    return { ok: false, reason: "The trap is resolved already or its destination is unavailable." };
   }
 
-  #commitLocation(action, { moves = [], events = [], visibility }, changes = []) {
+  #commitLocation(action, { moves = [], events = [], visibility, flagValue }, changes = []) {
+    if (action.type === "toggle-flag") changes.push(this.#change("flags", flagValue, action.flag));
     changes.push(...moves.map(({ id, to }) => this.#change("positions", to, id)));
     if (action.type === "exit-dungeon") {
       changes.push(this.#change("departed", [...this.#state.departed, ...events[0].travelers]));

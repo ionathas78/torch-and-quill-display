@@ -204,3 +204,43 @@ export class Monster extends Character {
     return monster?.type === "monster" && !monster.fixed && this.#complete(monster);
   }
 }
+
+export class Trap extends Actor {
+  #commit;
+
+  constructor(id, session, commit) {
+    super(id, session);
+    this.#commit = commit;
+  }
+
+  disarm() {
+    return this.#resolve("disarmed");
+  }
+
+  trigger(destination = this.record?.destination) {
+    return this.#resolve("sprung", destination);
+  }
+
+  #resolve(status, destination) {
+    const trap = this.record;
+    const source = this.location;
+    const invalid = { ok: false, reason: "The trap is resolved already or its destination is unavailable." };
+    if (trap?.type !== "trap" || (trap.trapState ?? "armed") !== "armed" || !source) return invalid;
+
+    const action = { type: "resolve-trap", marker: this.id, tile: source.id };
+    let travel = { ok: true, events: [] };
+    if (destination) {
+      const target = source.session.tile(destination);
+      if (target === source || !target?.allowsTeleport()) return invalid;
+      const actors = source.session.travelActorsAt(source.id);
+      if (actors.length) {
+        travel = target.planTravel(actors, "teleport");
+        if (!travel.ok) return travel;
+        const party = actors.find(actor => actor.record.type === "party");
+        Object.assign(action, { from: source.id, to: target.id, name: party?.record.name });
+      }
+    }
+    this.#commit(action, status, travel);
+    return travel;
+  }
+}

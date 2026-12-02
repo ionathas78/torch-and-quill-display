@@ -38,13 +38,20 @@ test("designer actions drive tile variants and adjacency from the same boolean",
   assert.equal(session.shadowTiles().has("vault"), false);
   assert.equal(session.tilePresentation("entry").description, "A closed door.");
 
-  assert.equal(session.toggleFlag("key_inserted", "entry"), true);
+  const entry = session.tile("entry");
+  const vault = session.tile("vault");
+  assert.deepEqual(vault.featureActions(), []);
+  assert.equal(vault.activateFeature("key_inserted"), false);
+  assert.equal(session.canUndo, false);
+  assert.equal(entry.featureActions()[0].label, "Insert key");
+  assert.equal(entry.activateFeature("key_inserted"), true);
+  assert.equal(entry.featureActions()[0].label, "Remove key");
   assert.equal(session.flags.key_inserted, true);
   assert.equal(session.tilePresentation("entry").image, "https://example.test/open.webp");
   assert.equal(session.shadowTiles().has("vault"), true);
-  assert.equal(session.toggleFlag("statue_moved", "entry"), true);
+  assert.equal(entry.activateFeature("statue_moved"), true);
   assert.equal(session.tilePresentation("entry").imageAlt, "An opening beside a shifted statue");
-  assert.equal(session.toggleFlag("statue_moved", "entry"), true);
+  assert.equal(entry.activateFeature("statue_moved"), true);
   assert.equal(session.flags.statue_moved, false);
   assert.equal(session.tilePresentation("entry").imageAlt, "An open doorway");
   assert.equal(session.toggleFlag("key_inserted", "entry"), true);

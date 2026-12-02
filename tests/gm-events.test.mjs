@@ -21,7 +21,9 @@ test("a sprung trap teleports every traveler on its tile atomically across floor
   }
   session.changeExploration(source, true);
   assert.equal(session.moveMarker("party", source)[0].id, "stair-trap");
-  assert.equal(session.resolveTrap("stair-trap", "sprung", destination), true);
+  const trap = session.actor("stair-trap");
+  assert.equal(trap.trigger().ok, true);
+  assert.equal(trap.trigger().ok, false);
   assert.equal(session.positionOf("party"), destination);
   assert.equal(session.positionOf("guide"), destination);
   assert.equal(session.positionOf("porter"), source);
@@ -90,7 +92,7 @@ test("fixed traps can be disarmed and restored without becoming movable", () => 
   revised.entities.find(entity => entity.id === "stair-trap").fixed = true;
   const prepared = readAdventure(revised, url);
   const session = new Session(prepared, url, () => null);
-  assert.equal(session.resolveTrap("stair-trap", "disarmed"), true);
+  assert.equal(session.actor("stair-trap").disarm().ok, true);
   const restored = new Session(prepared, url, () => session.serialize());
   assert.equal(restored.marker("stair-trap").trapState, "disarmed");
   assert.equal(restored.marker("stair-trap").fixed, true);
@@ -399,7 +401,9 @@ test("a blocked source vetoes a group teleport before any actor stages a move", 
   });
   assert.deepEqual(departures, [["party"]]);
   assert.equal(locked.serialize(), before);
-  assert.equal(locked.resolveTrapAction("stair-trap", "sprung", destination.id).ok, false);
+  assert.deepEqual(locked.actor("stair-trap").trigger(destination.id), {
+    ok: false, reason: "Dimension Lock seals the stairwell."
+  });
   assert.equal(locked.serialize(), before);
   assert.equal(scout.moveTo(entry).ok, true);
   assert.equal(locked.positionOf("scout"), "entry");

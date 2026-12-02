@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=picker-default";
+import { Session } from "./session.js?v=feature-trap";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -465,7 +465,7 @@ function openTrap(entity, disarm) {
       dice: entity.dice,
       actions: [
         { label: "Mark disarmed", run() {
-          if (!session.resolveTrap(entity.id, "disarmed")) return;
+          if (!session.actor(entity.id)?.disarm?.().ok) return;
           ui["event-dialog"].close();
           inspectMarker(tile, entity.id);
           saveState("Trap disarmed");
@@ -480,9 +480,9 @@ function openTrap(entity, disarm) {
     text: [entity.trigger, `Resolution difficulty: ${entity.resolutionDC ?? "GM decides"}`].filter(Boolean).join("\n\n"),
     dice: entity.dice,
     actions: [{ label: "Show Effect", run() {
-      const resolution = session.resolveTrapAction(entity.id, "sprung", entity.destination);
-      if (!resolution.ok) {
-        ui["event-roll"].textContent = resolution.reason;
+      const resolution = session.actor(entity.id)?.trigger?.();
+      if (!resolution?.ok) {
+        ui["event-roll"].textContent = resolution?.reason ?? "The trap is no longer available.";
         return;
       }
       if (!showArrival(resolution.events)) inspectMarker(tile, entity.id);
@@ -769,11 +769,10 @@ function showTileActions(id, clickedEntity, connectorId) {
       addAction(`Move ${entity.name} here`, () => moveHere(entity.id, id));
     }
     if (travelerCount) addAction("Teleport party and PCs", () => openTeleport(id));
-    const flags = session.flags;
-    for (const action of adventure.tiles.get(id).flagActions) {
-      const label = flags[action.flag] ? action.activeLabel : action.label;
+    const location = session.tile(id);
+    for (const { flag, label } of location.featureActions()) {
       addAction(label, () => {
-        if (session.toggleFlag(action.flag, id)) saveState(`${label} · Saved on this device`);
+        if (location.activateFeature(flag)) saveState(`${label} · Saved on this device`);
         selectLocation(id, undefined);
       });
     }
