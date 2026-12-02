@@ -4,7 +4,7 @@ import { validConnectionTrap } from "./connection.js";
 import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { initialInitiative, InitiativeTracker, validInitiative } from "./initiative.js";
 import { Tile } from "./location.js";
-import { Actor, Character, Monster, Party, Trap, characterStatsFor, isCharacter, validCharacterStats } from "./actor.js";
+import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter, validCharacterStats } from "./actor.js";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
@@ -222,33 +222,27 @@ export class Session {
     return this.#adventure.connections.get(exit?.id);
   }
 
-  #connectionTrap(connection) {
-    const trap = this.#state.connectionTraps[connection.id] ?? connection.trap;
-    return trap ? { ...trap, type: "trap", trapState: trap.trapState ?? "armed" } : undefined;
-  }
-
-  connectionTrapAt(source, destination) {
-    const connection = this.#knownConnection(source, destination);
-    return connection && this.#connectionTrap(connection);
+  connectionTrapAt(source, reference) {
+    const connection = this.#knownConnection(source, reference);
+    return connection?.trapWithOverride(this.#state.connectionTraps[connection.id]);
   }
 
   setConnectionTrap(source, reference, details) {
     const connection = this.#knownConnection(source, reference);
-    if (!connection) return false;
-    const current = this.#connectionTrap(connection);
-    if (details === null ? !current : !validConnectionTrap(details)) return false;
-    const next = details === null ? false : {
-      name: details.name.trim(),
-      trigger: details.trigger ?? "",
-      effect: details.effect ?? "",
-      trapState: details.trapState ?? current?.trapState ?? "armed"
-    };
-    if (next && current && next.name === current.name &&
-        next.trigger === (current.trigger ?? "") && next.effect === (current.effect ?? "") &&
-        next.trapState === current.trapState) return false;
+    return connection?.editTrap(details, this.#state.connectionTraps[connection.id],
+      next => this.#recordConnectionTrap(source, connection, next)) ?? false;
+  }
+
+  setConnectionTrapState(source, reference, state) {
+    const connection = this.#knownConnection(source, reference);
+    return connection?.setTrapState(state, this.#state.connectionTraps[connection.id],
+      next => this.#recordConnectionTrap(source, connection, next)) ?? false;
+  }
+
+  #recordConnectionTrap(source, connection, next) {
     this.#recordChange({ type: "change-connection-trap", from: source,
       to: connection.destinationsFrom(source)[0], connector: connection.id }, [
-      this.#change("connectionTraps", next === false && !connection.trap ? null : next, connection.id)
+      this.#change("connectionTraps", next, connection.id)
     ]);
     return true;
   }
@@ -336,6 +330,8 @@ export class Session {
       return new Trap(id, this, (action, status, travel) =>
         this.#commitLocation(action, travel, [this.#change("trapResolutions", status, id)]));
     }
+    if (entity.type === "teleport") return new TeleportMarker(id, this);
+    if (entity.type === "cutscene") return new Cutscene(id, this, scene => this.#completeRewardEvent(scene));
     if (!isCharacter(entity)) return new Actor(id, this);
     return this.#characterActor(entity);
   }
@@ -543,10 +539,9 @@ export class Session {
   }
 
   completeEvent(id) {
-    const entity = this.marker(id);
-    if (entity?.type === "monster") return this.actor(id).defeat();
-    if (entity?.type !== "cutscene" || entity.fixed) return false;
-    return this.#completeRewardEvent(entity);
+    const actor = this.actor(id);
+    if (actor instanceof Monster) return actor.defeat();
+    return actor instanceof Cutscene && actor.finish();
   }
 
   #completeRewardEvent(entity) {

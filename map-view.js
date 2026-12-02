@@ -1,4 +1,4 @@
-import { isEgressMarker, marker } from "./adventure.js";
+import { isEgressMarker } from "./adventure.js";
 
 function fitTileName(label, fullName) {
   label.textContent = fullName;
@@ -58,7 +58,7 @@ export class MapView {
     this.#element.replaceChildren(fragment);
   }
 
-  render({ visibilityFor, markersByTile, selectedTile, playerView, revealEgress }) {
+  render({ visibilityFor, markersByTile, iconFor, selectedTile, playerView, revealEgress }) {
     this.#playerView = playerView;
     for (const { button, tile } of this.#tileButtons) {
       const visibility = visibilityFor(tile.id);
@@ -86,7 +86,7 @@ export class MapView {
         badge.className = `marker ${entity.type}`;
         badge.dataset.entity = entity.id;
         badge.title = entity.name;
-        badge.textContent = entity.icon ?? marker[entity.type].icon;
+        badge.textContent = iconFor(entity.id);
         badges.append(badge);
       }
       button.replaceChildren(name, badges);

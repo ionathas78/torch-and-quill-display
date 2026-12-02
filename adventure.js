@@ -1,23 +1,8 @@
-import { isCharacter, validCharacterStats } from "./actor.js";
+import { isCharacter, marker, validCharacterStats } from "./actor.js";
 import { readConnections } from "./connection.js";
 import { eventFields, validEventFields } from "./event-data.js";
 
-export const marker = {
-  token: { label: "Token", icon: "●" },
-  party: { label: "Party", icon: "⚔" },
-  pc: { label: "PC", icon: "♙" },
-  npc: { label: "NPC", icon: "♟" },
-  monster: { label: "Monster", icon: "✦" },
-  flag: { label: "Flag", icon: "⚑" },
-  pin: { label: "Pin", icon: "◆" },
-  sticker: { label: "Sticker", icon: "★" },
-  trap: { label: "Trap", icon: "⚠" },
-  teleport: { label: "Teleport", icon: "↯" },
-  cutscene: { label: "Cutscene", icon: "▤" },
-  room: { label: "Room", icon: "▣" },
-  stairway: { label: "Stairway", icon: "⇅" },
-  entrance: { label: "Entrance / Exit", icon: "⇥" }
-};
+export { marker };
 export const trapStates = { armed: "Armed", disarmed: "Disarmed", sprung: "Sprung" };
 export function isEgressMarker(type) {
   return type === "stairway" || type === "entrance";

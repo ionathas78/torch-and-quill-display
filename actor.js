@@ -1,3 +1,20 @@
+export const marker = {
+  token: { label: "Token", icon: "●" },
+  party: { label: "Party", icon: "⚔" },
+  pc: { label: "PC", icon: "♙" },
+  npc: { label: "NPC", icon: "♟" },
+  monster: { label: "Monster", icon: "✦" },
+  flag: { label: "Flag", icon: "⚑" },
+  pin: { label: "Pin", icon: "◆" },
+  sticker: { label: "Sticker", icon: "★" },
+  trap: { label: "Trap", icon: "⚠" },
+  teleport: { label: "Teleport", icon: "↯" },
+  cutscene: { label: "Cutscene", icon: "▤" },
+  room: { label: "Room", icon: "▣" },
+  stairway: { label: "Stairway", icon: "⇅" },
+  entrance: { label: "Entrance / Exit", icon: "⇥" }
+};
+
 export function isCharacter(record) {
   return ["pc", "npc", "monster"].includes(record?.type);
 }
@@ -45,6 +62,11 @@ export class Actor {
 
   get record() {
     return this.#readRecord();
+  }
+
+  get icon() {
+    const record = this.record;
+    return record?.icon ?? marker[record?.type]?.icon;
   }
 
   get location() {
@@ -242,5 +264,28 @@ export class Trap extends Actor {
     }
     this.#commit(action, status, travel);
     return travel;
+  }
+}
+
+export class Cutscene extends Actor {
+  #complete;
+
+  constructor(id, session, complete) {
+    super(id, session);
+    this.#complete = complete;
+  }
+
+  finish() {
+    const scene = this.record;
+    return scene?.type === "cutscene" && !scene.fixed && this.#complete(scene);
+  }
+}
+
+export class TeleportMarker extends Actor {
+  activate(destination = this.record?.destination) {
+    const source = this.location;
+    if (this.record?.type !== "teleport" || !source) return { ok: false, reason: "The teleport is no longer available." };
+    const target = source.session.tile(destination);
+    return target?.teleport(source.session.travelActorsAt(source.id)) ?? { ok: false, reason: "Choose a destination." };
   }
 }

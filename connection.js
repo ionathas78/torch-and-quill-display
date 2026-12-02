@@ -85,6 +85,33 @@ export class Connection {
     return available.some(action => action.next === next) && commit(next);
   }
 
+  trapWithOverride(override) {
+    const trap = override ?? this.trap;
+    return trap ? { ...trap, type: "trap", trapState: trap.trapState ?? "armed" } : undefined;
+  }
+
+  editTrap(details, override, commit) {
+    const current = this.trapWithOverride(override);
+    if (details === null) return Boolean(current) && commit(this.trap ? false : null);
+    if (!validConnectionTrap(details)) return false;
+
+    const next = {
+      name: details.name.trim(),
+      trigger: details.trigger ?? "",
+      effect: details.effect ?? "",
+      trapState: details.trapState ?? current?.trapState ?? "armed"
+    };
+    if (current && next.name === current.name && next.trigger === (current.trigger ?? "") &&
+        next.effect === (current.effect ?? "") && next.trapState === current.trapState) return false;
+    return commit(next);
+  }
+
+  setTrapState(state, override, commit) {
+    const trap = this.trapWithOverride(override);
+    return Boolean(trap) && ["armed", "disarmed", "sprung"].includes(state) &&
+      this.editTrap({ ...trap, trapState: state }, override, commit);
+  }
+
   get label() {
     return this.name ?? this.kind.replace("-", " ");
   }

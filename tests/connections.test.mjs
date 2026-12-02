@@ -176,12 +176,17 @@ test("a connector trap is shared, persists, and warns once when a group crosses"
   assert.equal(result.ok, true);
   assert.deepEqual(result.events.at(-1).traps.map(({ name }) => name), ["Tripwire"]);
   assert.equal(reloaded.connectionTrapAt("vault", "hall").trapState, "armed");
-  assert.equal(reloaded.setConnectionTrap("vault", "hall", { ...reloaded.connectionTrapAt("vault", "hall"),
-    trapState: "disarmed" }), true);
+  assert.equal(reloaded.setConnectionTrapState("vault", "hall", "disarmed"), true);
+  assert.equal(reloaded.setConnectionTrapState("vault", "hall", "invalid"), false);
+  assert.equal(reloaded.setConnectionTrapState("vault", "hall", "disarmed"), false);
   assert.equal(reloaded.connectionTrapAt("hall", "vault").trapState, "disarmed");
   assert.equal(reloaded.undo(), true);
   assert.equal(reloaded.connectionTrapAt("hall", "vault").trapState, "armed");
   assert.deepEqual(reloaded.lastLocationEvents, []);
+  assert.equal(reloaded.setConnectionTrapState("hall", "vault", "sprung"), true);
+  assert.equal(reloaded.connectionTrapAt("vault", "hall").trapState, "sprung");
+  assert.equal(reloaded.setConnectionTrapState("vault", "hall", "armed"), true);
+  assert.equal(reloaded.connectionTrapAt("hall", "vault").trapState, "armed");
 });
 
 test("connector traps stay hidden with undiscovered connections and ignore teleportation", () => {
@@ -191,6 +196,7 @@ test("connector traps stay hidden with undiscovered connections and ignore telep
   session.changeExploration("vault", true);
   assert.equal(session.connectionTrapAt("vault", "secret"), undefined);
   assert.equal(session.setConnectionTrap("vault", "secret", null), false);
+  assert.equal(session.setConnectionTrapState("vault", "secret", "sprung"), false);
   assert.equal(session.discoverSecret("panel", "vault"), true);
   assert.equal(session.connectionTrapAt("vault", "secret").name, "Panel needle");
   assert.equal(session.setConnectionTrap("vault", "secret", null), true);

@@ -49,8 +49,10 @@ test("event rewards and marker removal survive reload and undo together", () => 
   const cutscene = { id: "welcome", type: "cutscene", name: "Welcome", description: "", image: null,
     slides: [{ text: "A message from the watch." }], loot: "A map", xp: 5, next: "lantern-rat" };
   assert.equal(session.addMarker(cutscene, "entry"), true);
-  assert.equal(session.completeEvent(cutscene.id), true);
-  assert.equal(session.completeEvent(cutscene.id), false);
+  const scene = session.actor(cutscene.id);
+  assert.equal(scene.icon, "▤");
+  assert.equal(scene.finish(), true);
+  assert.equal(scene.finish(), false);
   assert.equal(session.marker(cutscene.id), undefined);
   assert.deepEqual(session.awards, [{ name: "Welcome", loot: "A map", xp: 5 }]);
   assert.equal(session.completeEvent("cellar-rat-pack"), true);
@@ -1187,4 +1189,24 @@ test("editing a picked combatant's total moves that actor into numeric initiativ
   assert.equal(session.undo(), true);
   assert.equal(session.undo(), true);
   assert.deepEqual(tracker.view.pickedIds, ["scout", "guard"]);
+});
+
+test("teleport markers use the current source, support a chosen destination and expose their icon", () => {
+  const session = freshSession();
+  assert.equal(session.addMarker({
+    id: "portal", type: "teleport", name: "Portal", description: "", image: null,
+    tile: "entry", destination: "cellar-stairs", icon: "◎"
+  }, "entry"), true);
+  const portal = session.actor("portal");
+  assert.equal(portal.icon, "◎");
+  assert.equal(session.actor("party").icon, "⚔");
+  assert.equal(portal.activate("no-such-tile").ok, false);
+  assert.equal(portal.activate().ok, true);
+  assert.equal(session.positionOf("party"), "cellar-stairs");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("party"), "entry");
+  assert.equal(portal.activate("west-stairs").ok, true);
+  assert.equal(session.positionOf("party"), "west-stairs");
+  assert.equal(session.removeMarker(portal.id), true);
+  assert.equal(portal.activate().ok, false);
 });

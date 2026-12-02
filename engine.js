@@ -2,10 +2,10 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=feature-trap";
+import { Session } from "./session.js?v=marker-commands";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
-import { MapView } from "./map-view.js?v=show-hide";
+import { MapView } from "./map-view.js?v=marker-commands";
 import { bindInitiative } from "./initiative.js";
 import { MarkerEditor } from "./marker-editor.js";
 import { Inspector } from "./inspector.js?v=initiative";
@@ -87,7 +87,9 @@ const inspector = new Inspector(ui.inspector, {
   },
   onConnectorTrapState(state) {
     const trap = session.connectionTrapAt(selectedTile, selectedConnector);
-    if (!trap || !updateConnectorTrap({ ...trap, trapState: state }, `Connector trap ${state}`)) return;
+    if (playerView || !trap || !session.setConnectionTrapState(selectedTile, selectedConnector, state)) return;
+    updateInspector();
+    saveState(`Connector trap ${state}`);
     if (state === "sprung") showEvent(trap.name, { text: trap.effect || "Resolve the effect at the table." });
   },
   onEdit() {
@@ -177,7 +179,7 @@ function updateMap() {
     }
   }
   mapView.render({
-    visibilityFor: id => session.tile(id).visibility, markersByTile, selectedTile, playerView,
+    visibilityFor: id => session.tile(id).visibility, markersByTile, iconFor: id => session.actor(id)?.icon, selectedTile, playerView,
     revealEgress: ui["reveal-egress"].checked
   });
 }
@@ -444,7 +446,9 @@ function openTeleport(source, marker) {
     destination: { source, tile: marker?.destination },
     actions: [{ label: "Teleport", run() {
       const tile = ui["event-destination"].value;
-      const travel = session.tile(tile)?.teleport(session.travelActorsAt(source));
+      const travel = marker
+        ? session.actor(marker.id)?.activate?.(tile)
+        : session.tile(tile)?.teleport(session.travelActorsAt(source));
       if (!travel?.ok) {
         ui["event-roll"].textContent = travel?.reason ?? "Choose a destination.";
         return;
@@ -552,9 +556,8 @@ function exitDungeon(tile) {
 
 function completeRewardEvent(entity) {
   const tile = session.positionOf(entity.id);
-  const completed = entity.type === "monster"
-    ? session.actor(entity.id)?.defeat?.()
-    : session.completeEvent(entity.id);
+  const actor = session.actor(entity.id);
+  const completed = entity.type === "monster" ? actor?.defeat?.() : actor?.finish?.();
   if (!completed) return;
   if (movingId === entity.id) setMoving(undefined);
   selectLocation(tile, undefined);
