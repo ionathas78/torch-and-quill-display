@@ -327,3 +327,15 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #character-stats form + form, #character-stats .tools { margin-top: .5rem; }
 #character-stats .load-controls button { flex-shrink: 0; }
 #character-stat-feedback { margin: 0; }
+
+#initiative-panel { margin-block: .75rem; padding: .85rem; border: 1px solid var(--line); border-radius: .5rem; }
+#initiative-title { margin-bottom: .5rem; }
+#initiative-turn { color: var(--gold); margin: 0 0 .65rem; }
+#initiative-roster { padding-inline-start: 1.5rem; }
+#initiative-roster li { margin-block: .45rem; padding: .55rem; border: 1px solid var(--line); border-radius: .35rem; }
+#initiative-roster li[aria-current="step"] { border-color: var(--gold); }
+#initiative-roster .tools, .initiative-total, #initiative-panel details { margin-top: .5rem; }
+#initiative-panel .load-controls button { flex-shrink: 0; }
+#initiative-rules label, #initiative-rules button { margin-top: .4rem; }
+#initiative-feedback { margin: .4rem 0 0; }
+#initiative-feedback:empty { margin: 0; }

@@ -8,11 +8,12 @@ function wholeNumber(value, minimum = 0) {
 
 export function validCharacterStats(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const { hitPoints, maxHitPoints, experiencePoints } = value;
+  const { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } = value;
   return (hitPoints === undefined || wholeNumber(hitPoints)) &&
     (maxHitPoints === undefined || wholeNumber(maxHitPoints, 1)) &&
     (hitPoints === undefined || maxHitPoints === undefined || hitPoints <= maxHitPoints) &&
-    (experiencePoints === undefined || wholeNumber(experiencePoints));
+    (experiencePoints === undefined || wholeNumber(experiencePoints)) &&
+    (initiativeBonus === undefined || Number.isSafeInteger(initiativeBonus));
 }
 
 const rolledSheet = /^.*\(AD&D 2e\)\r?\n/;
@@ -25,11 +26,11 @@ export function characterDescription(record) {
 }
 
 export function characterStatsFor(record) {
-  const { hitPoints, maxHitPoints, experiencePoints = 0, description } = record;
+  const { hitPoints, maxHitPoints, experiencePoints = 0, initiativeBonus = 0, description } = record;
   const legacy = rolledSheet.test(description ?? "") ? Number(legacyHealth.exec(description)?.[1]) : NaN;
   const maximum = maxHitPoints ?? (hitPoints !== undefined ? Math.max(hitPoints, 1) :
     wholeNumber(legacy, 1) ? legacy : undefined);
-  return { hitPoints: hitPoints ?? maximum, maxHitPoints: maximum, experiencePoints };
+  return { hitPoints: hitPoints ?? maximum, maxHitPoints: maximum, experiencePoints, initiativeBonus };
 }
 
 export class Actor {
@@ -154,6 +155,11 @@ export class Character extends Actor {
 
   subtractExperiencePoints(amount) {
     return wholeNumber(amount, 1) && this.setExperiencePoints(Math.max(0, this.stats?.experiencePoints - amount));
+  }
+
+  setInitiativeBonus(initiativeBonus) {
+    const stats = this.stats;
+    return Boolean(stats && Number.isSafeInteger(initiativeBonus) && this.#updateStats(stats, { initiativeBonus }));
   }
 
   #updateStats(stats, changes) {

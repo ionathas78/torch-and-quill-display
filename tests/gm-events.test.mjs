@@ -488,7 +488,7 @@ test("monster defeat removes the actor and awards rewards exactly once", () => {
 test("character HP and XP are actor commands with independent, undoable fields", () => {
   const session = freshSession();
   const rat = session.actor("lantern-rat");
-  assert.deepEqual(rat.stats, { hitPoints: 4, maxHitPoints: 4, experiencePoints: 0 });
+  assert.deepEqual(rat.stats, { hitPoints: 4, maxHitPoints: 4, experiencePoints: 0, initiativeBonus: 0 });
   assert.equal(rat.damage(10), true);
   assert.equal(rat.stats.hitPoints, 0);
   assert.ok(session.marker(rat.id));
@@ -510,7 +510,7 @@ test("character HP and XP are actor commands with independent, undoable fields",
 
   const restored = new Session(adventure, url, () => session.serialize());
   const reloadedRat = restored.actor(rat.id);
-  assert.deepEqual(reloadedRat.stats, { hitPoints: 2, maxHitPoints: 2, experiencePoints: 16 });
+  assert.deepEqual(reloadedRat.stats, { hitPoints: 2, maxHitPoints: 2, experiencePoints: 16, initiativeBonus: 0 });
   assert.equal(restored.undo(), true);
   assert.equal(reloadedRat.stats.experiencePoints, 0);
   assert.equal(restored.redo(), true);
@@ -528,8 +528,8 @@ test("rolled and legacy PCs retain their health after storage, roster changes an
   assert.equal(party.addMember(oldPC), true);
   const restored = new Session(adventure, url, () => session.serialize());
   for (const id of [pc.id, oldPC.id]) assert.equal(restored.actor("party").detachMember(id), true);
-  assert.deepEqual(restored.actor(pc.id).stats, { hitPoints: 7, maxHitPoints: 9, experiencePoints: 8 });
-  assert.deepEqual(restored.actor(oldPC.id).stats, { hitPoints: 10, maxHitPoints: 10, experiencePoints: 0 });
+  assert.deepEqual(restored.actor(pc.id).stats, { hitPoints: 7, maxHitPoints: 9, experiencePoints: 8, initiativeBonus: 0 });
+  assert.deepEqual(restored.actor(oldPC.id).stats, { hitPoints: 10, maxHitPoints: 10, experiencePoints: 0, initiativeBonus: 0 });
   assert.equal(restored.editMarker(oldPC.id, { ...oldPC, description: "Keeps watch." }), true);
   assert.equal(restored.actor(oldPC.id).stats.hitPoints, 10);
   assert.equal(restored.actor(oldPC.id).damage(3), true);
@@ -544,8 +544,93 @@ test("untracked characters can start tracking HP and XP independently", () => {
   assert.equal(guide.damage(1), false);
   assert.equal(guide.setExperiencePoints(5), true);
   assert.equal(guide.setMaxHitPoints(6), true);
-  assert.deepEqual(guide.stats, { hitPoints: 6, maxHitPoints: 6, experiencePoints: 5 });
+  assert.deepEqual(guide.stats, { hitPoints: 6, maxHitPoints: 6, experiencePoints: 5, initiativeBonus: 0 });
   assert.equal(session.undo(), true);
-  assert.deepEqual(guide.stats, { hitPoints: undefined, maxHitPoints: undefined, experiencePoints: 5 });
+  assert.deepEqual(guide.stats, { hitPoints: undefined, maxHitPoints: undefined, experiencePoints: 5, initiativeBonus: 0 });
   assert.equal(session.actor("party").stats, undefined);
+});
+
+test("initiative includes revealed characters and folded PCs, with signed bonuses and stable ties", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  const actor = session.actor("party");
+  const pc = { id: "scout", type: "pc", name: "Scout", description: "", image: null, initiativeBonus: 3 };
+  const npc = { id: "guide", type: "npc", name: "Guide", description: "", image: null };
+  assert.equal(actor.addMember(pc), true);
+  assert.equal(session.addMarker(npc, "entry"), true);
+  assert.equal(session.actor(npc.id).setInitiativeBonus(-2), true);
+  assert.equal(tracker.add("lantern-rat"), false);
+  assert.equal(tracker.add("party"), false);
+  assert.equal(tracker.add(pc.id), true);
+  assert.equal(tracker.add(pc.id), false);
+  assert.equal(tracker.add(npc.id), true);
+  assert.equal(tracker.next(), false);
+  const rolls = [0, 0.25];
+  assert.equal(tracker.roll(undefined, () => rolls.shift()), true);
+  assert.deepEqual(tracker.view.rows.map(({ id, total }) => [id, total]), [["scout", 4], ["guide", 4]]);
+  assert.equal(session.rolls.length, 2);
+  assert.match(session.rolls[1].result, /− 2 = 4/);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "scout");
+  assert.equal(tracker.previous(), false);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "guide");
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.round, 2);
+  assert.equal(tracker.previous(), true);
+  assert.equal(tracker.view.round, 1);
+  assert.equal(tracker.view.activeId, "guide");
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.initiative.view.activeId, "guide");
+  assert.equal(restored.initiative.view.rows.find(({ id }) => id === npc.id).bonus, -2);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.initiative.view.activeId, "scout");
+  assert.equal(restored.initiative.view.round, 2);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.initiative.view.activeId, "guide");
+});
+
+test("initiative lets the GM set totals, change rules, and remove an active combatant", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  for (const id of ["scout", "guard"]) {
+    session.addMarker({ id, type: "pc", name: id, description: "", image: null }, "entry");
+    tracker.add(id);
+  }
+  assert.equal(tracker.configure("bad dice", "low"), false);
+  assert.equal(tracker.configure("d10", "low"), true);
+  assert.equal(tracker.setTotal("scout", 20), true);
+  assert.equal(tracker.roll("guard", () => 0.1), true);
+  assert.deepEqual(tracker.view.rows.map(({ total }) => total), [2, 20]);
+  assert.equal(tracker.takeTurn("scout"), true);
+  assert.equal(tracker.remove("scout"), true);
+  assert.equal(tracker.view.activeId, "guard");
+  assert.equal(tracker.clear(), true);
+  assert.equal(tracker.view.hasEntries, false);
+  assert.equal(tracker.view.dice, "d10");
+  assert.equal(session.undo(), true);
+  assert.equal(tracker.view.activeId, "guard");
+});
+
+test("initiative skips a defeated monster and Undo restores its place", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  session.tile("west-room").reveal();
+  const rat = session.actor("lantern-rat");
+  assert.equal(tracker.add(rat.id), true);
+  assert.equal(tracker.setTotal(rat.id, 20), true);
+  session.addMarker({ id: "scout", type: "pc", name: "Scout", description: "", image: null }, "entry");
+  tracker.add("scout");
+  tracker.setTotal("scout", 10);
+  tracker.takeTurn(rat.id);
+  assert.equal(rat.defeat(), true);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["scout"]);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "scout");
+  assert.equal(tracker.view.round, 1);
+  assert.equal(session.undo(), true);
+  assert.equal(session.undo(), true);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), [rat.id, "scout"]);
+  assert.equal(tracker.view.activeId, rat.id);
 });

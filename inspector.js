@@ -225,6 +225,7 @@ export class Inspector {
       ui[id].disabled = !hasHP;
     }
     ui["character-current-xp"].value = stats.experiencePoints;
+    ui["character-initiative-bonus"].value = stats.initiativeBonus;
   }
 
 }

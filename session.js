@@ -2,6 +2,7 @@ import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
 import { validConnectionTrap } from "./connection.js";
 import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
+import { initialInitiative, InitiativeTracker, validInitiative } from "./initiative.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Monster, Party, characterStatsFor, isCharacter, validCharacterStats } from "./actor.js";
 
@@ -22,6 +23,7 @@ function initialState(adventure) {
     removedMarkers: [],
     markerEdits: {},
     characterStats: {},
+    initiative: initialInitiative(),
     partyMembership: {},
     positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
     notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
@@ -77,6 +79,8 @@ function validChange(adventure, change) {
   }
   if (id !== null) return false;
   switch (field) {
+    case "initiative":
+      return values.every(validInitiative);
     case "departed":
       return values.every(value => Array.isArray(value) && value.every(validId));
     case "awards":
@@ -116,6 +120,12 @@ export class Session {
     this.storageKey = `torch-and-quill:v2:${JSON.stringify([manifestURL, adventure.id])}`;
     this.#state = this.#restoreState(manifestURL, readSave);
     this.#syncTileVisibility();
+    this.initiative = new InitiativeTracker(() => this.#state.initiative, () => this.#initiativeCombatants(),
+      (next, rolls = []) => {
+        this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)]);
+        for (const { label, result } of rolls) this.logRoll(label, result);
+        return true;
+      });
   }
 
   get revealedTiles() {
@@ -331,6 +341,20 @@ export class Session {
       this.#tiles.set(id, new Tile(id, this, this.#adventure, (action, transaction) => this.#commitLocation(action, transaction)));
     }
     return this.#tiles.get(id);
+  }
+
+  #initiativeCombatants() {
+    const combatants = new Map();
+    for (const marker of this.markers()) {
+      const characters = marker.type === "party" ? this.rosterFor(marker.id) : isCharacter(marker) ? [marker] : [];
+      for (const character of characters) {
+        const { id, name, type } = character;
+        const tile = this.tile(this.positionOf(id));
+        combatants.set(id, { id, name, type, bonus: character.initiativeBonus ?? 0,
+          revealed: tile?.visibility === "explored" });
+      }
+    }
+    return combatants;
   }
 
   moveMarker(id, destination) {
@@ -674,6 +698,10 @@ export class Session {
         if (Object.hasOwn(this.#state[field], id)) changes.push(this.#change(field, null, id));
       }
     }
+    if (this.#state.initiative.entries.length) {
+      const { dice, order } = this.#state.initiative;
+      changes.push(this.#change("initiative", { ...initialInitiative(), dice, order }));
+    }
     if (!changes.length) return false;
     this.#recordChange({ type: "restart-adventure" }, changes);
     return true;
@@ -830,6 +858,7 @@ export class Session {
     }
     if (!saved) return fresh;
     fresh.openingSeen = saved.openingSeen !== false;
+    if (validInitiative(saved.initiative)) fresh.initiative = saved.initiative;
     this.#restoreChangeLog(saved.changeLog);
     if (Array.isArray(saved.rolls)) fresh.rolls = saved.rolls.filter(roll =>
       roll && typeof roll.label === "string" && typeof roll.result === "string" && typeof roll.time === "string");
@@ -881,8 +910,8 @@ export class Session {
           }
         }
         occupiedIds.add(entity.id);
-        const { hitPoints, maxHitPoints, experiencePoints } = entity;
-        const stats = isCharacter(entity) && validCharacterStats(entity) ? { hitPoints, maxHitPoints, experiencePoints } : {};
+        const { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } = entity;
+        const stats = isCharacter(entity) && validCharacterStats(entity) ? { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } : {};
         fresh.addedMarkers.push({
           id: entity.id, name: entity.name, type: entity.type, description: entity.description, image,
           ...(entity.useDefaultImage === true && image === null ? { useDefaultImage: true } : {}),
@@ -906,8 +935,9 @@ export class Session {
       if (resolution === "disarmed" || resolution === "sprung") fresh.trapResolutions[id] = resolution;
       const stats = saved.characterStats?.[id];
       if (stats && validCharacterStats(stats)) {
-        const { hitPoints, maxHitPoints, experiencePoints } = stats;
-        fresh.characterStats[id] = { hitPoints, maxHitPoints, experiencePoints };
+        const { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } = stats;
+        fresh.characterStats[id] = { hitPoints, maxHitPoints, experiencePoints,
+          ...(initiativeBonus === undefined ? {} : { initiativeBonus }) };
       }
       const edit = saved.markerEdits?.[id];
       if (!adventure.entities.get(id)?.fixed && validMarkerDetails(edit)) fresh.markerEdits[id] = edit;

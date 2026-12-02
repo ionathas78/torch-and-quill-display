@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=character-stats">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=connector-endpoints","./actor.js":"./actor.js?v=character-stats"}}</script>
-<script type="module" src="./engine.js?v=character-stats"></script>
+<link rel="stylesheet" href="./style.css?v=initiative">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=connector-endpoints","./actor.js":"./actor.js?v=initiative","./initiative.js":"./initiative.js?v=initiative"}}</script>
+<script type="module" src="./engine.js?v=initiative"></script>
 </head>
 <body>
 <header class="masthead">
@@ -23,6 +23,7 @@
     <section class="table" aria-label="Adventure map">
       <div class="toolbar" data-gm-only>
         <div class="tools">
+          <button id="open-initiative" type="button" aria-controls="initiative-panel" aria-expanded="false">Initiative tracker</button>
           <button id="undo" type="button" disabled>Undo</button>
           <button id="redo" type="button" disabled>Redo</button>
           <button id="open-settings" type="button">Settings</button>
@@ -39,6 +40,39 @@
         <label for="floor">Dungeon floor</label>
         <select id="floor"></select>
       </div>
+      <section id="initiative-panel" data-gm-only aria-labelledby="initiative-title" hidden>
+        <h2 id="initiative-title">Initiative Tracker</h2>
+        <p id="initiative-turn" role="status"></p>
+        <div class="tools">
+          <button id="initiative-previous" type="button">Previous turn</button>
+          <button id="initiative-next" type="button">Next turn</button>
+          <button id="initiative-roll-all" type="button">Roll all</button>
+          <button id="initiative-clear" type="button">Clear tracker</button>
+        </div>
+        <ol id="initiative-roster" aria-label="Turn order"></ol>
+        <p id="initiative-empty" class="hint">Add characters to start tracking initiative.</p>
+        <form id="initiative-add-form">
+          <label for="initiative-combatant">Combatant</label>
+          <div class="load-controls">
+            <select id="initiative-combatant" required></select>
+            <button id="initiative-add" type="submit">Add combatant</button>
+          </div>
+        </form>
+        <details>
+          <summary>Initiative rules</summary>
+          <form id="initiative-rules">
+            <label for="initiative-dice">Initiative dice</label>
+            <input id="initiative-dice" required>
+            <label for="initiative-order">Roll order</label>
+            <select id="initiative-order">
+              <option value="high">Highest first</option>
+              <option value="low">Lowest first</option>
+            </select>
+            <button type="submit">Save initiative rules</button>
+          </form>
+        </details>
+        <p id="initiative-feedback" role="status"></p>
+      </section>
       <p id="hint" class="hint"></p>
       <div id="trap-entry-alert" data-gm-only hidden>
         <div role="alert">
@@ -140,6 +174,13 @@
               </div>
             </form>
           </fieldset>
+          <form data-character-action>
+            <label for="character-initiative-bonus">Total initiative bonus</label>
+            <div class="load-controls">
+              <input id="character-initiative-bonus" type="number" step="1" required>
+              <button type="submit" value="setInitiativeBonus">Set bonus</button>
+            </div>
+          </form>
           <p id="character-stat-feedback" role="status"></p>
         </section>
         <dl id="trap-details" hidden>

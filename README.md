@@ -119,7 +119,13 @@ Enter a character name and optionally a portrait URL. Choose **Next** to review 
 
 Select a PC, NPC, or monster in the GM Inspector to track **Hit Points** and **Experience Points**. Set a maximum to start tracking HP on an existing marker. Damage and healing stay between zero and the maximum. Lowering the maximum caps current HP, and raising it leaves current HP where it is. XP starts at zero and cannot go below zero. Each adjustment is undoable.
 
-Authors can set optional `hitPoints`, `maxHitPoints`, and `experiencePoints` on character markers. A marker with only a maximum starts at full HP. A monster’s `xp` field is still the reward for defeating it.
+Authors can set optional `hitPoints`, `maxHitPoints`, `experiencePoints`, and `initiativeBonus` on character markers. A marker with only a maximum starts at full HP. A monster’s `xp` field is still the reward for defeating it.
+
+### Initiative Tracker
+
+Open **Initiative Tracker** from the GM toolbar and add characters on explored tiles. PCs in the party roster are also available. Set a character’s **Total initiative bonus** in the Inspector. Roll individually or choose **Roll all** to reroll the entire list. You can also enter a final total directly. Use **Next turn**, **Previous turn**, or **Take turn** to choose who acts. Advancing past the final combatant starts the next round. Ties follow the order in which combatants were added.
+
+The default is `d20`, highest total first. Use **Initiative rules** to change the dice or put lowest totals first. The tracker saves with the session and its changes support Undo and Redo. Rolls appear in the dice log.
 
 Wizard spellbooks use the *Dungeon Master Guide* [random starting-spell option](https://naggaroth.daerma.com/2e/corerule-page=DD00337.htm.php.html). Roll 3d4 for the total, capped by Intelligence, including Read Magic and Detect Magic. Specialist wizards get one school spell automatically and use their learning chances and opposition schools for the remaining picks. Diviners use lesser divination as described in *The Complete Wizard’s Handbook*.
 

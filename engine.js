@@ -2,16 +2,19 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=character-stats";
+import { Session } from "./session.js?v=initiative";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
+import { bindInitiative } from "./initiative.js";
 import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=character-stats";
+import { Inspector } from "./inspector.js?v=initiative";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
+const initiativePanel = bindInitiative(ui, () => !playerView && session ? session.initiative : undefined,
+  () => saveState("Initiative updated"));
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 let adventure;
 let session;
@@ -138,6 +141,7 @@ function updateHistoryControls() {
 }
 
 async function saveState(message = "Saved on this device") {
+  initiativePanel.update();
   const store = sessionStore;
   const saving = store.save(session.storageKey, session.serialize(), message);
   ui.status.textContent = "Saving…";
@@ -818,6 +822,7 @@ function saveMarker(tile, markerId, details) {
 }
 
 function closeAdventureDialogs() {
+  initiativePanel.close();
   for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "character-roller", "settings", "roll-dialog", "event-dialog"]) {
     if (ui[id].open) ui[id].close();
   }
@@ -917,6 +922,7 @@ ui.view.addEventListener("click", () => {
   document.body.classList.toggle("player-view", playerView);
   ui.view.textContent = playerView ? "Back to GM view" : "Show players";
   if (playerView) {
+    initiativePanel.close();
     selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
   } else {
     updateInspector();
