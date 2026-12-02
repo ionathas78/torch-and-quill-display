@@ -166,7 +166,7 @@ Use `half-door`, `portcullis`, or `gate` as the connection kind when the barrier
 
 The Inspector combines authored room prose with current occupants in GM view and known exits. Open the tile’s action menu to change a connection’s state or travel through it with the Party and detached PCs on that tile. Changes support Undo and Redo. **Move [entity] here** remains a GM repositioning command.
 
-Choose a known **Connector** in the GM Inspector to see its state and add or edit a trap. An authored connection can contain a `trap` with `name` and optional `trigger`, `effect`, and `trapState` fields. Traps start armed. Crossing a trapped connection with the Party or a detached PC shows one warning per trap. The GM can disarm, trigger, rearm, or remove it in the Inspector. Connector traps follow the crossing, so they are shared by both endpoints and do not appear as map markers.
+In the GM Inspector, **Location actions** opens the same menu as right-click or long-press. Choose a known **Connector** to see its condition, open its **Connector actions** menu, or add or edit a trap. An authored connection can contain a `trap` with `name` and optional `trigger`, `effect`, and `trapState` fields. Traps start armed. Crossing a trapped connection with the Party or a detached PC shows one warning per trap. The GM can disarm, trigger, rearm, or remove it in the Inspector. Connector traps follow the crossing, so they are shared by both endpoints and do not appear as map markers.
 
 ### Boolean adventure flags
 

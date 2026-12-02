@@ -54,7 +54,9 @@ export class Inspector {
     this.#ui["detail-title"].focus();
   }
 
-  render({ tile, fog, sighted, exits, connectors, connector, connectorTrap, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
+  render({ tile, fog, sighted, locationActions, connectorActions, exits, connectors, connector, connectorTrap, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
+    this.#ui["location-actions"].hidden = !locationActions;
+    this.#ui["connector-actions"].hidden = !connectorActions;
     this.#renderLocation(tile, fog, sighted, occupants);
     this.#renderExits(exits);
     this.#renderConnector(connectors, connector, connectorTrap);

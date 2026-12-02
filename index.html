@@ -6,7 +6,7 @@
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=see-through">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=connections","./rules.js":"./rules.js?v=see-through","./connection.js":"./connection.js?v=connector-inspector","./location.js":"./location.js?v=connector-inspector"}}</script>
-<script type="module" src="./engine.js?v=connector-inspector"></script>
+<script type="module" src="./engine.js?v=inspector-actions"></script>
 </head>
 <body>
 <header class="masthead">
@@ -52,6 +52,7 @@
     <aside id="inspector" aria-labelledby="detail-title">
       <h2 id="detail-title" tabindex="-1">Inspector</h2>
       <h3 id="location" class="location" hidden></h3>
+      <button id="location-actions" type="button" aria-haspopup="dialog" data-gm-only hidden>Location actions</button>
       <img id="location-art" hidden alt="">
       <p id="location-description"></p>
       <p id="location-contents" hidden></p>
@@ -67,6 +68,7 @@
         <label for="connector">Connector</label>
         <select id="connector"></select>
         <div id="connector-details" hidden>
+          <button id="connector-actions" type="button" aria-haspopup="dialog" hidden>Connector actions</button>
           <dl>
             <div><dt>Condition</dt><dd id="connector-state"></dd></div>
             <div><dt>Trap state</dt><dd id="connector-trap-state"></dd></div>

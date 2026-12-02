@@ -8,7 +8,7 @@ import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=see-through";
 import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=connector-inspector";
+import { Inspector } from "./inspector.js?v=inspector-actions";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -188,13 +188,17 @@ function updateInspector() {
   const showTileMarkers = explored && !playerView;
   const exits = explored ? session.connectionsAt(tile.id) : [];
   const connector = playerView ? undefined : exits.find(exit => exit.destination === selectedConnector);
+  const fog = !tile && selectedTile && session.shadowTiles().has(selectedTile);
   renderEntryTrapAlert();
   ui["marker-commands"].replaceChildren(...(!playerView ? markerCommands(entity) : [])
     .map(({ label, run }) => actionButton(label, run)));
   inspector.render({
     tile,
-    fog: !tile && selectedTile && session.shadowTiles().has(selectedTile),
+    fog,
     sighted,
+    locationActions: !playerView && Boolean(tile || fog),
+    connectorActions: Boolean(connector && (connector.actions.length || connector.bashOutcomes.length ||
+      hasLocalCrossing(tile.id, connector, session.travelersAt(tile.id).length))),
     exits,
     connectors: playerView ? [] : exits,
     connector,
@@ -217,6 +221,9 @@ function updateConnectorTrap(details, message) {
   saveState(message);
   return true;
 }
+
+ui["location-actions"].addEventListener("click", () => showTileActions(selectedTile));
+ui["connector-actions"].addEventListener("click", () => showTileActions(selectedTile, undefined, selectedConnector));
 
 function setMoving(id) {
   if (id && session.marker(id)?.fixed) return;
@@ -351,7 +358,7 @@ function bashDoor(source, exit, label) {
           return;
         }
         ui["event-dialog"].close();
-        selectLocation(source, selectedId);
+        refreshConnection(source, exit.destination);
         saveState("Door bashed");
       }
     }))
@@ -591,9 +598,47 @@ function markerCommands(entity) {
   return [];
 }
 
-function showTileActions(id, clickedEntity) {
+function refreshConnection(source, destination) {
+  if (selectedTile === source && selectedConnector === destination) {
+    updateInspector();
+    updateMap();
+  } else {
+    selectLocation(source, selectedId);
+  }
+}
+
+function hasLocalCrossing(source, exit, travelerCount) {
+  return travelerCount > 0 && adventure.tiles.get(exit.destination).floorId === adventure.tiles.get(source).floorId;
+}
+
+function connectorCommands(source, exit, travelerCount) {
+  const commands = [];
+  const label = `${exit.name} · ${exit.destinationName}`;
+  if (hasLocalCrossing(source, exit, travelerCount)) {
+    commands.push({ label: `Travel through ${label}`, run() {
+      const travel = session.tile(exit.destination).travelThrough(session.travelActorsAt(source));
+      if (!travel.ok) {
+        ui.status.textContent = travel.reason;
+        return;
+      }
+      showArrival(travel.events);
+      saveState("Party and PCs traveled");
+    } });
+  }
+  if (exit.bashOutcomes.length) commands.push({ label: `Bash ${label}`, run: () => bashDoor(source, exit, label) });
+  for (const { next, label: action } of exit.actions) {
+    commands.push({ label: `${action} ${label}`, run() {
+      if (!session.changeConnection(source, exit.destination, next)) return;
+      refreshConnection(source, exit.destination);
+      saveState("Connection updated");
+    } });
+  }
+  return commands;
+}
+
+function showTileActions(id, clickedEntity, connectorDestination) {
   const dialog = ui["tile-actions"];
-  if (playerView || dialog.open) return;
+  if (playerView || dialog.open || !adventure?.tiles.has(id)) return;
   const explored = session.isExplored(id);
   const visible = explored || session.sightedTiles().has(id);
   ui["action-title"].textContent = visible ? adventure.tiles.get(id).name : "Fog";
@@ -611,6 +656,17 @@ function showTileActions(id, clickedEntity) {
     buttons.append(button);
   }
 
+  if (connectorDestination) {
+    const connector = session.connectionsAt(id).find(exit => exit.destination === connectorDestination);
+    if (!connector) return;
+    const commands = connectorCommands(id, connector, session.travelersAt(id).length);
+    if (!commands.length) return;
+    ui["action-title"].textContent = `${connector.name} to ${connector.destinationName}`;
+    for (const { label, run } of commands) addAction(label, run);
+    dialog.showModal();
+    return;
+  }
+
   addAction("Add marker", () => markerEditor.open(id));
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
@@ -621,37 +677,16 @@ function showTileActions(id, clickedEntity) {
       const suffix = stairs.length > 1 ? ` · ${route.floor} · ${adventure.tiles.get(route.tile).name}` : "";
       addAction(`Go ${direction} Stairs${suffix}`, () => useStairs(id, route.tile));
     }
-    const exits = session.connectionsAt(id);
-    const travelers = session.travelActorsAt(id);
-    for (const exit of exits) {
-      const label = `${exit.name} · ${exit.destinationName}`;
-      const destination = adventure.tiles.get(exit.destination);
-      if (travelers.length && destination.floorId === adventure.tiles.get(id).floorId) {
-        addAction(`Travel through ${label}`, () => {
-          const travel = session.tile(exit.destination).travelThrough(session.travelActorsAt(id));
-          if (!travel.ok) {
-            ui.status.textContent = travel.reason;
-            return;
-          }
-          showArrival(travel.events);
-          saveState("Party and PCs traveled");
-        });
-      }
-      if (exit.bashOutcomes.length) addAction(`Bash ${label}`, () => bashDoor(id, exit, label));
-      for (const { next, label: action } of exit.actions) {
-        addAction(`${action} ${label}`, () => {
-          if (!session.changeConnection(id, exit.destination, next)) return;
-          selectLocation(id, selectedId);
-          saveState("Connection updated");
-        });
-      }
+    const travelerCount = session.travelersAt(id).length;
+    for (const exit of session.connectionsAt(id)) {
+      for (const { label, run } of connectorCommands(id, exit, travelerCount)) addAction(label, run);
     }
     addAction("Check for wandering monsters", () => openWanderingCheck(id));
     const markers = session.markers();
     for (const entity of markers.filter(entity => !entity.fixed && session.positionOf(entity.id) !== id)) {
       addAction(`Move ${entity.name} here`, () => moveHere(entity.id, id));
     }
-    if (session.travelersAt(id).length) addAction("Teleport party and PCs", () => openTeleport(id));
+    if (travelerCount) addAction("Teleport party and PCs", () => openTeleport(id));
     const flags = session.flags;
     for (const action of adventure.tiles.get(id).flagActions) {
       const label = flags[action.flag] ? action.activeLabel : action.label;
