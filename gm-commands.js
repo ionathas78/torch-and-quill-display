@@ -2,6 +2,7 @@ import { trapFields } from "./adventure.js";
 
 const combatantTypes = new Set(["party", "pc", "npc", "monster"]);
 
+// A single connector can supply several destinations but has one set of door controls.
 export function groupConnectors(exits) {
   const groups = new Map();
   for (const exit of exits) {
@@ -11,6 +12,7 @@ export function groupConnectors(exits) {
   return [...groups.values()];
 }
 
+// Build commands from the active session. The view opens dialogs and refreshes the interface.
 export function createGmCommands(getContext, view) {
   function markerActions(session, entity) {
     if (entity.type === "pc") {
@@ -144,6 +146,7 @@ export function createGmCommands(getContext, view) {
       { label: "Add marker", run: () => view.openMarkerEditor(tileId) },
       { label: explored ? "Conceal tile" : "Reveal tile", run: () => view.changeExploration(tileId, !explored) }
     ];
+    // Fog and sighted tiles offer only marker placement and reveal.
     if (!explored) return { title, commands };
 
     commands.push({ label: "Start combat here", run: () => view.startCombat(location) });

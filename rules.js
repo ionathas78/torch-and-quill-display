@@ -43,6 +43,7 @@ export function* connectionsFrom(adventure, state, source) {
         const path = discoveredPathsBySecret.get(connection.secret);
         if (!path) continue;
         const index = path.indexOf(source);
+        // The far end of a secret passage hides its reverse exit until the adjoining tile is explored.
         const allowsReverseTravel = index > 0 && (path.length === 2 || index < path.length - 1 ||
           state.revealed.includes(destination));
         if (path[index + 1] !== destination && (!allowsReverseTravel || path[index - 1] !== destination)) continue;
@@ -66,6 +67,7 @@ export function sightedTiles(adventure, state) {
 
 export function shadowTiles(adventure, state) {
   const revealed = new Set(state.revealed);
+  // Every floor starts with an ingress in fog. Ordinary links add fog only on floors already explored.
   const shadows = new Set([...adventure.floors.values()].map(floor => floor.ingress));
   const exploredFloors = new Set([...revealed].map(id => adventure.tiles.get(id).floorId));
   for (const id of revealed) {
@@ -77,9 +79,11 @@ export function shadowTiles(adventure, state) {
       }
     }
   }
+
   function expose(from, to, secret) {
     if (revealed.has(from) && !revealed.has(to) && physicalConnectionOpen(adventure, state, from, to, secret)) shadows.add(to);
   }
+
   for (const { secret, path } of discoveredRoutes(adventure, state)) {
     for (let index = 1; index < path.length; index += 1) {
       const from = path[index - 1];

@@ -73,6 +73,7 @@ export class CharacterRoller {
   }
 
   open(party) {
+    // Reopening the same party keeps its current form. Switching parties preserves each draft.
     if (this.#partyId !== party.id) {
       const ui = this.#ui;
       if (this.#partyId !== undefined) {
@@ -271,6 +272,8 @@ export class CharacterRoller {
     const race = ui["character-race"].value;
     const chosenClass = ui["character-class"].value;
     const scores = adjustedScores(this.#baseScores(), race);
+
+    // Edits to the name or portrait reuse the build. Ability, race, or class changes need new rolls.
     const buildKey = JSON.stringify([race, chosenClass, scores]);
     if (this.#characterSheet?.buildKey !== buildKey) {
       const percentile = qualifiesForExceptionalStrength(scores, race, chosenClass) ? rollDice("d100").total : null;

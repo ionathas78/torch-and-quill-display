@@ -4,7 +4,12 @@ import {
 import { parseDice, rollDice } from "./event-data.js";
 
 export function initialInitiative() {
-  return { dice: "d20", order: "high", mode: "individual", cadence: "once", method: "manual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {}, battlefield: [], manualOrder: {}, manuallyPicked: {} };
+  return {
+    dice: "d20", order: "high", mode: "individual", cadence: "once", method: "manual",
+    round: 1, activeId: null, entries: [], partyTotals: {}, tile: null,
+    conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {},
+    battlefield: [], manualOrder: {}, manuallyPicked: {}
+  };
 }
 
 export function validInitiative(state) {
@@ -92,10 +97,13 @@ export class InitiativeTracker {
   #planTurn(state, next, reason, { decay = false, interrupted = false, oldRows, nextRows } = {}) {
     const end = this.#turnEvent("turnEnd", state, reason, oldRows);
     const begin = this.#turnEvent("turnBegin", next, reason, nextRows);
+    // Reviewing earlier turns must never spend a duration again.
     const forward = (decay || interrupted) && state.turn >= state.furthestTurn;
     const completed = forward && !interrupted;
     const roundEnded = forward && Boolean(end) && next.round > state.round;
     const events = end ? [{ ...end, completed }] : [];
+
+    // An interrupted last turn can still close the round for actors who finished their turns.
     if (end && (completed || roundEnded)) {
       const actors = new Set(completed ? end.actorIds : []);
       const completedRounds = { ...state.completedRounds, ...Object.fromEntries([...actors].map(id => [
@@ -120,6 +128,7 @@ export class InitiativeTracker {
       const groups = completed ? this.#conditionGroups(end.actorIds, summary) : [];
       if (groups.length) events.push({ type: "conditionTurnEnd", round: end.round, groups });
     }
+
     if (roundEnded) {
       events.push({ type: "roundEnd", round: state.round });
       const battlefield = [];
@@ -133,6 +142,7 @@ export class InitiativeTracker {
     } else if (begin && state.furthestTurn === 0) {
       events.push({ type: "roundBegin", round: next.round });
     }
+
     if (begin) {
       events.push({ ...begin, review: reason === "previous" || (decay && !completed) });
       if (completed || interrupted) next = this.#remindAtTurnStart(next, begin, events);
@@ -371,6 +381,7 @@ export class InitiativeTracker {
     const active = oldRows.find(row => row.ids.includes(state.activeId));
     const nextRows = this.#turns(updated, combatants);
     const eligible = nextRows.filter(row => row.ready && combatants.has(row.id));
+    // Keep the current turn if a party change leaves its row or active member eligible.
     const sameTurn = active && (eligible.find(row => row.id === active.id) ??
       eligible.find(row => row.ids.includes(state.activeId)));
     if (sameTurn) {
@@ -384,6 +395,7 @@ export class InitiativeTracker {
     const eligibleById = new Map(eligible.map(row => [row.id, row]));
     const findSuccessor = rows => rows.map(row => eligibleById.get(row.id)).find(Boolean);
     const following = findSuccessor(oldRows.slice(activeIndex + 1));
+    // Reaching an earlier row means the inherited turn order has wrapped.
     const earlier = following ? undefined : findSuccessor(oldRows.slice(0, activeIndex));
     const successor = following ?? earlier ?? eligible[0];
     if (earlier && Number.isSafeInteger(state.round + 1)) {
@@ -487,6 +499,7 @@ export class InitiativeTracker {
     return {};
   }
 
+  // Saved entries track each actor. The displayed order can combine them into one party turn.
   #turns({ entries, order, mode, partyTotals, manualOrder, manuallyPicked }, combatants = this.#combatants()) {
     const rows = new Map();
     const picked = new Set(manuallyPicked[mode]);

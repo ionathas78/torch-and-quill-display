@@ -22,12 +22,13 @@ export class SessionStorage {
 
   read(key) {
     const snapshot = this.#browser.localStorage.getItem(key);
-    // Session reads the current key first and may then read a legacy key.
+    // The first read supplies the current key's baseline, even when the save comes from a legacy key.
     if (this.#savedSnapshot !== undefined) return snapshot;
     this.#savedSnapshot = snapshot;
     const recoveryKey = `${key}:pending-save`;
     try {
       const recoveryCopy = JSON.parse(this.#browser.sessionStorage.getItem(recoveryKey));
+      // Recovery is safe only while the underlying save still matches its starting snapshot.
       if (recoveryCopy?.before === snapshot && typeof recoveryCopy.after === "string") {
         this.#recovered = true;
         return recoveryCopy.after;
@@ -66,6 +67,7 @@ export class SessionStorage {
     const write = () => {
       this.#writeQueued = false;
       const storage = this.#browser.localStorage;
+      // Check again under the write lock so another tab's newer save wins.
       if (storage.getItem(key) !== this.#savedSnapshot) {
         this.#clearRecovery(recoveryKey);
         return "This adventure was saved in another tab. Your latest changes are held in this tab only.";

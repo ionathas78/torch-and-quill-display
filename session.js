@@ -7,11 +7,12 @@ import { Tile } from "./location.js";
 import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
 import { readSessionSave, serializeSessionSave } from "./session-save.js?v=save-codec";
 
+// Owns live adventure state and the reversible changes produced by GM commands.
 export class Session {
   #adventure;
   #state;
   #changeLog;
-  #historyCursor;
+  #historyCursor; // Index of the next entry to redo.
   #editingNoteForMarkerId;
   #lastHistoryStep;
   #lastLocationEvents = [];
@@ -38,6 +39,7 @@ export class Session {
       });
   }
 
+  // Listeners see committed state. Undo and Redo requested during delivery wait for the whole batch.
   #emitEvents(events) {
     if (!events.length) return;
     const wasPublishing = this.#publishingEvents;
@@ -85,6 +87,7 @@ export class Session {
     return true;
   }
 
+  // The dice log records actual rolls even when their effects are undone.
   #appendRolls(rolls) {
     const time = new Date().toISOString();
     const records = rolls.map(({ label, result }) => ({ label, result, time }));
@@ -209,6 +212,7 @@ export class Session {
     return shadowTiles(this.#adventure, this.#state);
   }
 
+  // Derive displayed fog and sight lines from saved exploration and the current map.
   #syncTileVisibility() {
     const revealed = this.revealedTiles;
     const shadows = this.shadowTiles();
@@ -315,6 +319,7 @@ export class Session {
       const { id, name, type } = record;
       const tile = this.#positionIn(state, id);
       const localParties = parties.get(tile);
+      // An unassigned PC can share a party turn when there is exactly one party on the tile.
       const localParty = type === "pc" && localParties?.length === 1 ? localParties[0] : undefined;
       const { hitPoints, maxHitPoints } = isCharacter(record) ? characterStatsFor(record) : {};
       combatants.set(id, { id, name, type, tile, party: party ?? localParty, hitPoints, maxHitPoints,
@@ -569,6 +574,7 @@ export class Session {
 
   editNote(id, text) {
     if (this.#publishingEvents || !this.marker(id) || text === this.#state.notes[id]) return false;
+    // Keep the original text so a continuous typing session takes one Undo.
     if (this.#editingNoteForMarkerId === id) {
       this.#changeLog[this.#historyCursor - 1].changes[0].after = text;
       this.#state.notes[id] = text;
@@ -713,6 +719,7 @@ export class Session {
     while (undoing ? this.canUndo : this.canRedo) {
       const index = undoing ? this.#historyCursor - 1 : this.#historyCursor;
       const entry = this.#changeLog[index];
+      // Advance past incompatible entries so later Undo and Redo calls can reach valid changes.
       this.#historyCursor += step;
       const changes = entry.inconsistent ? undefined : this.#historyChanges(entry, direction);
       if (!changes) {
@@ -734,6 +741,7 @@ export class Session {
     return false;
   }
 
+  // The save reader checks the entry's shape. Replay also needs its markers and targets to exist.
   #historyChanges(entry, direction) {
     const { type, marker } = entry.action;
     if (["edit-note", "edit-marker", "move-marker"].includes(type) && !this.marker(marker)) return undefined;
@@ -755,6 +763,7 @@ export class Session {
             change.after.some(id => !before.has(id) && !markerIds.has(id))) return undefined;
       }
     }
+    // Validate membership against the marker records and edits this same history step would restore.
     const membership = entry.changes.filter(change => change.field === "partyMembership" && change[direction] !== null);
     if (membership.length) {
       const records = new Map(this.#adventure.entities);
@@ -845,6 +854,7 @@ export class Session {
     }
   }
 
+  // Copy touched maps so a preview cannot mutate live state or the values stored in history.
   #projectChanges(changes, direction) {
     const projected = { ...this.#state };
     const copied = new Set();
@@ -865,6 +875,8 @@ export class Session {
 
   #recordChange(action, changes, locationEvents = [], events = []) {
     if (this.#publishingEvents) return false;
+
+    // A map edit and its resulting initiative changes belong in the same history entry.
     if (this.#state.initiative.entries.length && !changes.some(({ field }) => field === "initiative") &&
         changes.some(({ field }) => ["addedMarkers", "removedMarkers", "markerEdits", "partyMembership",
           "departed", "positions"].includes(field))) {
@@ -875,8 +887,10 @@ export class Session {
         events = [...events, ...plan.events];
       }
     }
+
     this.#lastLocationEvents = locationEvents;
     this.#editingNoteForMarkerId = action.type === "edit-note" ? action.marker : undefined;
+    // A new command replaces any redo entries beyond the cursor.
     this.#changeLog.splice(this.#historyCursor, this.#changeLog.length - this.#historyCursor, { action, changes });
     this.#applyChanges(changes, "after");
     this.#historyCursor += 1;

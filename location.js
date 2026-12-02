@@ -179,6 +179,7 @@ export class Tile extends Location {
       { ok: false, reason: "Travel cannot start while session events are being delivered." };
   }
 
+  // Validate and stage every traveler before Session applies the move and reveals the destination.
   planTravel(actors, mode, connectorId) {
     const invalid = { ok: false, reason: "Choose a different destination with eligible travelers at the source." };
     const explored = this.session.isExplored(this.id);
@@ -205,6 +206,7 @@ export class Tile extends Location {
       departuresByTile.get(location.id).travelers.push(record);
     }
 
+    // Each origin can block departure before any traveler is staged.
     const events = [];
     for (const { location, travelers } of departuresByTile.values()) {
       const departure = location.leave(travelers, { mode, destination: this });
@@ -217,6 +219,8 @@ export class Tile extends Location {
       const staged = mode === "teleport" ? actor.teleportTo(this, moves) : actor.stageMove(this, moves);
       if (!staged) return invalid;
     }
+
+    // Arrival combines the tile's traps with traps on the connectors actually crossed.
     const travelers = [...travelersById.values()].map(actor => actor.record);
     const traps = this.session.trapsAt(this.id, this.session.markers());
     for (const [id, source] of sourceTileByCrossedConnector) {

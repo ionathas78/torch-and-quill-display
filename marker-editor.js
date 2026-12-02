@@ -53,6 +53,7 @@ export class MarkerEditor {
     for (const key of ["loot", "xp", "dice", "disarmDC", "resolutionDC", "effect"]) {
       fields[`marker-${key}`].value = values[key] ?? "";
     }
+
     const { destinations, events } = this.#eventOptions(tileId, values.id);
     fields["marker-destination"].replaceChildren(new Option("None", ""), ...destinations);
     fields["marker-destination"].value = [...fields["marker-destination"].options].some(option => option.value === values.destination) ? values.destination : "";
@@ -100,6 +101,7 @@ export class MarkerEditor {
     const image = new Image();
     image.src = url;
     const available = await image.decode().then(() => image.naturalWidth > 0, () => false);
+    // A slow image check can finish after the GM switches marker types.
     if (imageCheckId !== this.#defaultImageCheckId) return;
     this.#checkingDefaultImage = false;
     option.disabled = !available;

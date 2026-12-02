@@ -12,6 +12,7 @@ import { bindEventDialog } from "./event-dialog.js?v=command-flow";
 import { createGmCommands, groupConnectors } from "./gm-commands.js?v=gm-actions";
 import { Inspector } from "./inspector.js?v=semantic-names";
 
+// Connect the page controls and feature views to the active session.
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
@@ -38,6 +39,7 @@ const initiativePanel = bindInitiative(ui, () => !playerView && session ? sessio
     finishSessionCommand("Combatant created");
     return true;
   }, id => !playerView && session?.combatActor(id));
+
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 let adventure;
 let session;
@@ -161,6 +163,7 @@ async function openCharacterRoller(partyId) {
   const currentLoad = pendingLoad;
   try {
     const roller = await getCharacterRoller();
+    // The selected adventure or view may have changed while the module was loading.
     if (session !== currentSession || pendingLoad !== currentLoad ||
         playerView || !settingControls.goldBoxCharacterCreation.checked) return;
 
@@ -710,6 +713,8 @@ async function loadAdventure(input, remember = false) {
   ui.status.textContent = "Loading adventure…";
   try {
     const { adventure: loadedAdventure, manifestURL } = await loadAdventureManifest(input, document.baseURI, loadController.signal);
+
+    // Let the outgoing session finish saving before reading the next adventure's save.
     while (sessionStore?.pending && !loadController.signal.aborted) await sessionStore.pending;
     if (loadController.signal.aborted) return;
 
@@ -721,6 +726,7 @@ async function loadAdventure(input, remember = false) {
     adventure = loadedAdventure;
     session = loadedSession;
     sessionStore = loadedSessionStore;
+
     loadedSession.events.addEventListener("combatBegin", () => initiativePanel.clearAnnouncements());
     loadedSession.events.addEventListener("combatEnd", () => initiativePanel.clearAnnouncements());
     loadedSession.events.addEventListener("turnBegin", () => initiativePanel.showRoundReminders([]));
@@ -741,6 +747,7 @@ async function loadAdventure(input, remember = false) {
         initiativePanel.announce(`${actor.record.name} · ${condition.name} ${message}.${condition.note ? ` ${condition.note}` : ""}`);
       });
     }
+
     const entryFloor = adventure.floors.values().next().value;
     selectedMarkerId = undefined;
     selectedConnectorId = undefined;

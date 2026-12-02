@@ -16,6 +16,8 @@ export function readSessionSave(adventure, manifestURL, readSave) {
   const storageKey = sessionStorageKey(manifestURL, adventure.id, 2);
   const state = initialState(adventure);
   const { saved, legacy } = readSavedState(adventure, manifestURL, storageKey, readSave);
+
+  // Recover the current state even if the saved history is unusable.
   const history = restoreHistory(adventure, saved?.changeLog);
   if (saved) {
     state.openingSeen = saved.openingSeen !== false;
@@ -40,6 +42,7 @@ function readSavedState(adventure, manifestURL, storageKey, readSave) {
   try {
     const saved = JSON.parse(readSave(storageKey));
     if (saved || !adventure.migrateGridSave) return { saved, legacy: false };
+    // Keep writing to the current key after reading a legacy grid save.
     const legacySave = JSON.parse(readSave(sessionStorageKey(manifestURL, adventure.id, 1)));
     return { saved: legacySave, legacy: Boolean(legacySave) };
   } catch {
@@ -154,6 +157,8 @@ function restoreMarkers(fresh, adventure, saved, manifestURL, legacy) {
     const edit = saved.markerEdits?.[id];
     if (!adventure.entities.get(id)?.fixed && validMarkerDetails(edit)) fresh.markerEdits[id] = edit;
   }
+
+  // Restore party membership after marker edits, since those edits can change marker types.
   const records = new Map([...adventure.entities.values(), ...fresh.addedMarkers].map(entity => [entity.id, entity]));
   const removed = new Set(fresh.removedMarkers);
   for (const [id, carrier] of Object.entries(saved.partyMembership ?? {})) {
