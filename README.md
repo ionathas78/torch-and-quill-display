@@ -127,7 +127,7 @@ Open **Initiative Tracker** from the GM toolbar and add characters on explored t
 
 Individual initiative is the default. Turn on **Party Initiative** for a shared roll and turn per party. Folded PCs and PCs sharing a tile with a single party use that party’s turn. The shared total is separate from the PCs’ individual rolls and can be set manually.
 
-The default is `d20`, highest total first. Use **Initiative rules** to change the dice or put lowest totals first. The tracker saves with the session and its changes support Undo and Redo. Rolls appear in the dice log.
+The default is `d20`, highest total first. Use **Initiative rules** to change the dice or put lowest totals first. The tracker saves with the session and its changes support Undo and Redo. Rolls appear in the dice log. Choose **End Combat** to clear the combatants and reset the round and turn. Undo restores the battle.
 
 Wizard spellbooks use the *Dungeon Master Guide* [random starting-spell option](https://naggaroth.daerma.com/2e/corerule-page=DD00337.htm.php.html). Roll 3d4 for the total, capped by Intelligence, including Read Magic and Detect Magic. Specialist wizards get one school spell automatically and use their learning chances and opposition schools for the remaining picks. Diviners use lesser divination as described in *The Complete Wizard’s Handbook*.
 
