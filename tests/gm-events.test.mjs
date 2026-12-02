@@ -1128,3 +1128,40 @@ test("manual initiative works for party turns and clears at per-round rollover",
   assert.equal(tracker.next(), true);
   assert.equal(tracker.view.activeId, "party");
 });
+
+test("manual initiative is the default and applies picked order and signed totals in one step", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  for (const id of ["scout", "guard", "mage", "ogre"]) {
+    session.addMarker({ id, name: id, type: "npc", description: "", image: null }, "entry");
+    tracker.add(id);
+  }
+  assert.equal(tracker.view.method, "manual");
+  assert.equal(tracker.pickOrder(["scout"], [["guard", Infinity]]), false);
+  assert.ok(tracker.view.rows.every(row => !row.ready));
+  assert.equal(tracker.pickOrder(["scout"], [["guard", -2], ["mage", 0], ["ogre", 18]]), true);
+  assert.deepEqual(tracker.view.rows.map(({ id, total, ready }) => [id, total, ready]),
+    [["scout", null, true], ["ogre", 18, true], ["mage", 0, true], ["guard", -2, true]]);
+  assert.equal(session.undo(), true);
+  assert.ok(tracker.view.rows.every(row => !row.ready));
+  assert.equal(session.redo(), true);
+  assert.equal(tracker.pickOrder([], [["guard", 20]]), true);
+  assert.deepEqual(tracker.view.rows.map(({ id, ready }) => [id, ready]),
+    [["guard", true], ["ogre", true], ["mage", true], ["scout", false]]);
+});
+
+test("dice can be opted into and picker totals on shared turns stay separate", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  session.tile("entry").startCombat();
+  assert.equal(tracker.configure("d10", "low", "party", "round", "dice"), true);
+  assert.equal(tracker.pickOrder([], [["party", 6]]), true);
+  assert.equal(tracker.view.rows[0].total, 6);
+  assert.equal(tracker.configure("d10", "low", "individual"), true);
+  assert.equal(tracker.view.rows[0].total, null);
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.initiative.view.method, "dice");
+  assert.equal(restored.initiative.clear(), true);
+  session.tile("entry").startCombat();
+  assert.equal(tracker.view.method, "dice");
+});

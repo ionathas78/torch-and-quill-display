@@ -406,9 +406,42 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #battlefield-form label, #battlefield-form button { margin-top: .4rem; }
 .initiative-bloodied { color: #ff8b83; }
 
-#initiative-order-picker { width: min(34rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
-.initiative-picker-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .7rem; }
-.initiative-picker-lists h3 { font-size: 1rem; margin: .4rem 0; }
-.initiative-picker-lists ul, .initiative-picker-lists ol { padding-inline-start: 1.2rem; }
-.initiative-picker-lists li { margin-block: .3rem; }
-.initiative-picker-lists button { overflow-wrap: anywhere; max-width: 100%; text-align: start; }
+#initiative-order-picker {
+  width: min(43rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+}
+#initiative-order-picker h2 { margin-bottom: .3rem; }
+.initiative-picker-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: start;
+  gap: .9rem;
+}
+.initiative-picker-lists h3 { color: var(--gold); font-size: 1rem; margin: 0 0 .55rem; }
+#initiative-picker-available, #initiative-picker-chosen { margin: 0; }
+#initiative-picker-available { list-style: none; padding: 0; display: grid; gap: .4rem; }
+#initiative-picker-available li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 5rem;
+  gap: .4rem;
+  align-items: center;
+  padding: .45rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  overflow-wrap: anywhere;
+}
+#initiative-picker-available button, #initiative-picker-chosen button { font-size: .82rem; padding: .35rem .45rem; }
+#initiative-picker-available button:disabled { color: var(--gold); opacity: 1; }
+#initiative-picker-available input { padding: .35rem; }
+.initiative-order-preview { border: 1px solid var(--line); border-radius: .45rem; padding: .65rem; }
+.initiative-order-preview .hint { margin: 0; }
+#initiative-picker-chosen { padding-inline-start: 1.45rem; }
+#initiative-picker-chosen li { margin-block: .25rem; overflow-wrap: anywhere; }
+#initiative-picker-chosen li::marker { color: var(--gold); font-weight: 600; }
+#initiative-picker-chosen button { margin-inline-start: .35rem; }
+.initiative-picker-actions { margin-top: 1rem; }
+#initiative-picker-apply:not(:disabled) { background: var(--gold); color: #221c12; border-color: var(--gold); }
+@media (max-width: 560px) {
+  .initiative-picker-lists { grid-template-columns: 1fr; }
+}

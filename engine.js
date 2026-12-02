@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=initiative-cadence";
+import { Session } from "./session.js?v=picker-default";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -695,6 +695,7 @@ function startCombat(subject) {
     if (playerView || session !== currentSession || !subject.startCombat()) return;
     initiativePanel.open(true);
     saveState("Combat started");
+    if (session.initiative.view.method === "manual") initiativePanel.openPicker();
   };
   const { rows, battlefield, tile } = session.initiative.view;
   if (!rows.length && (!battlefield.length || tile === null)) {

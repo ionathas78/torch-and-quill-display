@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=manual-picker">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=manual-picker","./condition.js":"./condition.js?v=battlefield"}}</script>
-<script type="module" src="./engine.js?v=manual-picker"></script>
+<link rel="stylesheet" href="./style.css?v=picker-default">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=picker-default","./condition.js":"./condition.js?v=battlefield"}}</script>
+<script type="module" src="./engine.js?v=picker-default"></script>
 </head>
 <body>
 <header class="masthead">
@@ -54,7 +54,7 @@
         <label class="initiative-mode"><input id="initiative-party-mode" type="checkbox"> Party Initiative</label>
         <div class="tools">
           <button id="initiative-previous" type="button">Previous turn</button>
-          <button id="initiative-next" type="button">Next turn</button>
+          <button id="initiative-next" type="button">Begin Turn</button>
           <button id="initiative-roll-all" type="button">Roll all</button>
           <button id="initiative-open-picker" type="button" aria-haspopup="dialog">Pick turn order</button>
           <button id="initiative-sort" type="button">Sort by initiative</button>
@@ -109,6 +109,11 @@
         <details>
           <summary>Initiative rules</summary>
           <form id="initiative-rules">
+            <label for="initiative-method">Initiative method</label>
+            <select id="initiative-method">
+              <option value="manual">Manual picker</option>
+              <option value="dice">Dice rolling</option>
+            </select>
             <label for="initiative-dice">Initiative dice</label>
             <input id="initiative-dice" required>
             <label for="initiative-order">Roll order</label>
@@ -303,20 +308,23 @@
   </dialog>
   <dialog id="initiative-order-picker" data-gm-only aria-labelledby="initiative-order-picker-title">
     <h2 id="initiative-order-picker-title">Pick turn order</h2>
-    <p>Choose combatants in the order they should act. Click a picked name to unpick it. Unpicked combatants keep their totals or stay pending.</p>
-    <div class="initiative-picker-lists">
-      <section aria-labelledby="initiative-picker-available-title">
-        <h3 id="initiative-picker-available-title">Available combatants</h3>
-        <ul id="initiative-picker-available"></ul>
-      </section>
-      <section aria-labelledby="initiative-picker-chosen-title">
-        <h3 id="initiative-picker-chosen-title">Picked order</h3>
-        <ol id="initiative-picker-chosen"></ol>
-      </section>
-    </div>
-    <form method="dialog" class="tools">
-      <button id="initiative-picker-apply" type="button">Apply order</button>
-      <button>Cancel</button>
+    <p class="hint">Pick actors in order or enter their totals. Picked actors go first.</p>
+    <form id="initiative-picker-form">
+      <div class="initiative-picker-lists">
+        <section aria-labelledby="initiative-picker-available-title">
+          <h3 id="initiative-picker-available-title">Combatants</h3>
+          <ul id="initiative-picker-available"></ul>
+        </section>
+        <section class="initiative-order-preview" aria-labelledby="initiative-picker-chosen-title">
+          <h3 id="initiative-picker-chosen-title">Turn order</h3>
+          <p id="initiative-picker-empty" class="hint">Pick a combatant or enter a total to start.</p>
+          <ol id="initiative-picker-chosen"></ol>
+        </section>
+      </div>
+      <div class="tools initiative-picker-actions">
+        <button id="initiative-picker-apply" type="submit">Apply order</button>
+        <button id="initiative-picker-cancel" type="button">Cancel</button>
+      </div>
     </form>
   </dialog>
   <dialog id="initiative-actor-dialog" data-gm-only aria-labelledby="initiative-actor-title">
