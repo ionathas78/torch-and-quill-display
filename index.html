@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=initiative">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=connector-endpoints","./actor.js":"./actor.js?v=initiative","./initiative.js":"./initiative.js?v=initiative"}}</script>
-<script type="module" src="./engine.js?v=initiative"></script>
+<link rel="stylesheet" href="./style.css?v=combat-entry">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-entry","./initiative.js":"./initiative.js?v=combat-entry"}}</script>
+<script type="module" src="./engine.js?v=combat-entry"></script>
 </head>
 <body>
 <header class="masthead">
@@ -41,8 +41,9 @@
         <select id="floor"></select>
       </div>
       <section id="initiative-panel" data-gm-only aria-labelledby="initiative-title" hidden>
-        <h2 id="initiative-title">Initiative Tracker</h2>
+        <h2 id="initiative-title" tabindex="-1">Initiative Tracker</h2>
         <p id="initiative-turn" role="status"></p>
+        <label class="initiative-mode"><input id="initiative-party-mode" type="checkbox"> Party Initiative</label>
         <div class="tools">
           <button id="initiative-previous" type="button">Previous turn</button>
           <button id="initiative-next" type="button">Next turn</button>
@@ -58,6 +59,21 @@
             <button id="initiative-add" type="submit">Add combatant</button>
           </div>
         </form>
+        <details>
+          <summary>Create Actor</summary>
+          <form id="initiative-create-form">
+            <p id="initiative-create-location" class="hint"></p>
+            <label for="initiative-create-type">Actor type</label>
+            <select id="initiative-create-type">
+              <option value="monster">Monster</option>
+              <option value="npc">NPC</option>
+              <option value="pc">PC</option>
+            </select>
+            <label for="initiative-create-name">Actor name</label>
+            <input id="initiative-create-name" maxlength="80" required>
+            <button id="initiative-create-submit" type="submit">Create actor</button>
+          </form>
+        </details>
         <details>
           <summary>Initiative rules</summary>
           <form id="initiative-rules">

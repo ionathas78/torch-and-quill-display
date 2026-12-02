@@ -53,6 +53,14 @@ export class Actor {
     return false;
   }
 
+  startCombat(actors = [this]) {
+    const location = this.location;
+    if (!location || !this.#session.isExplored(location.id) || !actors.length ||
+        actors.some(actor => actor?.location?.session !== this.#session ||
+          (!isCharacter(actor.record) && actor.record?.type !== "party"))) return false;
+    return this.#session.initiative.start(actors.map(actor => actor.id), location.id);
+  }
+
   moveTo(tile) {
     return tile.move([this], "walk");
   }

@@ -634,3 +634,70 @@ test("initiative skips a defeated monster and Undo restores its place", () => {
   assert.deepEqual(tracker.view.rows.map(({ id }) => id), [rat.id, "scout"]);
   assert.equal(tracker.view.activeId, rat.id);
 });
+
+test("location and actor commands start a new tracker with only their intended combatants", () => {
+  const session = freshSession();
+  const pc = { id: "scout", type: "pc", name: "Scout", description: "", image: null };
+  const guide = { ...pc, id: "guide", type: "npc", name: "Guide" };
+  assert.equal(session.actor("party").addMember(pc), true);
+  assert.equal(session.addMarker(guide, "entry"), true);
+  assert.equal(session.tile("west-room").startCombat(), false);
+  assert.equal(session.tile("entry").startCombat(), true);
+  assert.deepEqual(session.initiative.view.rows.map(({ id }) => id), [pc.id, guide.id]);
+  session.initiative.setTotal(guide.id, 12);
+  assert.equal(session.actor(guide.id).startCombat(), true);
+  assert.deepEqual(session.initiative.view.rows.map(({ id, total }) => [id, total]), [[guide.id, null]]);
+  assert.equal(session.initiative.view.tile, "entry");
+  assert.equal(session.undo(), true);
+  assert.deepEqual(session.initiative.view.rows.map(({ id, total }) => [id, total]), [[guide.id, 12], [pc.id, null]]);
+});
+
+test("creating combatants is atomic with marker placement and survives reload and Undo", () => {
+  const session = freshSession();
+  session.tile("entry").startCombat();
+  for (const type of ["monster", "npc", "pc"]) {
+    const entity = { id: type, name: type, type, description: "", image: null };
+    assert.equal(session.createCombatant(entity, "west-room"), false);
+    assert.equal(session.createCombatant(entity, "entry"), true);
+    assert.equal(session.createCombatant(entity, "entry"), false);
+  }
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.deepEqual(restored.initiative.view.rows.map(({ id }) => id), ["monster", "npc", "pc"]);
+  assert.equal(restored.positionOf("pc"), "entry");
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker("pc"), undefined);
+  assert.equal(restored.initiative.view.rows.some(({ id }) => id === "pc"), false);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.positionOf("pc"), "entry");
+});
+
+test("Party Initiative shares one score and turn while preserving individual totals", () => {
+  const session = freshSession();
+  const scout = { id: "scout", type: "pc", name: "Scout", description: "", image: null };
+  assert.equal(session.actor("party").addMember(scout), true);
+  assert.equal(session.addMarker({ ...scout, id: "shield", name: "Shield" }, "entry"), true);
+  assert.equal(session.addMarker({ ...scout, id: "guard", name: "Guard", type: "npc" }, "entry"), true);
+  assert.equal(session.tile("entry").startCombat(), true);
+  const tracker = session.initiative;
+  assert.equal(tracker.view.mode, "individual");
+  tracker.setTotal("scout", 18);
+  tracker.setTotal("shield", 7);
+  tracker.setTotal("guard", 10);
+  assert.equal(tracker.configure("d20", "high", "party"), true);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["guard", "party"]);
+  assert.deepEqual(tracker.view.rows[1].members, ["Scout", "Shield"]);
+  assert.equal(tracker.roll("party", () => 0.55), true);
+  assert.equal(tracker.view.rows[0].total, 12);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "party");
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "guard");
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "party");
+  assert.equal(tracker.view.round, 2);
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.initiative.view.activeId, "party");
+  assert.equal(restored.initiative.configure("d20", "high", "individual"), true);
+  assert.deepEqual(restored.initiative.view.rows.map(({ id, total }) => [id, total]),
+    [["scout", 18], ["guard", 10], ["shield", 7]]);
+});

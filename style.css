@@ -339,3 +339,9 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #initiative-rules label, #initiative-rules button { margin-top: .4rem; }
 #initiative-feedback { margin: .4rem 0 0; }
 #initiative-feedback:empty { margin: 0; }
+
+.initiative-mode { display: flex; align-items: center; gap: .4rem; }
+.initiative-mode input { width: auto; }
+#initiative-create-form label, #initiative-create-form button { margin-top: .4rem; }
+#initiative-create-location { margin: .5rem 0 0; }
+.initiative-members { display: block; color: var(--muted); }

@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=initiative";
+import { Session } from "./session.js?v=combat-entry";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -14,7 +14,20 @@ const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
 const initiativePanel = bindInitiative(ui, () => !playerView && session ? session.initiative : undefined,
-  () => saveState("Initiative updated"));
+  () => saveState("Initiative updated"),
+  tile => {
+    const location = adventure?.tiles.get(tile ?? selectedTile);
+    return session?.isExplored(location?.id) ? location : undefined;
+  },
+  (name, type, tile) => {
+    if (playerView || !session.createCombatant({
+      id: `session-${crypto.randomUUID()}`, name, type, description: "", image: null
+    }, tile)) return false;
+    updateInspector();
+    updateMap();
+    saveState("Combatant created");
+    return true;
+  });
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 let adventure;
 let session;
@@ -201,8 +214,11 @@ function updateInspector() {
   const connector = connectors.find(group => group.id === selectedConnector);
   const fog = visibility === "shadow";
   renderEntryTrapAlert();
-  ui["marker-commands"].replaceChildren(...(!playerView ? markerCommands(entity) : [])
-    .map(({ label, run }) => actionButton(label, run)));
+  const commands = playerView ? [] : markerCommands(entity);
+  if (["party", "pc", "npc", "monster"].includes(entity?.type)) {
+    commands.unshift({ label: "Start combat with actor", run: () => startCombat(session.actor(entity.id)) });
+  }
+  ui["marker-commands"].replaceChildren(...commands.map(({ label, run }) => actionButton(label, run)));
   inspector.render({
     tile,
     fog,
@@ -256,6 +272,7 @@ function selectLocation(id, entityId) {
   selectedConnector = undefined;
   updateInspector();
   updateMap();
+  initiativePanel.update();
 }
 
 function inspectMarker(tile, id) {
@@ -667,6 +684,12 @@ function connectorCommands(source, connector, travelerCount) {
   return commands;
 }
 
+function startCombat(subject) {
+  if (playerView || !subject?.startCombat()) return;
+  initiativePanel.open(true);
+  saveState("Combat started");
+}
+
 function showTileActions(id, clickedEntity, connectorId) {
   const dialog = ui["tile-actions"];
   if (playerView || dialog.open || !adventure?.tiles.has(id)) return;
@@ -702,6 +725,7 @@ function showTileActions(id, clickedEntity, connectorId) {
   addAction("Add marker", () => markerEditor.open(id));
   addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
   if (explored) {
+    addAction("Start combat here", () => startCombat(session.tile(id)));
     if (session.canExit(id)) addAction("Exit", () => exitDungeon(id));
     const stairs = session.stairDestinations(id);
     for (const route of stairs) {

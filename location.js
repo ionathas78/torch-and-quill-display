@@ -43,6 +43,10 @@ export class Tile extends Location {
     super.show(this.session.isExplored(this.id) ? "explored" : sighted ? "sighted" : "shadow");
   }
 
+  startCombat() {
+    return this.session.isExplored(this.id) && this.session.initiative.startLocation(this.id);
+  }
+
   reveal() {
     return this.#setExplored(true);
   }

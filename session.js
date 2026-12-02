@@ -344,17 +344,37 @@ export class Session {
   }
 
   #initiativeCombatants() {
+    const markers = this.markers();
+    const parties = new Map();
+    for (const marker of markers.filter(({ type }) => type === "party")) {
+      const tile = this.positionOf(marker.id);
+      if (!parties.has(tile)) parties.set(tile, []);
+      parties.get(tile).push(marker.id);
+    }
+
     const combatants = new Map();
-    for (const marker of this.markers()) {
-      const characters = marker.type === "party" ? this.rosterFor(marker.id) : isCharacter(marker) ? [marker] : [];
-      for (const character of characters) {
-        const { id, name, type } = character;
-        const tile = this.tile(this.positionOf(id));
-        combatants.set(id, { id, name, type, bonus: character.initiativeBonus ?? 0,
-          revealed: tile?.visibility === "explored" });
+    const add = (record, party) => {
+      const { id, name, type } = record;
+      const tile = this.positionOf(id);
+      const localParties = parties.get(tile);
+      const localParty = type === "pc" && localParties?.length === 1 ? localParties[0] : undefined;
+      combatants.set(id, { id, name, type, tile, party: party ?? localParty,
+        bonus: Number.isSafeInteger(record.initiativeBonus) ? record.initiativeBonus : 0, revealed: this.tile(tile)?.visibility === "explored" });
+    };
+    for (const marker of markers) {
+      if (marker.type === "party") {
+        add(marker);
+        for (const member of this.rosterFor(marker.id)) add(member, marker.id);
+      } else if (isCharacter(marker)) {
+        add(marker);
       }
     }
     return combatants;
+  }
+
+  createCombatant(entity, tile) {
+    return isCharacter(entity) && this.isExplored(tile) &&
+      this.#addMarker(entity, tile, undefined, this.initiative.withCombatant(entity.id, tile));
   }
 
   moveMarker(id, destination) {
@@ -406,7 +426,7 @@ export class Session {
     return Boolean(location && this.actor(partyId)?.addMember?.(entity, location));
   }
 
-  #addMarker(entity, tile, partyId) {
+  #addMarker(entity, tile, partyId, initiative) {
     if (!this.#adventure.tiles.has(tile) || !namedRecord(entity) || !markerTypes.includes(entity.type) ||
         !validMarkerDetails(entity) || this.#adventure.entities.has(entity.id) ||
         this.#state.addedMarkers.some(item => item.id === entity.id)) return false;
@@ -418,6 +438,7 @@ export class Session {
     if (partyId !== undefined) {
       changes.push(this.#change("partyMembership", partyId, entity.id));
     }
+    if (initiative) changes.push(this.#change("initiative", initiative));
     this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, changes);
     return true;
   }
@@ -698,9 +719,9 @@ export class Session {
         if (Object.hasOwn(this.#state[field], id)) changes.push(this.#change(field, null, id));
       }
     }
-    if (this.#state.initiative.entries.length) {
-      const { dice, order } = this.#state.initiative;
-      changes.push(this.#change("initiative", { ...initialInitiative(), dice, order }));
+    if (this.#state.initiative.entries.length || this.#state.initiative.tile) {
+      const { dice, order, mode = "individual" } = this.#state.initiative;
+      changes.push(this.#change("initiative", { ...initialInitiative(), dice, order, mode }));
     }
     if (!changes.length) return false;
     this.#recordChange({ type: "restart-adventure" }, changes);
