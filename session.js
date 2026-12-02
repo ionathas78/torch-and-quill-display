@@ -743,7 +743,7 @@ export class Session {
         if (Object.hasOwn(this.#state[field], id)) changes.push(this.#change(field, null, id));
       }
     }
-    if (this.#state.initiative.entries.length || this.#state.initiative.tile) {
+    if (this.#state.initiative.entries.length || this.#state.initiative.tile || this.#state.initiative.battlefield?.length) {
       const { dice, order, mode = "individual" } = this.#state.initiative;
       changes.push(this.#change("initiative", { ...initialInitiative(), dice, order, mode }));
     }

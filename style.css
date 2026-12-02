@@ -395,3 +395,13 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #initiative-round-reminders h3, #initiative-turn-summary h3 { font-size: 1rem; margin: 0; }
 #initiative-round-reminders ul, #initiative-turn-summary ul { margin-block: .3rem; padding-inline-start: 1.25rem; }
 #initiative-round-reminders p, #initiative-turn-summary p { margin: .15rem 0 .4rem; white-space: pre-wrap; }
+
+#initiative-battlefield { border-block: 1px solid var(--line); margin-block: .7rem; padding-block: .65rem; }
+#initiative-battlefield h3 { font-size: 1rem; margin: 0; }
+#battlefield-list { margin-block: .4rem; padding-inline-start: 1.25rem; }
+#battlefield-list:empty { display: none; }
+#battlefield-list li { margin-block: .5rem; }
+#battlefield-list p, #battlefield-empty { margin: .25rem 0; }
+#battlefield-list form { margin-block: .35rem; }
+#battlefield-form label, #battlefield-form button { margin-top: .4rem; }
+.initiative-bloodied { color: #ff8b83; }

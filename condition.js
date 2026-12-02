@@ -109,3 +109,43 @@ export class ConditionLibrary {
     return result;
   }
 }
+
+export const battlefieldPresets = [
+  { name: "Rain", effect: "Rain reduces visibility.", rounds: null, repeat: false, due: "" },
+  { name: "Spreading fire", effect: "Nearby areas may catch fire.", rounds: 1, repeat: true,
+    due: "Fire spreads. Choose the areas that catch fire." },
+  { name: "Smoke", effect: "Smoke reduces visibility until it disperses.", rounds: 3, repeat: false,
+    due: "The smoke disperses." },
+  { name: "Reinforcements", effect: "More combatants are on the way.", rounds: 3, repeat: false,
+    due: "Reinforcements arrive." }
+];
+
+export function validBattlefieldCondition(condition) {
+  const positive = number => Number.isSafeInteger(number) && number > 0;
+  return Boolean(condition && typeof condition.id === "string" && typeof condition.name === "string" &&
+    condition.name.trim() && typeof condition.effect === "string" && typeof condition.due === "string" &&
+    typeof condition.repeat === "boolean" &&
+    (condition.rounds === null ? condition.remaining === null && !condition.repeat
+      : positive(condition.rounds) && positive(condition.remaining)) &&
+    (condition.lastRound === undefined || positive(condition.lastRound)));
+}
+
+export class BattlefieldCondition {
+  constructor(record) {
+    this.record = record;
+  }
+
+  endRound(round) {
+    const { lastRound, remaining, repeat, rounds } = this.record;
+    if (remaining === null || (lastRound ?? 0) >= round) return { condition: this.record };
+    if (remaining > 1) return { condition: { ...this.record, remaining: remaining - 1, lastRound: round } };
+    return {
+      condition: repeat ? { ...this.record, remaining: rounds, lastRound: round } : null,
+      event: { type: "battlefieldConditionDue", condition: this.record, round }
+    };
+  }
+}
+
+export function isBloodied({ hitPoints, maxHitPoints }) {
+  return Number.isFinite(hitPoints) && Number.isFinite(maxHitPoints) && hitPoints < maxHitPoints / 2;
+}

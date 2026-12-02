@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { ConditionLibrary, conditionPresets } from "../condition.js";
+import { ConditionLibrary, battlefieldPresets, conditionPresets } from "../condition.js";
 import { readAdventure } from "../adventure.js";
 import { rollDice } from "../event-data.js";
 import { checkWandering, generateEncounter } from "../rules.js";
@@ -887,4 +887,70 @@ test("shared party turns emit reminders and summaries for each affected PC", () 
   assert.deepEqual(reminders[0].map(({ actorId }) => actorId), ["scout", "guard"]);
   assert.deepEqual(summaries[0].map(({ actorId }) => actorId), ["scout", "guard"]);
   assert.deepEqual(reminders[1].map(({ actorId }) => actorId), ["scout", "guard"]);
+});
+
+test("battlefield timers tick at round boundaries and warn when due", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  const alerts = [];
+  session.combatEvents.addEventListener("battlefieldConditionDue", ({ detail }) => alerts.push(detail.condition.name));
+  for (const preset of battlefieldPresets) tracker.addBattlefieldCondition({ ...preset, id: preset.name });
+  tracker.addBattlefieldCondition({ id: "invalid", name: "Invalid", effect: "", due: "", rounds: null, repeat: true });
+  assert.equal(tracker.view.battlefield.length, 4);
+  session.tile("entry").startCombat();
+  assert.equal(tracker.view.battlefield.length, 4);
+  session.createCombatant({ id: "monster", name: "Monster", type: "monster", description: "", image: null }, "entry");
+  tracker.setTotal("party", 18);
+  tracker.setTotal("monster", 8);
+  tracker.setBattlefieldRounds("Smoke", 2);
+  tracker.setBattlefieldRounds("Reinforcements", 1);
+  tracker.next();
+  tracker.next();
+  assert.equal(tracker.view.round, 1);
+  assert.deepEqual(alerts, []);
+  tracker.next();
+  assert.deepEqual(alerts, ["Spreading fire", "Reinforcements"]);
+  assert.deepEqual(tracker.view.battlefield.map(({ name, remaining }) => [name, remaining]),
+    [["Rain", null], ["Spreading fire", 1], ["Smoke", 1]]);
+  tracker.previous();
+  tracker.next();
+  assert.deepEqual(alerts, ["Spreading fire", "Reinforcements"]);
+  tracker.next();
+  tracker.next();
+  assert.deepEqual(alerts, ["Spreading fire", "Reinforcements", "Spreading fire", "Smoke"]);
+  assert.deepEqual(tracker.view.battlefield.map(({ name }) => name), ["Rain", "Spreading fire"]);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.initiative.view.battlefield.find(({ name }) => name === "Smoke").remaining, 1);
+  assert.equal(restored.initiative.clear(), true);
+  assert.deepEqual(restored.initiative.view.battlefield, []);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.initiative.removeBattlefieldCondition("Rain"), true);
+  assert.deepEqual(restored.initiative.view.battlefield.map(({ name }) => name), ["Spreading fire", "Smoke"]);
+});
+
+test("Bloodied is derived from current and maximum HP with a strict half-HP threshold", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  assert.equal(session.actor("party").addMember({
+    id: "scout", name: "Scout", type: "pc", description: "", image: null, maxHitPoints: 10
+  }), true);
+  session.tile("entry").startCombat();
+  const pc = session.combatActor("scout");
+  const bloodied = () => tracker.view.rows[0].characters[0].bloodied;
+  assert.equal(bloodied(), false);
+  pc.damage(5);
+  assert.equal(bloodied(), false);
+  pc.damage(1);
+  assert.equal(bloodied(), true);
+  tracker.configure("d20", "high", "party");
+  assert.equal(tracker.view.rows[0].id, "party");
+  assert.equal(bloodied(), true);
+  pc.heal(1);
+  assert.equal(bloodied(), false);
+  session.undo();
+  assert.equal(bloodied(), true);
+  pc.setMaxHitPoints(7);
+  assert.equal(bloodied(), false);
 });

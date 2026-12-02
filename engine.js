@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=condition-reminders";
+import { Session } from "./session.js?v=battlefield";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -696,7 +696,8 @@ function startCombat(subject) {
     initiativePanel.open(true);
     saveState("Combat started");
   };
-  if (!session.initiative.view.rows.length) {
+  const { rows, battlefield, tile } = session.initiative.view;
+  if (!rows.length && (!battlefield.length || tile === null)) {
     begin();
     return;
   }
@@ -904,6 +905,8 @@ async function loadAdventure(input, remember = false) {
       initiativePanel.showRoundReminders(detail.groups));
     nextSession.combatEvents.addEventListener("conditionTurnEnd", ({ detail }) =>
       initiativePanel.showTurnSummary(detail.groups));
+    nextSession.combatEvents.addEventListener("battlefieldConditionDue", ({ detail: { condition } }) =>
+      initiativePanel.announce(condition.due || `${condition.name} countdown finished.`));
     for (const type of ["conditionWarning", "conditionExpired"]) {
       nextSession.combatEvents.addEventListener(type, ({ detail: { condition } }) => {
         const actor = nextSession.combatActor(condition.actorId);

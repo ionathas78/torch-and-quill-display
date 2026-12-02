@@ -135,7 +135,11 @@ Timed conditions default to **End of actor’s round**. They count down once whe
 
 At the actor’s first turn each round, the tracker reminds the GM of active conditions and shows any **Rules text**. Check **Save each round** on a condition to include a saving throw reminder. The end-of-turn summary lists the conditions that affected the outgoing actor, including any that expired. In Party Initiative, the reminders and summaries identify the affected PCs individually.
 
-Session listeners can subscribe through `session.combatEvents` to `combatBegin`, `combatEnd`, `actorDamage`, `actorHeal`, `turnBegin`, and `turnEnd`, plus `conditionApplied`, `conditionRemoved`, `conditionTick`, `conditionWarning`, `conditionExpired`, `conditionRoundBegin`, and `conditionTurnEnd`. Events report committed actions. Undo and Redo restore state without replaying the original notifications.
+Use **Battlefield conditions** to record encounter-wide effects. Rain and smoke include visibility reminders. Smoke and reinforcements use editable countdowns, and spreading fire repeats its countdown. You can also write a custom condition with an effect and an optional reminder when its counter ends. Battlefield counters advance at the end of each combat round. The GM resolves visibility changes, fire spread, and arriving reinforcements at the table.
+
+A combatant is automatically **Bloodied** when current HP falls below half of maximum HP. Their name turns red and a Bloodied icon appears. Exactly half HP does not count.
+
+Session listeners can subscribe through `session.combatEvents` to `combatBegin`, `combatEnd`, `actorDamage`, `actorHeal`, `turnBegin`, and `turnEnd`, plus `conditionApplied`, `conditionRemoved`, `conditionTick`, `conditionWarning`, `conditionExpired`, `conditionRoundBegin`, `conditionTurnEnd`, and `battlefieldConditionDue`. Events report committed actions. Undo and Redo restore state without replaying the original notifications.
 
 Wizard spellbooks use the *Dungeon Master Guide* [random starting-spell option](https://naggaroth.daerma.com/2e/corerule-page=DD00337.htm.php.html). Roll 3d4 for the total, capped by Intelligence, including Read Magic and Detect Magic. Specialist wizards get one school spell automatically and use their learning chances and opposition schools for the remaining picks. Diviners use lesser divination as described in *The Complete Wizard’s Handbook*.
 

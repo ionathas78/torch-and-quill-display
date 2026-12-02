@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=condition-reminders">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=condition-reminders","./condition.js":"./condition.js?v=condition-reminders"}}</script>
-<script type="module" src="./engine.js?v=condition-reminders"></script>
+<link rel="stylesheet" href="./style.css?v=battlefield">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=battlefield","./condition.js":"./condition.js?v=battlefield"}}</script>
+<script type="module" src="./engine.js?v=battlefield"></script>
 </head>
 <body>
 <header class="masthead">
@@ -58,6 +58,28 @@
           <button id="initiative-roll-all" type="button">Roll all</button>
           <button id="initiative-clear" type="button">End Combat</button>
         </div>
+        <section id="initiative-battlefield" aria-labelledby="battlefield-title">
+          <h3 id="battlefield-title">Battlefield conditions</h3>
+          <ul id="battlefield-list"></ul>
+          <p id="battlefield-empty" class="hint">No battlefield conditions.</p>
+          <details>
+            <summary>Add battlefield condition</summary>
+            <form id="battlefield-form">
+              <label for="battlefield-preset">Battlefield preset</label>
+              <select id="battlefield-preset"></select>
+              <label for="battlefield-name">Battlefield condition name</label>
+              <input id="battlefield-name" maxlength="80" required>
+              <label for="battlefield-effect">Effect</label>
+              <textarea id="battlefield-effect" maxlength="350" rows="2"></textarea>
+              <label for="battlefield-rounds">Rounds (optional)</label>
+              <input id="battlefield-rounds" type="number" min="1" step="1">
+              <label class="initiative-mode"><input id="battlefield-repeat" type="checkbox"> Repeat countdown</label>
+              <label for="battlefield-due">Reminder when the counter ends (optional)</label>
+              <input id="battlefield-due" maxlength="200">
+              <button type="submit">Add condition to battlefield</button>
+            </form>
+          </details>
+        </section>
         <ol id="initiative-roster" aria-label="Turn order"></ol>
         <p id="initiative-empty" class="hint">Add characters to start tracking initiative.</p>
         <form id="initiative-add-form">

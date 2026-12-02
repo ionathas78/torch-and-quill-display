@@ -1,8 +1,11 @@
-import { Condition, ConditionLibrary, conditionGlyph, conditionPresets, conditionTypes, validCondition } from "./condition.js";
+import {
+  BattlefieldCondition, Condition, ConditionLibrary, battlefieldPresets, conditionGlyph, conditionPresets,
+  conditionTypes, isBloodied, validBattlefieldCondition, validCondition
+} from "./condition.js";
 import { parseDice, rollDice } from "./event-data.js";
 
 export function initialInitiative() {
-  return { dice: "d20", order: "high", mode: "individual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {} };
+  return { dice: "d20", order: "high", mode: "individual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {}, battlefield: [] };
 }
 
 export function validInitiative(state) {
@@ -18,6 +21,9 @@ export function validInitiative(state) {
         Number.isSafeInteger(round) && round > 0))) &&
     (state.conditions === undefined || (Array.isArray(state.conditions) && state.conditions.every(validCondition) &&
       new Set(state.conditions.map(condition => condition.id)).size === state.conditions.length)) &&
+    (state.battlefield === undefined || (Array.isArray(state.battlefield) &&
+      state.battlefield.every(validBattlefieldCondition) &&
+      new Set(state.battlefield.map(({ id }) => id)).size === state.battlefield.length)) &&
     Array.isArray(state.entries) && state.entries.every(entry =>
       typeof entry?.id === "string" && (entry.total === null || Number.isSafeInteger(entry.total))) &&
     new Set(state.entries.map(entry => entry.id)).size === state.entries.length &&
@@ -104,6 +110,15 @@ export class InitiativeTracker {
         if (groups.length) events.push({ type: "conditionTurnEnd", round: end.round, groups });
       }
     }
+    if (decay && next.round > state.round) {
+      const battlefield = [];
+      for (const record of state.battlefield) {
+        const { condition, event } = new BattlefieldCondition(record).endRound(state.round);
+        if (condition) battlefield.push(condition);
+        if (event) events.push(event);
+      }
+      next = { ...next, battlefield };
+    }
     if (begin) {
       events.push(begin);
       if (decay) {
@@ -138,6 +153,28 @@ export class InitiativeTracker {
       { events: [{ type: "conditionRemoved", condition }] }));
   }
 
+  addBattlefieldCondition(record) {
+    const state = this.#state();
+    const condition = { ...record, remaining: record.rounds };
+    return validBattlefieldCondition(condition) && !state.battlefield.some(({ id }) => id === condition.id) &&
+      this.#save({ ...state, battlefield: [...state.battlefield, condition] });
+  }
+
+  setBattlefieldRounds(id, remaining) {
+    const state = this.#state();
+    const condition = state.battlefield.find(condition => condition.id === id);
+    if (!condition || condition.remaining === null || condition.remaining === remaining ||
+        !Number.isSafeInteger(remaining) || remaining < 1) return false;
+    return this.#save({ ...state, battlefield: state.battlefield.map(item =>
+      item === condition ? { ...condition, remaining } : item) });
+  }
+
+  removeBattlefieldCondition(id) {
+    const state = this.#state();
+    const battlefield = state.battlefield.filter(item => item.id !== id);
+    return battlefield.length !== state.battlefield.length && this.#save({ ...state, battlefield });
+  }
+
   get view() {
     const state = this.#state();
     const { dice, order, mode, tile, round, activeId, entries } = state;
@@ -145,14 +182,15 @@ export class InitiativeTracker {
     const tracked = new Set(entries.map(({ id }) => id));
     const rows = this.#turns(state, combatants);
     return {
-      dice, order, mode, tile, round, hasEntries: entries.length > 0 || tile !== null,
+      dice, order, mode, tile, round, battlefield: state.battlefield.map(item => ({ ...item })),
+      hasEntries: entries.length > 0 || tile !== null || state.battlefield.length > 0,
       activeId: rows.find(row => row.ids.includes(activeId))?.id ?? activeId,
       choices: [...combatants.values()].filter(actor => actor.revealed && !tracked.has(actor.id) &&
         (actor.type !== "party" || !this.#members(actor.id, combatants).length)),
       rows: rows.filter(row => combatants.has(row.id)).map(row => ({
         ...row,
         characters: row.ids.map(id => combatants.get(id)).filter(actor => actor && actor.type !== "party")
-          .map(actor => ({ ...actor, conditions: state.conditions.filter(condition => condition.actorId === actor.id)
+          .map(actor => ({ ...actor, bloodied: isBloodied(actor), conditions: state.conditions.filter(condition => condition.actorId === actor.id)
             .map(condition => ({ ...condition })) }))
       }))
     };
@@ -175,6 +213,7 @@ export class InitiativeTracker {
     }
     return this.#save({
       ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, tile,
+      battlefield: !state.entries.length && state.tile === null ? state.battlefield : [],
       entries: [...chosen].map(id => ({ id, total: null }))
     }, { events: [...this.endEvents("replacement"), { type: "combatBegin", tile, actorIds: [...chosen] }] });
   }
@@ -319,7 +358,7 @@ export class InitiativeTracker {
 
   clear() {
     const state = this.#state();
-    return (state.entries.length > 0 || state.tile !== null) && this.#save({
+    return (state.entries.length > 0 || state.tile !== null || state.battlefield.length > 0) && this.#save({
       ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode
     }, { events: this.endEvents("ended") });
   }
@@ -330,6 +369,9 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   const toggle = ui["open-initiative"];
   const roster = ui["initiative-roster"];
   const actorDialog = ui["initiative-actor-dialog"];
+  const battlefieldPreset = ui["battlefield-preset"];
+  battlefieldPreset.replaceChildren(new Option("Custom battlefield condition", ""), ...battlefieldPresets.map((preset, index) =>
+    new Option(preset.name, String(index))));
   const conditionLibrary = new ConditionLibrary({
     getItem: key => localStorage.getItem(key),
     setItem: (key, value) => localStorage.setItem(key, value)
@@ -432,7 +474,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     ui["initiative-hp-form"].hidden = !showHealth;
     const hp = character.hitPoints;
     ui["initiative-actor-hp"].textContent = hp === undefined ? "HP is not tracked for this actor."
-      : `HP ${hp} / ${character.maxHitPoints}`;
+      : `HP ${hp} / ${character.maxHitPoints}${character.bloodied ? " · Bloodied" : ""}`;
     for (const control of ui["initiative-hp-form"].querySelectorAll("input, button")) control.disabled = hp === undefined;
     const list = ui["initiative-actor-conditions"];
     list.replaceChildren(...character.conditions.map(condition => {
@@ -484,6 +526,54 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     return control;
   }
 
+  function renderBattlefield(conditions) {
+    ui["battlefield-empty"].hidden = conditions.length > 0;
+    const list = ui["battlefield-list"];
+    list.replaceChildren(...conditions.map(condition => {
+      const item = document.createElement("li");
+      const name = document.createElement("strong");
+      name.textContent = condition.name;
+      const effect = document.createElement("p");
+      effect.textContent = condition.effect;
+      effect.hidden = !condition.effect;
+      item.append(name, effect);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = `Remove ${condition.name}`;
+      remove.addEventListener("click", () => run(tracker => tracker.removeBattlefieldCondition(condition.id)));
+      if (condition.remaining !== null) {
+        const countdown = document.createElement("p");
+        const unit = condition.remaining === 1 ? "round" : "rounds";
+        const intervalUnit = condition.rounds === 1 ? "round" : "rounds";
+        countdown.textContent = `${condition.remaining} ${unit} left${condition.repeat
+          ? ` · repeats every ${condition.rounds} ${intervalUnit}` : ""}`;
+        const form = document.createElement("form");
+        form.className = "load-controls";
+        const rounds = document.createElement("input");
+        rounds.type = "number";
+        rounds.min = "1";
+        rounds.step = "1";
+        rounds.required = true;
+        rounds.value = condition.remaining;
+        rounds.setAttribute("aria-label", `Rounds left for ${condition.name}`);
+        const set = document.createElement("button");
+        set.type = "submit";
+        set.textContent = "Set rounds";
+        set.setAttribute("aria-label", `Set rounds for ${condition.name}`);
+        form.append(rounds, set);
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          run(tracker => tracker.setBattlefieldRounds(condition.id, rounds.valueAsNumber), "No change to the countdown.");
+        });
+        item.append(countdown, form);
+      }
+      item.append(remove);
+      return item;
+    }));
+  }
+
+  const bloodiedIcon = () => conditionIcon({ name: "Bloodied", remaining: null, icon: "▼" });
+
   function update() {
     const tracker = getTracker();
     if (panel.hidden || !tracker) return;
@@ -512,6 +602,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     ui["initiative-previous"].disabled = !view.activeId ||
       (view.round === 1 && view.rows.find(row => row.total !== null)?.id === view.activeId);
     ui["initiative-empty"].hidden = view.rows.length > 0;
+    renderBattlefield(view.battlefield);
     const { combatant, control } = document.activeElement?.dataset ?? {};
     roster.replaceChildren(...view.rows.map(row => makeRow(row, row.id === view.activeId)));
     if (combatant && control) {
@@ -558,7 +649,13 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       turn, button("Remove", row, () => run(tracker => tracker.remove(row.id))));
     item.append(heading);
     const individual = row.type !== "party" && row.characters[0];
-    if (individual) item.append(...individual.conditions.map(conditionIcon));
+    if (individual) {
+      if (individual.bloodied) {
+        heading.classList.add("initiative-bloodied");
+        item.append(bloodiedIcon());
+      }
+      item.append(...individual.conditions.map(conditionIcon));
+    }
     item.append(` · ${row.total ?? "Pending"} (${bonus} bonus)`);
     if (individual) {
       if (individual.hitPoints !== undefined) {
@@ -581,7 +678,12 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
         group.className = "initiative-member";
         const member = button(actor.name, actor, () => openActor(actor.id, false));
         member.setAttribute("aria-label", `Conditions for ${actor.name}`);
-        group.append(member, ...actor.conditions.map(conditionIcon));
+        group.append(member);
+        if (actor.bloodied) {
+          member.classList.add("initiative-bloodied");
+          group.append(bloodiedIcon());
+        }
+        group.append(...actor.conditions.map(conditionIcon));
         members.append(group);
       }
       item.append(members);
@@ -633,6 +735,29 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     }
     ui["initiative-create-name"].value = "";
     ui["initiative-feedback"].textContent = `${name} added to ${tile.name} and the tracker.`;
+  });
+  battlefieldPreset.addEventListener("change", () => {
+    const preset = battlefieldPresets[battlefieldPreset.value];
+    ui["battlefield-name"].value = preset?.name ?? "";
+    ui["battlefield-effect"].value = preset?.effect ?? "";
+    ui["battlefield-rounds"].value = preset?.rounds ?? "";
+    ui["battlefield-repeat"].checked = preset?.repeat ?? false;
+    ui["battlefield-due"].value = preset?.due ?? "";
+  });
+  ui["battlefield-form"].addEventListener("submit", event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const duration = ui["battlefield-rounds"];
+    const changed = getTracker()?.addBattlefieldCondition({
+      id: crypto.randomUUID(), name: ui["battlefield-name"].value.trim(), effect: ui["battlefield-effect"].value.trim(),
+      rounds: duration.value === "" ? null : duration.valueAsNumber,
+      repeat: ui["battlefield-repeat"].checked, due: ui["battlefield-due"].value.trim()
+    });
+    if (changed) {
+      form.reset();
+      onChange();
+    }
+    ui["initiative-feedback"].textContent = changed ? "" : "Enter a name and a round count for any repeating effect.";
   });
   ui["initiative-add-form"].addEventListener("submit", event => {
     event.preventDefault();
