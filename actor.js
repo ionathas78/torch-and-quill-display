@@ -35,14 +35,16 @@ export function characterStatsFor(record) {
 
 export class Actor {
   #session;
+  #readRecord;
 
-  constructor(id, session) {
+  constructor(id, session, readRecord = () => session.marker(id)) {
     this.id = id;
     this.#session = session;
+    this.#readRecord = readRecord;
   }
 
   get record() {
-    return this.#session.marker(this.id);
+    return this.#readRecord();
   }
 
   get location() {
@@ -71,7 +73,7 @@ export class Actor {
 
   stageMove(tile, moves) {
     const source = this.location;
-    if (!this.record || this.record.fixed || !source || source.id === tile.id || tile.session !== this.#session) {
+    if (!this.#session.marker(this.id) || this.record.fixed || !source || source.id === tile.id || tile.session !== this.#session) {
       return false;
     }
     moves.push({ id: this.id, from: source.id, to: tile.id });
@@ -120,8 +122,8 @@ export class Party extends Actor {
 export class Character extends Actor {
   #recordStats;
 
-  constructor(id, session, recordStats) {
-    super(id, session);
+  constructor(id, session, recordStats, readRecord) {
+    super(id, session, readRecord);
     this.#recordStats = recordStats;
   }
 
@@ -144,12 +146,21 @@ export class Character extends Actor {
   }
 
   damage(amount) {
-    return wholeNumber(amount, 1) && this.setHitPoints(Math.max(0, this.stats?.hitPoints - amount));
+    return this.#adjustHealth(amount, "actorDamage");
   }
 
   heal(amount) {
+    return this.#adjustHealth(amount, "actorHeal");
+  }
+
+  #adjustHealth(amount, type) {
     const stats = this.stats;
-    return wholeNumber(amount, 1) && this.setHitPoints(Math.min(stats?.maxHitPoints, stats?.hitPoints + amount));
+    if (!wholeNumber(amount, 1) || stats?.hitPoints === undefined) return false;
+    const before = stats.hitPoints;
+    const after = type === "actorDamage" ? Math.max(0, before - amount) : Math.min(stats.maxHitPoints, before + amount);
+    return this.#updateStats(stats, { hitPoints: after }, {
+      type, actorId: this.id, requested: amount, amount: Math.abs(after - before), before, after
+    });
   }
 
   setExperiencePoints(experiencePoints) {
@@ -170,9 +181,9 @@ export class Character extends Actor {
     return Boolean(stats && Number.isSafeInteger(initiativeBonus) && this.#updateStats(stats, { initiativeBonus }));
   }
 
-  #updateStats(stats, changes) {
+  #updateStats(stats, changes, event) {
     return Object.entries(changes).some(([key, value]) => stats[key] !== value) &&
-      this.#recordStats({ ...stats, ...changes });
+      this.#recordStats({ ...stats, ...changes }, event);
   }
 
   get travelsWithParty() {

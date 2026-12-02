@@ -345,3 +345,12 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #initiative-create-form label, #initiative-create-form button { margin-top: .4rem; }
 #initiative-create-location { margin: .5rem 0 0; }
 .initiative-members { display: block; color: var(--muted); }
+
+#initiative-alerts:empty { display: none; }
+#initiative-alerts { color: var(--gold); }
+#initiative-actor-dialog { width: min(27rem, calc(100% - 2rem)); }
+#initiative-actor-dialog label, #initiative-actor-dialog .tools,
+#initiative-condition-form button { margin-top: .5rem; }
+#initiative-actor-conditions li { margin-block: .35rem; }
+.initiative-actor-summary { margin: .3rem 0; }
+#initiative-roster .initiative-conditions-summary li { padding: 0; border: 0; }

@@ -114,6 +114,7 @@ export class Session {
   #lastHistoryStep;
   #lastLocationEvents = [];
   #tiles = new Map();
+  combatEvents = new EventTarget();
 
   constructor(adventure, manifestURL, readSave) {
     this.#adventure = adventure;
@@ -125,7 +126,13 @@ export class Session {
         this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)]);
         for (const { label, result } of rolls) this.logRoll(label, result);
         return true;
-      });
+      }, events => this.#emitCombatEvents(events));
+  }
+
+  #emitCombatEvents(events) {
+    for (const { type, ...detail } of events) {
+      this.combatEvents.dispatchEvent(new CustomEvent(type, { detail: structuredClone(detail) }));
+    }
   }
 
   get revealedTiles() {
@@ -326,13 +333,25 @@ export class Session {
       });
     }
     if (!isCharacter(entity)) return new Actor(id, this);
-    const recordStats = stats => {
+    return this.#characterActor(entity);
+  }
+
+  #characterActor(entity, readRecord) {
+    const { id } = entity;
+    const recordStats = (stats, event) => {
       this.#recordChange({ type: "character-stats", marker: id }, [this.#change("characterStats", stats, id)]);
+      if (event) this.#emitCombatEvents([{ ...event, name: entity.name }]);
       return true;
     };
     return entity.type === "monster"
       ? new Monster(id, this, recordStats, monster => this.#completeRewardEvent(monster))
-      : new Character(id, this, recordStats);
+      : new Character(id, this, recordStats, readRecord);
+  }
+
+  combatActor(id) {
+    const row = this.initiative.view.rows.find(row => row.characters.some(actor => actor.id === id));
+    const entity = row && this.#storedMarker(id);
+    return isCharacter(entity) ? this.#characterActor(entity, () => this.#storedMarker(id)) : undefined;
   }
 
   tile(id) {
@@ -358,7 +377,8 @@ export class Session {
       const tile = this.positionOf(id);
       const localParties = parties.get(tile);
       const localParty = type === "pc" && localParties?.length === 1 ? localParties[0] : undefined;
-      combatants.set(id, { id, name, type, tile, party: party ?? localParty,
+      const { hitPoints, maxHitPoints } = isCharacter(record) ? characterStatsFor(record) : {};
+      combatants.set(id, { id, name, type, tile, party: party ?? localParty, hitPoints, maxHitPoints,
         bonus: Number.isSafeInteger(record.initiativeBonus) ? record.initiativeBonus : 0, revealed: this.tile(tile)?.visibility === "explored" });
     };
     for (const marker of markers) {
@@ -373,8 +393,12 @@ export class Session {
   }
 
   createCombatant(entity, tile) {
-    return isCharacter(entity) && this.isExplored(tile) &&
-      this.#addMarker(entity, tile, undefined, this.initiative.withCombatant(entity.id, tile));
+    if (!isCharacter(entity) || !this.isExplored(tile)) return false;
+    const before = this.#state.initiative;
+    const after = this.initiative.withCombatant(entity.id, tile);
+    if (!this.#addMarker(entity, tile, undefined, after)) return false;
+    this.#emitCombatEvents(this.initiative.addedEvents(before, after));
+    return true;
   }
 
   moveMarker(id, destination) {
@@ -724,7 +748,9 @@ export class Session {
       changes.push(this.#change("initiative", { ...initialInitiative(), dice, order, mode }));
     }
     if (!changes.length) return false;
+    const events = this.initiative.endEvents("restart");
     this.#recordChange({ type: "restart-adventure" }, changes);
+    this.#emitCombatEvents(events);
     return true;
   }
 
@@ -786,7 +812,7 @@ export class Session {
   #historyChanges(entry, direction) {
     const { type, marker } = entry.action;
     if (["edit-note", "edit-marker", "move-marker"].includes(type) && !this.marker(marker)) return undefined;
-    if (type === "character-stats" && !isCharacter(this.marker(marker))) return undefined;
+    if (type === "character-stats" && !isCharacter(this.#storedMarker(marker))) return undefined;
 
     const additions = entry.changes.find(change => change.field === "addedMarkers");
     const membership = entry.changes.filter(change => change.field === "partyMembership" && change[direction] !== null);

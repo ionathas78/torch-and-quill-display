@@ -701,3 +701,66 @@ test("Party Initiative shares one score and turn while preserving individual tot
   assert.deepEqual(restored.initiative.view.rows.map(({ id, total }) => [id, total]),
     [["scout", 18], ["guard", 10], ["shield", 7]]);
 });
+
+test("combat lifecycle and HP events report committed actor damage and healing", () => {
+  const session = freshSession();
+  const events = [];
+  for (const type of ["combatBegin", "combatEnd", "actorDamage", "actorHeal", "turnBegin", "turnEnd"]) {
+    session.combatEvents.addEventListener(type, event => events.push([type, event.detail]));
+  }
+  session.tile("west-room").reveal();
+  const rat = session.actor("lantern-rat");
+  assert.equal(rat.startCombat(), true);
+  const tracker = session.initiative;
+  tracker.setTotal(rat.id, 12);
+  assert.equal(tracker.next(), true);
+  assert.equal(session.combatActor(rat.id).damage(9), true);
+  assert.equal(session.combatActor(rat.id).damage(9), false);
+  assert.equal(session.combatActor(rat.id).heal(2), true);
+  assert.equal(tracker.clear(), true);
+  assert.deepEqual(events.map(([type]) => type), ["combatBegin", "turnBegin", "actorDamage", "actorHeal", "turnEnd", "combatEnd"]);
+  assert.deepEqual(events[1][1].actorIds, [rat.id]);
+  assert.deepEqual(events[2][1], { actorId: rat.id, name: rat.record.name, before: 4, after: 0, amount: 4, requested: 9 });
+  assert.equal(events[3][1].after, 2);
+  assert.equal(session.undo(), true);
+  assert.equal(tracker.view.activeId, rat.id);
+  assert.equal(events.length, 6);
+});
+
+test("timed conditions decay once per round on the actor's turn and return through Undo", () => {
+  const session = freshSession();
+  const pc = { id: "scout", name: "Scout", type: "pc", description: "", image: null, maxHitPoints: 9 };
+  assert.equal(session.actor("party").addMember(pc), true);
+  session.tile("entry").startCombat();
+  const tracker = session.initiative;
+  assert.equal(session.combatActor(pc.id).damage(2), true);
+  assert.equal(session.undo(), true);
+  assert.equal(session.combatActor(pc.id).stats.hitPoints, 9);
+  assert.equal(session.redo(), true);
+  assert.equal(session.combatActor(pc.id).stats.hitPoints, 7);
+  tracker.configure("d20", "high", "party");
+  tracker.setTotal("party", 15);
+  tracker.next();
+  const times = [];
+  for (const type of ["conditionWarning", "conditionExpired"]) {
+    session.combatEvents.addEventListener(type, event => times.push([type, event.detail.round]));
+  }
+  assert.equal(tracker.addCondition("party", { id: "invalid", name: "Wrong target", type: "mental", remaining: 1 }), false);
+  assert.equal(tracker.addCondition(pc.id, { id: "burn", name: "Burning", type: "damage", remaining: 2 }), true);
+  assert.equal(tracker.addCondition(pc.id, { id: "blind", name: "Blinded", type: "status", remaining: null }), true);
+  tracker.next();
+  assert.deepEqual(times, [["conditionWarning", 1]]);
+  assert.deepEqual(tracker.view.rows[0].characters[0].conditions.map(condition => condition.remaining), [1, null]);
+  tracker.previous();
+  tracker.next();
+  assert.deepEqual(times, [["conditionWarning", 1]]);
+  tracker.next();
+  assert.deepEqual(times, [["conditionWarning", 1], ["conditionExpired", 2]]);
+  assert.equal(session.combatActor(pc.id).stats.hitPoints, 7);
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.deepEqual(restored.initiative.view.rows[0].characters[0].conditions.map(({ id }) => id), ["blind"]);
+  assert.equal(restored.undo(), true);
+  assert.deepEqual(restored.initiative.view.rows[0].characters[0].conditions.map(({ id }) => id), ["burn", "blind"]);
+  assert.equal(restored.initiative.removeCondition(pc.id, "blind"), true);
+  assert.deepEqual(restored.initiative.view.rows[0].characters[0].conditions.map(({ id }) => id), ["burn"]);
+});

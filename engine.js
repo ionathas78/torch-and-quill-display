@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=combat-entry";
+import { Session } from "./session.js?v=combat-conditions";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -14,7 +14,10 @@ const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
 const initiativePanel = bindInitiative(ui, () => !playerView && session ? session.initiative : undefined,
-  () => saveState("Initiative updated"),
+  healthChanged => {
+    if (healthChanged) updateInspector();
+    saveState(healthChanged ? "Character HP updated" : "Initiative updated");
+  },
   tile => {
     const location = adventure?.tiles.get(tile ?? selectedTile);
     return session?.isExplored(location?.id) ? location : undefined;
@@ -27,7 +30,7 @@ const initiativePanel = bindInitiative(ui, () => !playerView && session ? sessio
     updateMap();
     saveState("Combatant created");
     return true;
-  });
+  }, id => !playerView && session?.combatActor(id));
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 let adventure;
 let session;
@@ -867,6 +870,7 @@ function saveMarker(tile, markerId, details) {
 
 function closeAdventureDialogs() {
   initiativePanel.close();
+  initiativePanel.clearAnnouncements();
   pendingCombatStart = undefined;
   for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "character-roller", "settings", "roll-dialog", "event-dialog", "confirm-combat"]) {
     if (ui[id].open) ui[id].close();
@@ -892,6 +896,16 @@ async function loadAdventure(input, remember = false) {
     adventure = next;
     session = nextSession;
     sessionStore = nextStore;
+    nextSession.combatEvents.addEventListener("combatBegin", () => initiativePanel.clearAnnouncements());
+    nextSession.combatEvents.addEventListener("combatEnd", () => initiativePanel.clearAnnouncements());
+    for (const type of ["conditionWarning", "conditionExpired"]) {
+      nextSession.combatEvents.addEventListener(type, ({ detail: { condition } }) => {
+        const actor = nextSession.combatActor(condition.actorId);
+        if (!actor) return;
+        const message = type === "conditionExpired" ? "expired" : "has one turn left";
+        initiativePanel.announce(`${actor.record.name} · ${condition.name} ${message}.${condition.note ? ` ${condition.note}` : ""}`);
+      });
+    }
     const entryFloor = adventure.floors.values().next().value;
     selectedId = undefined;
     selectedConnector = undefined;
@@ -988,6 +1002,7 @@ function refreshSelection() {
 
 function stepHistory(action, success) {
   if (!session[action]()) return;
+  initiativePanel.clearAnnouncements();
   const { applied, skipped } = session.lastHistoryStep;
   const messages = [];
   if (applied) messages.push(success);

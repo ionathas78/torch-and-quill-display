@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=combat-entry">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-entry","./initiative.js":"./initiative.js?v=combat-entry"}}</script>
-<script type="module" src="./engine.js?v=combat-confirm"></script>
+<link rel="stylesheet" href="./style.css?v=combat-conditions">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=combat-conditions"}}</script>
+<script type="module" src="./engine.js?v=combat-conditions"></script>
 </head>
 <body>
 <header class="masthead">
@@ -87,6 +87,7 @@
             <button type="submit">Save initiative rules</button>
           </form>
         </details>
+        <ul id="initiative-alerts" aria-label="Condition alerts" aria-live="polite"></ul>
         <p id="initiative-feedback" role="status"></p>
       </section>
       <p id="hint" class="hint"></p>
@@ -262,6 +263,34 @@
       <label><input id="gold-box-character-creation" type="checkbox"> Gold Box Character Creation</label>
       <div class="tools"><button>Close</button></div>
     </form>
+  </dialog>
+  <dialog id="initiative-actor-dialog" data-gm-only aria-labelledby="initiative-actor-title">
+    <h2 id="initiative-actor-title">Combatant</h2>
+    <form id="initiative-hp-form">
+      <p id="initiative-actor-hp"></p>
+      <label for="initiative-hp-value">HP amount</label>
+      <input id="initiative-hp-value" type="number" min="1" step="1" required>
+      <div class="tools">
+        <button type="submit" value="damage">Damage</button>
+        <button type="submit" value="heal">Heal</button>
+      </div>
+    </form>
+    <h3>Conditions</h3>
+    <ul id="initiative-actor-conditions"></ul>
+    <p id="initiative-no-conditions" class="hint">No active conditions.</p>
+    <form id="initiative-condition-form">
+      <label for="initiative-condition-name">Condition name</label>
+      <input id="initiative-condition-name" maxlength="80" required>
+      <label for="initiative-condition-type">Condition type</label>
+      <select id="initiative-condition-type"></select>
+      <label for="initiative-condition-duration">Duration in actor turns (optional)</label>
+      <input id="initiative-condition-duration" type="number" min="1" step="1" placeholder="Until removed">
+      <label for="initiative-condition-note">GM note (optional)</label>
+      <input id="initiative-condition-note" maxlength="200">
+      <button type="submit">Apply condition</button>
+    </form>
+    <p id="initiative-actor-feedback" role="status"></p>
+    <form method="dialog"><button>Close</button></form>
   </dialog>
   <dialog id="confirm-combat" data-gm-only aria-labelledby="confirm-combat-title" aria-describedby="confirm-combat-description">
     <form method="dialog">
