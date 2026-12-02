@@ -37,6 +37,38 @@ export class Actor {
 }
 
 export class Party extends Actor {
+  #roster;
+
+  constructor(id, session, roster) {
+    super(id, session);
+    this.#roster = roster;
+  }
+
+  get members() {
+    return this.travelsWithParty ? this.#roster.members() : [];
+  }
+
+  addMember(pc, tile = this.location) {
+    if (!this.travelsWithParty || this.record.fixed || pc?.type !== "pc" ||
+        !tile || tile !== this.location || !tile.session.isExplored(tile.id)) return false;
+    return this.#roster.add(pc, tile.id);
+  }
+
+  canRejoin(pc) {
+    const tile = this.location;
+    const record = pc?.record;
+    return this.travelsWithParty && !this.record.fixed && record?.type === "pc" && !record.fixed &&
+      Boolean(tile && pc.location === tile);
+  }
+
+  rejoinMember(pc) {
+    return this.canRejoin(pc) && this.#roster.rejoin(pc.id);
+  }
+
+  detachMember(pcId) {
+    return this.members.some(pc => pc.id === pcId) && this.#roster.detach(pcId);
+  }
+
   get travelsWithParty() {
     return this.record?.type === "party";
   }
@@ -45,5 +77,19 @@ export class Party extends Actor {
 export class Character extends Actor {
   get travelsWithParty() {
     return this.record?.type === "pc";
+  }
+}
+
+export class Monster extends Character {
+  #complete;
+
+  constructor(id, session, complete) {
+    super(id, session);
+    this.#complete = complete;
+  }
+
+  defeat() {
+    const monster = this.record;
+    return monster?.type === "monster" && !monster.fixed && this.#complete(monster);
   }
 }

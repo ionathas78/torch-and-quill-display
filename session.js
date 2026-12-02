@@ -3,7 +3,7 @@ import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, vali
 import { validConnectionTrap } from "./connection.js";
 import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { Tile } from "./location.js";
-import { Actor, Character, Party } from "./actor.js";
+import { Actor, Character, Monster, Party } from "./actor.js";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
@@ -303,9 +303,16 @@ export class Session {
   actor(id) {
     const entity = this.marker(id);
     if (!entity) return undefined;
-    const ActorType = entity.type === "party" ? Party :
-      ["pc", "npc", "monster"].includes(entity.type) ? Character : Actor;
-    return new ActorType(id, this);
+    if (entity.type === "party") {
+      return new Party(id, this, {
+        members: () => this.rosterFor(id),
+        add: (pc, tile) => this.#addMarker(pc, tile, id),
+        rejoin: pc => this.#rejoinParty(pc, id),
+        detach: pc => this.#detachPC(id, pc)
+      });
+    }
+    if (entity.type === "monster") return new Monster(id, this, monster => this.#completeRewardEvent(monster));
+    return ["pc", "npc"].includes(entity.type) ? new Character(id, this) : new Actor(id, this);
   }
 
   tile(id) {
@@ -360,6 +367,12 @@ export class Session {
   }
 
   addMarker(entity, tile, partyId) {
+    if (partyId === undefined) return this.#addMarker(entity, tile);
+    const location = this.tile(tile);
+    return Boolean(location && this.actor(partyId)?.addMember?.(entity, location));
+  }
+
+  #addMarker(entity, tile, partyId) {
     if (!this.#adventure.tiles.has(tile) || !namedRecord(entity) || !markerTypes.includes(entity.type) ||
         !validMarkerDetails(entity) || this.#adventure.entities.has(entity.id) ||
         this.#state.addedMarkers.some(item => item.id === entity.id)) return false;
@@ -369,9 +382,6 @@ export class Session {
       this.#change("notes", "", entity.id)
     ];
     if (partyId !== undefined) {
-      const party = this.marker(partyId);
-      if (entity.type !== "pc" || party?.type !== "party" || party.fixed ||
-          this.positionOf(partyId) !== tile || !this.isExplored(tile)) return false;
       changes.push(this.#change("partyMembership", partyId, entity.id));
     }
     this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, changes);
@@ -396,10 +406,9 @@ export class Session {
   }
 
   partiesToRejoin(id) {
-    const pc = this.marker(id);
-    if (pc?.type !== "pc" || pc.fixed) return [];
-    const tile = this.positionOf(id);
-    return this.travelersAt(tile).filter(entity => entity.type === "party");
+    const pc = this.actor(id);
+    if (pc?.record?.type !== "pc" || !pc.location) return [];
+    return this.travelersAt(pc.location.id).filter(entity => this.actor(entity.id)?.canRejoin?.(pc));
   }
 
   rosterFor(partyId) {
@@ -411,7 +420,10 @@ export class Session {
   }
 
   rejoinParty(pcId, partyId) {
-    if (!this.partiesToRejoin(pcId).some(party => party.id === partyId)) return false;
+    return this.actor(partyId)?.rejoinMember?.(this.actor(pcId)) ?? false;
+  }
+
+  #rejoinParty(pcId, partyId) {
     this.#recordChange({ type: "rejoin-party", marker: pcId, party: partyId }, [
       this.#change("partyMembership", partyId, pcId)
     ]);
@@ -419,7 +431,10 @@ export class Session {
   }
 
   detachPC(partyId, pcId) {
-    if (!this.rosterFor(partyId).some(pc => pc.id === pcId)) return false;
+    return this.actor(partyId)?.detachMember?.(pcId) ?? false;
+  }
+
+  #detachPC(partyId, pcId) {
     this.#recordChange({ type: "detach-pc", marker: pcId, party: partyId }, this.#detachChanges(pcId, partyId));
     return true;
   }
@@ -451,7 +466,13 @@ export class Session {
 
   completeEvent(id) {
     const entity = this.marker(id);
-    if (!entity || entity.fixed || !["monster", "cutscene"].includes(entity.type)) return false;
+    if (entity?.type === "monster") return this.actor(id).defeat();
+    if (entity?.type !== "cutscene" || entity.fixed) return false;
+    return this.#completeRewardEvent(entity);
+  }
+
+  #completeRewardEvent(entity) {
+    const { id } = entity;
     const changes = this.#removalChanges(id);
     if (entity.loot || entity.xp !== undefined) {
       const award = { name: entity.name, loot: entity.loot ?? "", xp: entity.xp };

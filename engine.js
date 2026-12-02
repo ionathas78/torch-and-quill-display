@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=connector-endpoints";
+import { Session } from "./session.js?v=actor-commands";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -94,12 +94,12 @@ async function getCharacterRoller() {
       saveState(message);
     },
     onJoin(partyId, details) {
-      const tile = session.positionOf(partyId);
+      const party = session.actor(partyId);
       const pc = { id: `session-${crypto.randomUUID()}`, type: "pc", ...details };
-      if (playerView || !session.addMarker(pc, tile, partyId)) return false;
+      if (playerView || !party?.addMember?.(pc)) return false;
       setMoving(undefined);
-      selectLocation(tile, partyId);
-      saveState(`${pc.name} joined ${session.marker(partyId).name}`);
+      selectLocation(party.location.id, partyId);
+      saveState(`${pc.name} joined ${party.record.name}`);
       return true;
     }
   });
@@ -519,7 +519,10 @@ function exitDungeon(tile) {
 
 function completeRewardEvent(entity) {
   const tile = session.positionOf(entity.id);
-  if (!session.completeEvent(entity.id)) return;
+  const completed = entity.type === "monster"
+    ? session.actor(entity.id)?.defeat?.()
+    : session.completeEvent(entity.id);
+  if (!completed) return;
   if (movingId === entity.id) setMoving(undefined);
   selectLocation(tile, undefined);
   saveState(entity.type === "monster" ? "Monster defeated" : "Cutscene completed");
@@ -554,7 +557,7 @@ function markerCommands(entity) {
     return parties.map(party => ({
       label: parties.length === 1 ? "Rejoin Party" : `Rejoin ${party.name}`,
       run: () => {
-        if (!session.rejoinParty(entity.id, party.id)) return;
+        if (!session.actor(party.id)?.rejoinMember?.(session.actor(entity.id))) return;
         if (movingId === entity.id) setMoving(undefined);
         selectLocation(session.positionOf(party.id), party.id);
         saveState(`${entity.name} rejoined ${party.name}`);
@@ -562,10 +565,11 @@ function markerCommands(entity) {
     }));
   }
   if (entity.type === "party" && !entity.fixed) {
-    const detach = session.rosterFor(entity.id).map(pc => ({
+    const party = session.actor(entity.id);
+    const detach = party.members.map(pc => ({
       label: `Detach ${pc.name}`,
       run: () => {
-        if (!session.detachPC(entity.id, pc.id)) return;
+        if (!party.detachMember(pc.id)) return;
         setMoving(undefined);
         selectLocation(session.positionOf(pc.id), pc.id);
         saveState(`${pc.name} detached from ${entity.name}`);

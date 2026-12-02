@@ -443,3 +443,44 @@ test("tile teleport stages each actor once, runs one group arrival, and commits 
   assert.equal(session.positionOf("folded"), source.id);
   assert.equal(session.isExplored(destination.id), false);
 });
+
+test("party actors own roster commands and reject PCs from another session", () => {
+  const session = freshSession();
+  const party = session.actor("party");
+  const pc = { id: "scout", type: "pc", name: "Scout", description: "Keeps watch", image: null };
+  const other = freshSession();
+  assert.equal(other.addMarker(pc, "entry"), true);
+  assert.equal(party.rejoinMember(other.actor(pc.id)), false);
+  assert.equal(session.canUndo, false);
+  assert.equal(party.addMember(pc, other.tile("entry")), false);
+
+  assert.equal(party.addMember(pc), true);
+  assert.equal(session.marker(pc.id), undefined);
+  assert.equal(party.addMember(pc), false);
+  assert.deepEqual(party.members.map(member => member.id), [pc.id]);
+  assert.equal(session.undo(), true);
+  assert.deepEqual(party.members, []);
+  assert.equal(session.positionOf(pc.id), undefined);
+  assert.equal(session.redo(), true);
+  assert.equal(party.detachMember(pc.id), true);
+  assert.equal(party.detachMember(pc.id), false);
+  assert.equal(session.positionOf(pc.id), party.location.id);
+  assert.equal(party.rejoinMember(session.actor(pc.id)), true);
+  assert.equal(session.undo(), true);
+  assert.equal(session.marker(pc.id).description, pc.description);
+});
+
+test("monster defeat removes the actor and awards rewards exactly once", () => {
+  const session = freshSession();
+  const monster = session.actor("cellar-rat-pack");
+  assert.equal(monster.defeat(), true);
+  assert.equal(monster.defeat(), false);
+  assert.equal(session.awards.length, 1);
+  assert.equal(session.marker(monster.id), undefined);
+  assert.equal(session.undo(), true);
+  assert.equal(session.awards.length, 0);
+  assert.equal(monster.record.type, "monster");
+  assert.equal(session.redo(), true);
+  assert.equal(session.awards.length, 1);
+  assert.equal(monster.record, undefined);
+});
