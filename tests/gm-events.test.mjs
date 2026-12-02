@@ -954,3 +954,64 @@ test("Bloodied is derived from current and maximum HP with a strict half-HP thre
   pc.setMaxHitPoints(7);
   assert.equal(bloodied(), false);
 });
+
+test("manually moving the active combatant does not spend a turn or condition duration", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  for (const [id, total] of [["scout", 15], ["guard", 10], ["mage", 5]]) {
+    session.addMarker({ id, name: id, type: "pc", description: "", image: null }, "entry");
+    tracker.add(id);
+    tracker.setTotal(id, total);
+  }
+  tracker.addCondition("scout", { id: "slow", name: "Slowed", type: "movement", remaining: 2, timing: "turn" });
+  tracker.next();
+  const events = [];
+  for (const type of ["turnBegin", "turnEnd", "conditionWarning"]) {
+    session.combatEvents.addEventListener(type, event => events.push([type, event.detail]));
+  }
+  assert.equal(tracker.moveRow("scout", -1), false);
+  assert.equal(tracker.moveRow("scout", 1), true);
+  assert.deepEqual(tracker.view.rows.map(({ id, total }) => [id, total]), [["guard", 10], ["scout", 15], ["mage", 5]]);
+  assert.equal(tracker.view.activeId, "guard");
+  assert.equal(tracker.view.round, 1);
+  assert.equal(tracker.view.rows[1].characters[0].conditions[0].remaining, 2);
+  assert.deepEqual(events.map(([type, detail]) => [type, detail.reason]), [["turnBegin", "reorder"]]);
+  assert.equal(tracker.moveRow("scout", 1), true);
+  tracker.next();
+  assert.equal(tracker.view.activeId, "mage");
+  tracker.next();
+  assert.equal(tracker.view.activeId, "scout");
+  tracker.next();
+  assert.equal(tracker.view.rows[2].characters[0].conditions[0].remaining, 1);
+  assert.equal(session.undo(), true);
+  assert.equal(tracker.view.rows[2].characters[0].conditions[0].remaining, 2);
+});
+
+test("manual order persists across rolls, reload, and Undo, independently in Party Initiative", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  const scout = { id: "scout", name: "Scout", type: "pc", description: "", image: null };
+  session.actor("party").addMember(scout);
+  session.addMarker({ ...scout, id: "ogre", name: "Ogre", type: "monster" }, "entry");
+  session.tile("entry").startCombat();
+  tracker.setTotal("scout", 20);
+  tracker.setTotal("ogre", 5);
+  tracker.moveRow("ogre", -1);
+  tracker.setTotal("scout", 25);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["ogre", "scout"]);
+
+  tracker.configure("d20", "high", "party");
+  tracker.setTotal("party", 15);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["party", "ogre"]);
+  assert.equal(tracker.view.manuallyOrdered, false);
+  tracker.moveRow("ogre", -1);
+  const restored = new Session(adventure, url, () => session.serialize());
+  const loaded = restored.initiative;
+  assert.deepEqual(loaded.view.rows.map(({ id }) => id), ["ogre", "party"]);
+  assert.equal(loaded.sortByInitiative(), true);
+  assert.deepEqual(loaded.view.rows.map(({ id }) => id), ["party", "ogre"]);
+  assert.equal(restored.undo(), true);
+  assert.deepEqual(loaded.view.rows.map(({ id }) => id), ["ogre", "party"]);
+  loaded.configure("d20", "high", "individual");
+  assert.deepEqual(loaded.view.rows.map(({ id }) => id), ["ogre", "scout"]);
+});

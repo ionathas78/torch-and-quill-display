@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=battlefield">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=battlefield","./condition.js":"./condition.js?v=battlefield"}}</script>
-<script type="module" src="./engine.js?v=battlefield"></script>
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=initiative-reorder","./condition.js":"./condition.js?v=battlefield"}}</script>
+<script type="module" src="./engine.js?v=initiative-reorder"></script>
 </head>
 <body>
 <header class="masthead">
@@ -56,6 +56,7 @@
           <button id="initiative-previous" type="button">Previous turn</button>
           <button id="initiative-next" type="button">Next turn</button>
           <button id="initiative-roll-all" type="button">Roll all</button>
+          <button id="initiative-sort" type="button">Sort by initiative</button>
           <button id="initiative-clear" type="button">End Combat</button>
         </div>
         <section id="initiative-battlefield" aria-labelledby="battlefield-title">
