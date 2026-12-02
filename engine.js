@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=command-boundary";
+import { Session } from "./session.js?v=session-history";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=marker-commands";
@@ -119,7 +119,7 @@ async function getCharacterRoller() {
   const { CharacterRoller } = await import("./character-roller.js?v=character-stats");
   return characterRoller ??= new CharacterRoller(ui["character-roller"], {
     onRolls(logs, message) {
-      for (const { label, result } of logs) session.logRoll(label, result);
+      session.logRolls(logs);
       saveState(message);
     },
     onJoin(partyId, details) {
@@ -819,9 +819,14 @@ function showWandering(chance) {
   const floor = adventure.floors.get(adventure.tiles.get(wanderingTile).floorId);
   const { roll, hit, result, tableRoll, suggestionRoll, suggestion } = chance === undefined
     ? generateEncounter(floor.wanderingMonsters) : checkWandering(floor.wanderingMonsters, chance);
-  if (roll !== undefined) session.logRoll("Wandering check", `d100 = ${roll} against ${chance}% · ${hit ? "hit" : "miss"}`);
-  if (tableRoll !== undefined) session.logRoll("Encounter table", `d${floor.wanderingMonsters.totalWeight} = ${tableRoll} · ${result.name}`);
-  if (suggestionRoll !== undefined) session.logRoll("Encounter suggestion", `d10 = ${suggestionRoll} · ${suggestion.name}`);
+  const rolls = [];
+  if (roll !== undefined) rolls.push({ label: "Wandering check",
+    result: `d100 = ${roll} against ${chance}% · ${hit ? "hit" : "miss"}` });
+  if (tableRoll !== undefined) rolls.push({ label: "Encounter table",
+    result: `d${floor.wanderingMonsters.totalWeight} = ${tableRoll} · ${result.name}` });
+  if (suggestionRoll !== undefined) rolls.push({ label: "Encounter suggestion",
+    result: `d10 = ${suggestionRoll} · ${suggestion.name}` });
+  session.logRolls(rolls);
   saveState("Encounter roll recorded");
   wanderingEncounter = result && !result.noEncounter ? result : undefined;
   ui["wandering-outcome"].textContent = wanderingEncounter?.name ?? suggestion?.name ?? "No encounter";
@@ -1034,8 +1039,7 @@ ui["restart-adventure"].addEventListener("click", () => {
   setMoving(undefined);
   selectFloor(firstFloor.id);
   selectLocation(firstFloor.ingress, undefined);
-  const openingStarted = session.beginOpening();
-  if (changed || openingStarted) saveState("Adventure restarted");
+  if (changed) saveState("Adventure restarted");
   else ui.status.textContent = "Adventure restarted";
   if (adventure.opening) showAdventureSequence(adventure.opening, "Begin adventure");
 });

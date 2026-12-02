@@ -1308,3 +1308,118 @@ test("removing the last actor clears its active turn in the marker removal entry
   assert.ok(session.actor(actor.id));
   assert.equal(session.initiative.view.activeId, actor.id);
 });
+
+test("exiting with a folded PC removes their active turn in the same command", () => {
+  const session = freshSession();
+  const member = { id: "scout", type: "pc", name: "Scout", description: "", image: null };
+  session.actor("party").addMember(member);
+  session.tile("entry").startCombat();
+  session.initiative.setTotal(member.id, 12);
+  session.initiative.next();
+
+  assert.equal(session.exitDungeon("entry"), true);
+  assert.equal(session.marker("party"), undefined);
+  assert.equal(session.initiative.view.activeId, null);
+  assert.deepEqual(session.initiative.view.rows, []);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.rosterFor("party")[0].id, member.id);
+  assert.equal(restored.initiative.view.activeId, member.id);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.marker("party"), undefined);
+  assert.deepEqual(restored.initiative.view.rows, []);
+});
+
+test("retagging a combatant as a nonactor restores selection and conditions with one Undo", () => {
+  const session = freshSession();
+  const actor = { id: "guard", type: "npc", name: "Guard", description: "", image: null };
+  session.addMarker(actor, "entry");
+  session.actor(actor.id).startCombat();
+  session.initiative.setTotal(actor.id, 12);
+  session.initiative.next();
+  assert.equal(session.initiative.addCondition(actor.id, { id: "poison", name: "Poisoned", type: "damage", remaining: null }), true);
+
+  assert.equal(session.editMarker(actor.id, { ...actor, type: "flag" }), true);
+  assert.deepEqual(session.initiative.view.rows, []);
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker(actor.id).type, "npc");
+  assert.equal(restored.initiative.view.activeId, actor.id);
+  assert.equal(restored.initiative.view.rows[0].characters[0].conditions[0].name, "Poisoned");
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.marker(actor.id).type, "flag");
+  assert.deepEqual(restored.initiative.view.rows, []);
+});
+
+test("moving a PC away from the shared Party turn updates initiative as part of travel", () => {
+  const session = freshSession();
+  const pc = { id: "scout", type: "pc", name: "Scout", description: "", image: null };
+  session.addMarker(pc, "entry");
+  session.changeExploration("west-stairs", true);
+  const tracker = session.initiative;
+  tracker.configure("d20", "high", "party");
+  session.tile("entry").startCombat();
+  tracker.setTotal("party", 12);
+  tracker.next();
+  assert.equal(tracker.view.activeId, "party");
+  assert.equal(session.actor(pc.id).moveTo(session.tile("west-stairs")).ok, true);
+  assert.equal(tracker.view.activeId, null);
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf(pc.id), "entry");
+  assert.equal(tracker.view.activeId, "party");
+  assert.equal(session.redo(), true);
+  assert.equal(session.positionOf(pc.id), "west-stairs");
+  assert.equal(tracker.view.activeId, null);
+});
+
+test("rolling initiative commits the scores before roll notifications and keeps the audit log through replay", () => {
+  const session = freshSession();
+  session.tile("entry").startCombat();
+  const seen = [];
+  session.events.addEventListener("initiativeChanged", () => session.undo());
+  session.events.addEventListener("rollRecorded", ({ detail }) => {
+    seen.push([session.initiative.view.rows[0].total, detail.roll.result]);
+  });
+  assert.equal(session.initiative.roll(undefined, () => 0.5), true);
+  assert.deepEqual(seen, [[11, "d20 [11] = 11 + 0 = 11"]]);
+  assert.equal(session.initiative.view.rows[0].total, null);
+  assert.equal(session.rolls.length, 1);
+  assert.equal(session.redo(), true);
+  assert.equal(session.initiative.view.rows[0].total, 11);
+  assert.equal(session.rolls.length, 1);
+  assert.equal(seen.length, 1);
+});
+
+test("restarting publishes the first opening before a queued Undo and Redo does not replay it", () => {
+  const session = freshSession();
+  session.changeExploration("west-stairs", true);
+  session.moveMarker("party", "west-stairs");
+  const seen = [];
+  session.events.addEventListener("adventureRestarted", () => session.undo());
+  session.events.addEventListener("adventureOpening", () => seen.push(session.positionOf("party")));
+  assert.equal(session.restartAdventure(), true);
+  assert.deepEqual(seen, ["entry"]);
+  assert.equal(session.positionOf("party"), "west-stairs");
+  const restored = new Session(adventure, url, () => session.serialize());
+  restored.events.addEventListener("adventureOpening", () => seen.push("replayed"));
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.positionOf("party"), "entry");
+  assert.deepEqual(seen, ["entry"]);
+  assert.equal(restored.beginOpening(), false);
+});
+
+test("an encounter or character roll batch publishes every result before a listener can undo", () => {
+  const session = freshSession();
+  session.tile("west-stairs").reveal();
+  const seen = [];
+  session.events.addEventListener("rollRecorded", ({ detail: { roll } }) => {
+    seen.push([roll.label, session.isExplored("west-stairs"), session.rolls.length]);
+    if (roll.label === "Chance") session.undo();
+  });
+  session.logRolls([{ label: "Chance", result: "Hit" }, { label: "Table", result: "Rat" }]);
+  assert.deepEqual(seen, [["Chance", true, 2], ["Table", true, 2]]);
+  assert.equal(session.isExplored("west-stairs"), false);
+  assert.equal(session.redo(), true);
+  assert.equal(session.rolls.length, 2);
+});

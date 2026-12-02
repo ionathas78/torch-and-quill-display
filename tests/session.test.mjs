@@ -196,3 +196,24 @@ test("tiles show and hide independently of saved exploration", () => {
   session.redo();
   assert.equal(hall.visibility, "shadow");
 });
+
+test("history skips an entire group move when a revised adventure removes one traveler", async () => {
+  const authored = JSON.parse(await readFile(manifest, "utf8"));
+  authored.entities.push({ id: "scout", type: "pc", name: "Scout", tile: "entry", description: "" });
+  const original = readAdventure(authored, manifestURL);
+  const old = new Session(original, manifestURL, emptyStorage);
+  old.editNote("party", "Keep together.");
+  assert.equal(old.teleport("entry", "west-stairs"), true);
+
+  authored.entities.pop();
+  const revised = readAdventure(authored, manifestURL);
+  const restored = new Session(revised, manifestURL, () => old.serialize());
+  assert.equal(restored.undo(), true);
+  assert.deepEqual(restored.lastHistoryStep, { applied: true, skipped: 1 });
+  assert.equal(restored.noteFor("party"), "");
+  assert.equal(restored.positionOf("party"), "west-stairs");
+  assert.equal(restored.isExplored("west-stairs"), true);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.redo(), true);
+  assert.deepEqual(restored.lastHistoryStep, { applied: false, skipped: 1 });
+});
