@@ -36,16 +36,16 @@ function physicalConnectionOpen(adventure, state, source, destination, secret) {
 }
 
 export function* connectionsFrom(adventure, state, source) {
-  const paths = new Map([...discoveredRoutes(adventure, state)].map(({ secret, path }) => [secret, path]));
+  const discoveredPathsBySecret = new Map([...discoveredRoutes(adventure, state)].map(({ secret, path }) => [secret, path]));
   for (const connection of adventure.connectionsByTile.get(source) ?? []) {
     for (const destination of connection.destinationsFrom(source)) {
       if (connection.secret) {
-        const path = paths.get(connection.secret);
+        const path = discoveredPathsBySecret.get(connection.secret);
         if (!path) continue;
         const index = path.indexOf(source);
-        const allowedBack = index > 0 && (path.length === 2 || index < path.length - 1 ||
+        const allowsReverseTravel = index > 0 && (path.length === 2 || index < path.length - 1 ||
           state.revealed.includes(destination));
-        if (path[index + 1] !== destination && (!allowedBack || path[index - 1] !== destination)) continue;
+        if (path[index + 1] !== destination && (!allowsReverseTravel || path[index - 1] !== destination)) continue;
       }
       yield { connection, destination };
     }
@@ -107,9 +107,9 @@ const wanderingSuggestions = [
 export function generateEncounter(table, random = Math.random) {
   if (table?.totalWeight) {
     const tableRoll = Math.floor(random() * table.totalWeight) + 1;
-    let remaining = tableRoll;
-    const result = table.entries.find(entry => (remaining -= entry.weight) <= 0);
-    return { hit: true, tableRoll, result };
+    let remainingWeight = tableRoll;
+    const encounter = table.entries.find(entry => (remainingWeight -= entry.weight) <= 0);
+    return { hit: true, tableRoll, result: encounter };
   }
   const suggestionRoll = Math.floor(random() * 10) + 1;
   const suggestion = wanderingSuggestions.find(entry => suggestionRoll <= entry.through);

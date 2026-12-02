@@ -6,10 +6,10 @@ export class MarkerEditor {
   #onSave;
   #defaultImageFor;
   #eventOptions;
-  #imageCheck = 0;
-  #checkingDefault = false;
+  #defaultImageCheckId = 0;
+  #checkingDefaultImage = false;
   #fields;
-  #tile;
+  #tileId;
   #markerId;
 
   constructor(dialog, onSave, defaultImageFor, eventOptions) {
@@ -36,8 +36,8 @@ export class MarkerEditor {
     });
   }
 
-  open(tile, values = {}) {
-    this.#tile = tile;
+  open(tileId, values = {}) {
+    this.#tileId = tileId;
     this.#markerId = values.id;
     const fields = this.#fields;
     fields["marker-editor-title"].textContent = this.#markerId ? "Edit marker" : "Add marker";
@@ -53,7 +53,7 @@ export class MarkerEditor {
     for (const key of ["loot", "xp", "dice", "disarmDC", "resolutionDC", "effect"]) {
       fields[`marker-${key}`].value = values[key] ?? "";
     }
-    const { destinations, events } = this.#eventOptions(tile, values.id);
+    const { destinations, events } = this.#eventOptions(tileId, values.id);
     fields["marker-destination"].replaceChildren(new Option("None", ""), ...destinations);
     fields["marker-destination"].value = [...fields["marker-destination"].options].some(option => option.value === values.destination) ? values.destination : "";
     fields["marker-next"].replaceChildren(new Option("None", ""), ...events);
@@ -90,9 +90,9 @@ export class MarkerEditor {
     const mode = fields["marker-image-mode"];
     const option = fields["marker-image-default"];
     const url = this.#defaultImageFor(fields["marker-type"].value);
-    const check = ++this.#imageCheck;
+    const imageCheckId = ++this.#defaultImageCheckId;
     option.disabled = true;
-    this.#checkingDefault = Boolean(url);
+    this.#checkingDefaultImage = Boolean(url);
     if (!url && mode.value === "default") mode.value = "none";
     this.#updateImageFields();
     if (!url) return;
@@ -100,8 +100,8 @@ export class MarkerEditor {
     const image = new Image();
     image.src = url;
     const available = await image.decode().then(() => image.naturalWidth > 0, () => false);
-    if (check !== this.#imageCheck) return;
-    this.#checkingDefault = false;
+    if (imageCheckId !== this.#defaultImageCheckId) return;
+    this.#checkingDefaultImage = false;
     option.disabled = !available;
     if (!available && mode.value === "default") mode.value = "none";
     this.#updateImageFields();
@@ -110,7 +110,7 @@ export class MarkerEditor {
   #updateImageFields() {
     const fields = this.#fields;
     const mode = fields["marker-image-mode"].value;
-    fields["save-marker"].disabled = mode === "default" && this.#checkingDefault;
+    fields["save-marker"].disabled = mode === "default" && this.#checkingDefaultImage;
     const custom = mode === "custom";
     const input = fields["marker-image"];
     fields["marker-image-fields"].hidden = !custom;
@@ -146,18 +146,18 @@ export class MarkerEditor {
     const description = fields["marker-description"].value.trim();
     const trigger = fields["trap-trigger"].value.trim();
     const trapState = fields["trap-state"].value;
-    const extras = { type };
+    const markerEventDetails = { type };
     for (const key of ["loot", "dice", "next", "destination", "disarmDC", "resolutionDC", "effect"]) {
       const input = fields[`marker-${key}`];
-      if (!input.disabled && input.value.trim()) extras[key] = input.value.trim();
+      if (!input.disabled && input.value.trim()) markerEventDetails[key] = input.value.trim();
     }
-    if (!fields["marker-xp"].disabled && fields["marker-xp"].value) extras.xp = fields["marker-xp"].valueAsNumber;
+    if (!fields["marker-xp"].disabled && fields["marker-xp"].value) markerEventDetails.xp = fields["marker-xp"].valueAsNumber;
     const slides = fields["marker-slides"];
     if (!slides.disabled && slides.value.trim()) {
       try {
-        extras.slides = JSON.parse(slides.value);
-        if (!validEventFields({ type, slides: extras.slides })) throw new Error("Invalid slides");
-        extras.slides = extras.slides.map(slide => ({
+        markerEventDetails.slides = JSON.parse(slides.value);
+        if (!validEventFields({ type, slides: markerEventDetails.slides })) throw new Error("Invalid slides");
+        markerEventDetails.slides = markerEventDetails.slides.map(slide => ({
           ...slide, ...(slide.image ? { image: webURL(slide.image).href } : {})
         }));
       } catch {
@@ -166,19 +166,19 @@ export class MarkerEditor {
         return;
       }
     }
-    if (type === "teleport" && !extras.destination) {
+    if (type === "teleport" && !markerEventDetails.destination) {
       fields["marker-destination"].reportValidity();
       return;
     }
-    if (!validEventFields(extras)) {
+    if (!validEventFields(markerEventDetails)) {
       fields["marker-dice"].setCustomValidity("Use dice notation such as 2d6+3.");
       fields["marker-dice"].reportValidity();
       return;
     }
     this.#dialog.close();
-    this.#onSave(this.#tile, this.#markerId, {
+    this.#onSave(this.#tileId, this.#markerId, {
       name, type, description, image, useDefaultImage: imageMode === "default", eventFieldsEdited: true,
-      ...eventFields(extras), ...trapFields({ type, trigger, trapState })
+      ...eventFields(markerEventDetails), ...trapFields({ type, trigger, trapState })
     });
   }
 }

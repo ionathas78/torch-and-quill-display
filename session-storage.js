@@ -1,11 +1,11 @@
 // One instance tracks the saved baseline and pending write for the active session.
 export class SessionStorage {
   #browser;
-  #snapshot;
-  #pendingSnapshot;
-  #pending;
-  #queued = false;
-  #message;
+  #savedSnapshot;
+  #queuedSnapshot;
+  #pendingWrite;
+  #writeQueued = false;
+  #queuedStatusMessage;
   #recovered = false;
 
   constructor(browser = globalThis) {
@@ -13,7 +13,7 @@ export class SessionStorage {
   }
 
   get pending() {
-    return this.#pending;
+    return this.#pendingWrite;
   }
 
   get recovered() {
@@ -23,14 +23,14 @@ export class SessionStorage {
   read(key) {
     const snapshot = this.#browser.localStorage.getItem(key);
     // Session reads the current key first and may then read a legacy key.
-    if (this.#snapshot !== undefined) return snapshot;
-    this.#snapshot = snapshot;
+    if (this.#savedSnapshot !== undefined) return snapshot;
+    this.#savedSnapshot = snapshot;
     const recoveryKey = `${key}:pending-save`;
     try {
-      const pending = JSON.parse(this.#browser.sessionStorage.getItem(recoveryKey));
-      if (pending?.before === snapshot && typeof pending.after === "string") {
+      const recoveryCopy = JSON.parse(this.#browser.sessionStorage.getItem(recoveryKey));
+      if (recoveryCopy?.before === snapshot && typeof recoveryCopy.after === "string") {
         this.#recovered = true;
-        return pending.after;
+        return recoveryCopy.after;
       }
     } catch {
       // Fall back to the primary save when the recovery copy is unavailable.
@@ -40,12 +40,12 @@ export class SessionStorage {
   }
 
   save(key, snapshot, message) {
-    this.#pendingSnapshot = snapshot;
-    this.#message = message;
+    this.#queuedSnapshot = snapshot;
+    this.#queuedStatusMessage = message;
     const recoveryKey = `${key}:pending-save`;
     try {
       this.#browser.sessionStorage.setItem(recoveryKey, JSON.stringify({
-        before: this.#snapshot,
+        before: this.#savedSnapshot,
         after: snapshot
       }));
     } catch {
@@ -53,34 +53,34 @@ export class SessionStorage {
     }
 
     // The latest full snapshot replaces earlier edits while the lock is pending.
-    if (this.#queued) return this.#pending;
-    this.#queued = true;
+    if (this.#writeQueued) return this.#pendingWrite;
+    this.#writeQueued = true;
     const saving = this.#persist(key, recoveryKey).finally(() => {
-      if (this.#pending === saving) this.#pending = undefined;
+      if (this.#pendingWrite === saving) this.#pendingWrite = undefined;
     });
-    this.#pending = saving;
+    this.#pendingWrite = saving;
     return saving;
   }
 
   async #persist(key, recoveryKey) {
     const write = () => {
-      this.#queued = false;
+      this.#writeQueued = false;
       const storage = this.#browser.localStorage;
-      if (storage.getItem(key) !== this.#snapshot) {
+      if (storage.getItem(key) !== this.#savedSnapshot) {
         this.#clearRecovery(recoveryKey);
         return "This adventure was saved in another tab. Your latest changes are held in this tab only.";
       }
-      storage.setItem(key, this.#pendingSnapshot);
-      this.#snapshot = this.#pendingSnapshot;
+      storage.setItem(key, this.#queuedSnapshot);
+      this.#savedSnapshot = this.#queuedSnapshot;
       this.#clearRecovery(recoveryKey);
-      return this.#message;
+      return this.#queuedStatusMessage;
     };
 
     try {
       const locks = this.#browser.navigator?.locks;
       return locks ? await locks.request(key, write) : write();
     } catch {
-      this.#queued = false;
+      this.#writeQueued = false;
       return "Could not save to browser storage. Your latest changes are held in this tab.";
     }
   }

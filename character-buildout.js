@@ -263,10 +263,10 @@ const thiefExpendables = [
   "Vial of weaponblack", "Block of wax"
 ].map(name => ({ name }));
 
-function rollSecondaryGear(table, chosenClass, race, primaryName, random) {
-  const primary = weaponList[primaryName];
+function rollSecondaryGear(itemTableClass, chosenClass, race, primaryWeaponName, random) {
+  const primaryWeapon = weaponList[primaryWeaponName];
   const results = [];
-  if (table === "Thief") {
+  if (itemTableClass === "Thief") {
     const { total } = rollDice("d2", random);
     results.push(`Thief secondary d2 = ${total} → ${total === 1 ? "expendable" : "weapon"}`);
     if (total === 1) {
@@ -275,11 +275,11 @@ function rollSecondaryGear(table, chosenClass, race, primaryName, random) {
     }
   }
 
-  const alternatives = availableWeapons(chosenClass.split("/"), isSmallRace(race)).filter(weapon => weapon.name !== primaryName);
+  const alternatives = availableWeapons(chosenClass.split("/"), isSmallRace(race)).filter(weapon => weapon.name !== primaryWeaponName);
   let options;
-  if (primary.melee) {
+  if (primaryWeapon.melee) {
     options = alternatives.filter(weapon => weapon.missile || weapon.thrown ||
-      (weapon.melee && weapon.size === "S" && primary.size !== "S"));
+      (weapon.melee && weapon.size === "S" && primaryWeapon.size !== "S"));
   } else {
     const melee = alternatives.filter(weapon => weapon.melee);
     const lightMelee = melee.filter(weapon => weapon.size === "S");
@@ -289,14 +289,14 @@ function rollSecondaryGear(table, chosenClass, race, primaryName, random) {
   return { name: weaponDescription(weapon), weaponName: weapon.name, result: results.join(" · ") };
 }
 
-function rollStartingConsumable(table, wizard, random) {
+function rollStartingConsumable(itemTableClass, wizard, random) {
   let options;
-  if (table === wizard) {
+  if (itemTableClass === wizard) {
     const allowed = new Set(firstLevelSpellsFor(wizard).map(({ name }) => name));
     options = wizardScrolls.filter(spell => allowed.has(spell))
       .map(spell => `Wizard scroll of ${spell} (deciphered)`);
   } else {
-    options = table === "Cleric" ? clericItems : bardItems;
+    options = itemTableClass === "Cleric" ? clericItems : bardItems;
   }
   const code = `d${options.length}`;
   const { total } = rollDice(code, random);
@@ -304,17 +304,17 @@ function rollStartingConsumable(table, wizard, random) {
   return { name, quantity: 1, result: `${code} = ${total} → ${name} ×1` };
 }
 
-export function rollStartingSecondary(chosenClass, race, primaryName, wizard, random = Math.random) {
+export function rollStartingSecondary(chosenClass, race, primaryWeaponName, wizard, random = Math.random) {
   const tables = chosenClass.split("/").filter(component =>
     component === wizard || ["Fighter", "Thief", "Cleric", "Bard"].includes(component));
   if (!tables.length) return undefined;
 
   const code = `d${tables.length}`;
   const choice = tables.length > 1 ? rollDice(code, random).total : 1;
-  const table = tables[choice - 1];
-  const item = table === "Fighter" || table === "Thief"
-    ? rollSecondaryGear(table, chosenClass, race, primaryName, random)
-    : rollStartingConsumable(table, wizard, random);
-  if (tables.length > 1) item.result = `Class table ${code} = ${choice} → ${table} · ${item.result}`;
-  return item;
+  const itemTableClass = tables[choice - 1];
+  const secondaryItem = itemTableClass === "Fighter" || itemTableClass === "Thief"
+    ? rollSecondaryGear(itemTableClass, chosenClass, race, primaryWeaponName, random)
+    : rollStartingConsumable(itemTableClass, wizard, random);
+  if (tables.length > 1) secondaryItem.result = `Class table ${code} = ${choice} → ${itemTableClass} · ${secondaryItem.result}`;
+  return secondaryItem;
 }

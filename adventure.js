@@ -174,18 +174,18 @@ function readSequence(sequence, label, url) {
   return { title: sequence.title, slides: resolveSlides(sequence.slides, url) };
 }
 
-export function readAdventure(data, url) {
-  if (data?.version !== 2) throw new Error("Use a version 2 tile adventure manifest.");
-  if (!validId(data.id) || typeof data.title !== "string" || !data.title.trim() ||
-      !Array.isArray(data.floors) || !data.floors.length ||
-      !Array.isArray(data.entities ?? []) || !Array.isArray(data.secrets ?? [])) {
+export function readAdventure(manifest, url) {
+  if (manifest?.version !== 2) throw new Error("Use a version 2 tile adventure manifest.");
+  if (!validId(manifest.id) || typeof manifest.title !== "string" || !manifest.title.trim() ||
+      !Array.isArray(manifest.floors) || !manifest.floors.length ||
+      !Array.isArray(manifest.entities ?? []) || !Array.isArray(manifest.secrets ?? [])) {
     throw new Error("Invalid adventure manifest.");
   }
 
-  const flags = readFlags(data.flags);
+  const flags = readFlags(manifest.flags);
   const floors = new Map();
   const tiles = new Map();
-  for (const floor of data.floors) {
+  for (const floor of manifest.floors) {
     if (!namedRecord(floor) || floors.has(floor.id) ||
         !Array.isArray(floor.size) || floor.size.length !== 2 ||
         !floor.size.every(value => Number.isFinite(value) && value > 0) ||
@@ -212,16 +212,16 @@ export function readAdventure(data, url) {
           (tile.teleportBlockedReason !== undefined && (typeof tile.teleportBlockedReason !== "string" || !tile.teleportBlockedReason.trim()))) {
         throw new Error("Invalid tile description, GM notes, links, or teleport restriction.");
       }
-      const image = tile.image ?? (tile.kind === "corridor" ? floor.corridorImage ?? data.corridorImage : undefined);
-      const record = {
+      const image = tile.image ?? (tile.kind === "corridor" ? floor.corridorImage ?? manifest.corridorImage : undefined);
+      const normalizedTile = {
         ...tile,
         floorId: floor.id,
         description: tile.description ?? (tile.kind === "corridor" ? "A stone corridor." : "A room in the dungeon."),
         image: readImage(image, url),
         ...readTileFlags(tile, flags, url)
       };
-      tiles.set(record.id, record);
-      floorTiles.push(record);
+      tiles.set(normalizedTile.id, normalizedTile);
+      floorTiles.push(normalizedTile);
     }
     if (floor.ingress !== undefined && !floorTiles.some(tile => tile.id === floor.ingress)) {
       throw new Error(`Ingress for "${floor.name}" must name a tile on that floor.`);
@@ -252,7 +252,7 @@ export function readAdventure(data, url) {
   const secretTiles = new Set();
   const secretFlags = new Set();
   const ingressTiles = new Set([...floors.values()].map(floor => floor.ingress));
-  for (const secret of data.secrets ?? []) {
+  for (const secret of manifest.secrets ?? []) {
     const path = secret?.path;
     if (!namedRecord(secret) || secrets.has(secret.id) || !Array.isArray(path) || path.length < 2 ||
         new Set(path).size !== path.length || !path.every(id => tiles.has(id))) {
@@ -305,7 +305,7 @@ export function readAdventure(data, url) {
   }
 
   const conditionalLinks = new Map();
-  const connections = data.conditionalLinks ?? [];
+  const connections = manifest.conditionalLinks ?? [];
   if (!Array.isArray(connections)) throw new Error("Conditional links must be a list.");
   for (const connection of connections) {
     const endpoints = connection?.between;
@@ -325,8 +325,8 @@ export function readAdventure(data, url) {
     connect(a, b);
   }
 
-  const tileConnections = readConnections(data.connections ?? [], tiles, neighbors, secrets, secretTiles);
-  const imageDefaults = data.markerImages ?? {};
+  const tileConnections = readConnections(manifest.connections ?? [], tiles, neighbors, secrets, secretTiles);
+  const imageDefaults = manifest.markerImages ?? {};
   if (typeof imageDefaults !== "object" || Array.isArray(imageDefaults)) {
     throw new Error("Marker images must be keyed by token type.");
   }
@@ -341,7 +341,7 @@ export function readAdventure(data, url) {
   }
 
   const entities = new Map();
-  for (const entity of data.entities ?? []) {
+  for (const entity of manifest.entities ?? []) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
         typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
         !tiles.has(entity.tile) || (entity.image != null && typeof entity.image !== "string") ||
@@ -383,15 +383,15 @@ export function readAdventure(data, url) {
     }
   }
   addEgressMarkers(floors, tiles, neighbors, conditionalLinks, entities);
-  const defaultRevealed = data.floors.flatMap((floor, index) => {
+  const defaultRevealed = manifest.floors.flatMap((floor, index) => {
     if (floor.ingress !== undefined) return index === 0 ? [floor.ingress] : [];
     const authored = floors.get(floor.id).tiles.filter(tile => tile.revealed === true).map(tile => tile.id);
     return index === 0 && !authored.length ? [floors.get(floor.id).ingress] : authored;
   });
   return {
-    id: data.id, title: data.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities,
-    markerImages, defaultRevealed, ...tileConnections, migrateGridSave: data.migrateGridSave === true,
-    opening: readSequence(data.opening, "opening", url), closing: readSequence(data.closing, "closing", url)
+    id: manifest.id, title: manifest.title, flags, floors, tiles, neighbors, conditionalLinks, secrets, secretTiles, entities,
+    markerImages, defaultRevealed, ...tileConnections, migrateGridSave: manifest.migrateGridSave === true,
+    opening: readSequence(manifest.opening, "opening", url), closing: readSequence(manifest.closing, "closing", url)
   };
 }
 

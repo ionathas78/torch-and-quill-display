@@ -288,19 +288,19 @@ export class InitiativeTracker {
   start(ids, tile) {
     const state = this.#state();
     const combatants = this.#combatants();
-    const chosen = new Set();
+    const startingCombatantIds = new Set();
     for (const id of ids) {
       const actor = combatants.get(id);
       if (!actor?.revealed) continue;
       const members = actor.type === "party" ? this.#members(id, combatants) : [];
-      if (members.length) for (const member of members) chosen.add(member.id);
-      else chosen.add(id);
+      if (members.length) for (const member of members) startingCombatantIds.add(member.id);
+      else startingCombatantIds.add(id);
     }
     return this.#save({
       ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, cadence: state.cadence, method: state.method, tile,
       battlefield: !state.entries.length && state.tile === null ? state.battlefield : [],
-      entries: [...chosen].map(id => ({ id, total: null }))
-    }, { events: [...this.endEvents("replacement"), { type: "combatBegin", tile, actorIds: [...chosen] }] });
+      entries: [...startingCombatantIds].map(id => ({ id, total: null }))
+    }, { events: [...this.endEvents("replacement"), { type: "combatBegin", tile, actorIds: [...startingCombatantIds] }] });
   }
 
   startLocation(tile) {
@@ -522,50 +522,50 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   const roster = ui["initiative-roster"];
   const actorDialog = ui["initiative-actor-dialog"];
   const pickerDialog = ui["initiative-order-picker"];
-  let chosen = [];
+  let manuallyPickedRowIds = [];
   let pickerRows = [];
-  let pickerScores = new Map();
+  let editedTotalsByRowId = new Map();
   const pickerButtons = new Map();
 
   function openPicker() {
     const view = getTracker()?.view;
     if (!view?.rows.length || pickerDialog.open) return;
     pickerRows = view.rows;
-    chosen = view.pickedIds.filter(id => pickerRows.some(row => row.id === id));
-    pickerScores = new Map();
+    manuallyPickedRowIds = view.pickedIds.filter(id => pickerRows.some(row => row.id === id));
+    editedTotalsByRowId = new Map();
     pickerButtons.clear();
 
     ui["initiative-picker-available"].replaceChildren(...pickerRows.map(row => {
       const item = document.createElement("li");
       const name = document.createElement("strong");
       name.textContent = row.name;
-      const control = document.createElement("button");
-      control.type = "button";
-      control.addEventListener("click", () => {
-        chosen.push(row.id);
+      const pickButton = document.createElement("button");
+      pickButton.type = "button";
+      pickButton.addEventListener("click", () => {
+        manuallyPickedRowIds.push(row.id);
         renderPickerPreview();
         [...pickerButtons.values()].find(button => !button.disabled)?.focus();
-        if (chosen.length === pickerRows.length) ui["initiative-picker-apply"].focus();
+        if (manuallyPickedRowIds.length === pickerRows.length) ui["initiative-picker-apply"].focus();
       });
-      const total = document.createElement("input");
-      total.type = "number";
-      total.step = "1";
-      total.min = String(Number.MIN_SAFE_INTEGER);
-      total.max = String(Number.MAX_SAFE_INTEGER);
-      total.value = row.total ?? "";
-      total.placeholder = "Total";
-      total.setAttribute("aria-label", `Initiative total for ${row.name}`);
-      total.addEventListener("input", () => {
-        const score = total.validity.valid ? (total.value === "" ? null : total.valueAsNumber) : NaN;
-        if (score === row.total) pickerScores.delete(row.id);
+      const totalInput = document.createElement("input");
+      totalInput.type = "number";
+      totalInput.step = "1";
+      totalInput.min = String(Number.MIN_SAFE_INTEGER);
+      totalInput.max = String(Number.MAX_SAFE_INTEGER);
+      totalInput.value = row.total ?? "";
+      totalInput.placeholder = "Total";
+      totalInput.setAttribute("aria-label", `Initiative total for ${row.name}`);
+      totalInput.addEventListener("input", () => {
+        const score = totalInput.validity.valid ? (totalInput.value === "" ? null : totalInput.valueAsNumber) : NaN;
+        if (score === row.total) editedTotalsByRowId.delete(row.id);
         else {
-          pickerScores.set(row.id, score);
-          if (Number.isSafeInteger(score)) chosen = chosen.filter(id => id !== row.id);
+          editedTotalsByRowId.set(row.id, score);
+          if (Number.isSafeInteger(score)) manuallyPickedRowIds = manuallyPickedRowIds.filter(id => id !== row.id);
         }
         renderPickerPreview();
       });
-      pickerButtons.set(row.id, control);
-      item.append(name, control, total);
+      pickerButtons.set(row.id, pickButton);
+      item.append(name, pickButton, totalInput);
       return item;
     }));
     renderPickerPreview();
@@ -576,28 +576,29 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     const { order, pickedIds } = getTracker().view;
     for (const row of pickerRows) {
       const button = pickerButtons.get(row.id);
-      const position = chosen.indexOf(row.id);
+      const position = manuallyPickedRowIds.indexOf(row.id);
       button.disabled = position !== -1;
       button.textContent = button.disabled ? `Picked ${position + 1}` : "Pick";
       button.setAttribute("aria-label", button.disabled ? `${row.name}, picked ${position + 1}` : `Pick ${row.name}`);
     }
-    const totalFor = row => pickerScores.has(row.id) ? pickerScores.get(row.id) : row.total;
-    const unpicked = pickerRows.filter(row => !chosen.includes(row.id) && Number.isSafeInteger(totalFor(row)));
-    unpicked.sort((a, b) => (order === "high" ? totalFor(b) - totalFor(a) : totalFor(a) - totalFor(b)) ||
-      a.tieIndex - b.tieIndex);
-    const rows = [...chosen.map(id => pickerRows.find(row => row.id === id)), ...unpicked];
+    const totalFor = row => editedTotalsByRowId.has(row.id) ? editedTotalsByRowId.get(row.id) : row.total;
+    const rowsWithNumericTotals = pickerRows.filter(row => !manuallyPickedRowIds.includes(row.id) && Number.isSafeInteger(totalFor(row)));
+    rowsWithNumericTotals.sort((leftRow, rightRow) =>
+      (order === "high" ? totalFor(rightRow) - totalFor(leftRow) : totalFor(leftRow) - totalFor(rightRow)) ||
+      leftRow.tieIndex - rightRow.tieIndex);
+    const rows = [...manuallyPickedRowIds.map(id => pickerRows.find(row => row.id === id)), ...rowsWithNumericTotals];
     ui["initiative-picker-empty"].hidden = rows.length > 0;
     ui["initiative-picker-chosen"].replaceChildren(...rows.map(row => {
       const item = document.createElement("li");
       const total = totalFor(row);
       item.textContent = Number.isSafeInteger(total) ? `${row.name} · ${total}` : row.name;
-      if (chosen.includes(row.id)) {
+      if (manuallyPickedRowIds.includes(row.id)) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "Unpick";
         remove.setAttribute("aria-label", `Unpick ${row.name}`);
         remove.addEventListener("click", () => {
-          chosen = chosen.filter(id => id !== row.id);
+          manuallyPickedRowIds = manuallyPickedRowIds.filter(id => id !== row.id);
           renderPickerPreview();
           pickerButtons.get(row.id)?.focus();
         });
@@ -605,9 +606,9 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       }
       return item;
     }));
-    const invalid = [...pickerScores.values()].some(Number.isNaN);
+    const invalid = [...editedTotalsByRowId.values()].some(Number.isNaN);
     const hadPicks = pickedIds.length > 0;
-    ui["initiative-picker-apply"].disabled = invalid || (!chosen.length && !pickerScores.size && !hadPicks);
+    ui["initiative-picker-apply"].disabled = invalid || (!manuallyPickedRowIds.length && !editedTotalsByRowId.size && !hadPicks);
   }
   const battlefieldPreset = ui["battlefield-preset"];
   battlefieldPreset.replaceChildren(new Option("Custom battlefield condition", ""), ...battlefieldPresets.map((preset, index) =>
@@ -1043,7 +1044,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   ui["initiative-picker-cancel"].addEventListener("click", () => pickerDialog.close());
   ui["initiative-picker-form"].addEventListener("submit", event => {
     event.preventDefault();
-    if (!getTracker()?.pickOrder(chosen, [...pickerScores])) return;
+    if (!getTracker()?.pickOrder(manuallyPickedRowIds, [...editedTotalsByRowId])) return;
     pickerDialog.close();
     onChange();
   });

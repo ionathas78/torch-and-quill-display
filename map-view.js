@@ -102,24 +102,24 @@ export class MapView {
   }
 
   #bindTileActions(button, id) {
-    let press;
-    let timer;
-    const clickedMarker = event => event.target.closest("[data-entity]")?.dataset.entity;
+    let activePointerPress;
+    let longPressTimer;
+    const clickedMarkerId = event => event.target.closest("[data-entity]")?.dataset.entity;
 
     function cancelPress() {
-      clearTimeout(timer);
-      press = undefined;
+      clearTimeout(longPressTimer);
+      activePointerPress = undefined;
     }
 
     button.addEventListener("click", event => {
-      this.#onSelect(id, clickedMarker(event));
+      this.#onSelect(id, clickedMarkerId(event));
     });
     button.addEventListener("contextmenu", event => {
       if (this.#playerView) return;
       event.preventDefault();
-      if (press || event.pointerType === "touch") this.#suppressLongPressClick = true;
+      if (activePointerPress || event.pointerType === "touch") this.#suppressLongPressClick = true;
       cancelPress();
-      this.#onActions(id, clickedMarker(event));
+      this.#onActions(id, clickedMarkerId(event));
     });
     button.addEventListener("keydown", event => {
       if (this.#playerView || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
@@ -129,16 +129,17 @@ export class MapView {
     button.addEventListener("pointerdown", event => {
       if (this.#playerView || event.pointerType === "mouse" || !event.isPrimary || event.button !== 0) return;
       cancelPress();
-      press = { x: event.clientX, y: event.clientY, id: event.pointerId };
-      const entity = clickedMarker(event);
-      timer = setTimeout(() => {
+      activePointerPress = { startX: event.clientX, startY: event.clientY, pointerId: event.pointerId };
+      const heldMarkerId = clickedMarkerId(event);
+      longPressTimer = setTimeout(() => {
         this.#suppressLongPressClick = true;
         cancelPress();
-        this.#onActions(id, entity);
+        this.#onActions(id, heldMarkerId);
       }, 500);
     });
     button.addEventListener("pointermove", event => {
-      if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
+      if (activePointerPress?.pointerId === event.pointerId &&
+          Math.hypot(event.clientX - activePointerPress.startX, event.clientY - activePointerPress.startY) > 10) {
         cancelPress();
       }
     });

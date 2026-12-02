@@ -2,13 +2,13 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=session-history";
-import { SessionStorage } from "./session-storage.js";
+import { Session } from "./session.js?v=semantic-names";
+import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
-import { MapView } from "./map-view.js?v=marker-commands";
+import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative.js";
-import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=initiative";
+import { MarkerEditor } from "./marker-editor.js?v=semantic-names";
+import { Inspector } from "./inspector.js?v=semantic-names";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -34,12 +34,12 @@ const initiativePanel = bindInitiative(ui, () => !playerView && session ? sessio
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 let adventure;
 let session;
-let selectedId;
-let selectedConnector;
+let selectedMarkerId;
+let selectedConnectorId;
 let selectedTile;
 let activeFloor;
 let playerView = false;
-let movingId;
+let movingMarkerId;
 let pendingLoad;
 let pendingCombatStart;
 const settingsKey = "torch-and-quill:settings";
@@ -78,33 +78,33 @@ const inspector = new Inspector(ui.inspector, {
   },
   onSelectConnector(id) {
     if (playerView) return;
-    selectedConnector = id || undefined;
-    if (selectedConnector) selectedId = undefined;
+    selectedConnectorId = id || undefined;
+    if (selectedConnectorId) selectedMarkerId = undefined;
     updateInspector();
   },
   onSaveConnectorTrap(details) {
     updateConnectorTrap(details, details ? "Connector trap saved" : "Connector trap removed");
   },
   onConnectorTrapState(state) {
-    const trap = session.connectionTrapAt(selectedTile, selectedConnector);
-    if (playerView || !trap || !session.setConnectionTrapState(selectedTile, selectedConnector, state)) return;
+    const trap = session.connectionTrapAt(selectedTile, selectedConnectorId);
+    if (playerView || !trap || !session.setConnectionTrapState(selectedTile, selectedConnectorId, state)) return;
     updateInspector();
     saveState(`Connector trap ${state}`);
     if (state === "sprung") showEvent(trap.name, { text: trap.effect || "Resolve the effect at the table." });
   },
   onEdit() {
-    const entity = session.marker(selectedId);
+    const entity = session.marker(selectedMarkerId);
     if (entity && !entity.fixed) markerEditor.open(session.positionOf(entity.id), entity);
   },
   onCharacterAction(action, amount) {
-    const actor = !playerView && session.actor(selectedId);
+    const actor = !playerView && session.actor(selectedMarkerId);
     if (!actor?.stats || !actor[action]?.(amount)) return false;
     updateInspector();
     saveState("Character stats saved");
     return true;
   },
   onNoteInput(note) {
-    if (session.editNote(selectedId, note)) saveState();
+    if (session.editNote(selectedMarkerId, note)) saveState();
   },
   onNoteBlur() {
     session?.finishEditingNote();
@@ -116,7 +116,7 @@ ui["character-roller"].addEventListener("close", updateInspector);
 
 async function getCharacterRoller() {
   if (characterRoller) return characterRoller;
-  const { CharacterRoller } = await import("./character-roller.js?v=character-stats");
+  const { CharacterRoller } = await import("./character-roller.js?v=semantic-names");
   return characterRoller ??= new CharacterRoller(ui["character-roller"], {
     onRolls(logs, message) {
       session.logRolls(logs);
@@ -213,11 +213,11 @@ function updateInspector() {
   const entities = session.markers();
   const visibleEntities = playerView ? [] : entities.filter(marker =>
     session.tile(session.positionOf(marker.id))?.visibility === "explored");
-  const entity = visibleEntities.find(marker => marker.id === selectedId);
+  const entity = visibleEntities.find(marker => marker.id === selectedMarkerId);
   const showTileMarkers = explored && !playerView;
   const exits = explored ? session.connectionsAt(tile.id) : [];
   const connectors = playerView ? [] : groupConnectors(exits);
-  const connector = connectors.find(group => group.id === selectedConnector);
+  const connector = connectors.find(group => group.id === selectedConnectorId);
   const fog = visibility === "shadow";
   renderEntryTrapAlert();
   const commands = playerView ? [] : markerCommands(entity);
@@ -250,18 +250,18 @@ function updateInspector() {
 }
 
 function updateConnectorTrap(details, message) {
-  if (playerView || !selectedConnector || !session.setConnectionTrap(selectedTile, selectedConnector, details)) return false;
+  if (playerView || !selectedConnectorId || !session.setConnectionTrap(selectedTile, selectedConnectorId, details)) return false;
   updateInspector();
   saveState(message);
   return true;
 }
 
 ui["location-actions"].addEventListener("click", () => showTileActions(selectedTile));
-ui["connector-actions"].addEventListener("click", () => showTileActions(selectedTile, undefined, selectedConnector));
+ui["connector-actions"].addEventListener("click", () => showTileActions(selectedTile, undefined, selectedConnectorId));
 
 function setMoving(id) {
   if (id && session.marker(id)?.fixed) return;
-  movingId = id;
+  movingMarkerId = id;
   ui["cancel-move"].hidden = !id;
   if (playerView) {
     ui.hint.textContent = "Select a visible location.";
@@ -274,8 +274,8 @@ function setMoving(id) {
 
 function selectLocation(id, entityId) {
   selectedTile = id;
-  selectedId = entityId;
-  selectedConnector = undefined;
+  selectedMarkerId = entityId;
+  selectedConnectorId = undefined;
   updateInspector();
   updateMap();
   initiativePanel.update();
@@ -299,7 +299,7 @@ function changeExploration(id, reveal) {
   selectLocation(id, undefined);
 }
 
-function actOnTile(id, clickedEntity) {
+function actOnTile(id, clickedMarkerId) {
   const visibility = session.tile(id).visibility;
   if (visibility === "hidden") return;
   const explored = visibility === "explored";
@@ -308,17 +308,17 @@ function actOnTile(id, clickedEntity) {
     if (explored || sighted) selectLocation(id, undefined);
     return;
   }
-  if (movingId && explored) {
-    const moving = movingId;
+  if (movingMarkerId && explored) {
+    const markerToMoveId = movingMarkerId;
     setMoving(undefined);
-    const travel = session.actor(moving)?.moveTo(session.tile(id));
-    selectLocation(id, moving);
+    const travel = session.actor(markerToMoveId)?.moveTo(session.tile(id));
+    selectLocation(id, markerToMoveId);
     if (travel?.ok) {
       showEntryTrapAlert(travel.events.at(-1).traps);
       saveState();
     } else if (travel?.reason) ui.status.textContent = travel.reason;
   } else if (explored) {
-    if (clickedEntity) inspectMarker(id, clickedEntity);
+    if (clickedMarkerId) inspectMarker(id, clickedMarkerId);
     else selectLocation(id, undefined);
   } else if (sighted) {
     selectLocation(id, undefined);
@@ -559,24 +559,24 @@ function completeRewardEvent(entity) {
   const actor = session.actor(entity.id);
   const completed = entity.type === "monster" ? actor?.defeat?.() : actor?.finish?.();
   if (!completed) return;
-  if (movingId === entity.id) setMoving(undefined);
+  if (movingMarkerId === entity.id) setMoving(undefined);
   selectLocation(tile, undefined);
   saveState(entity.type === "monster" ? "Monster defeated" : "Cutscene completed");
-  const next = session.marker(entity.next);
-  const transition = next && ["monster", "cutscene"].includes(next.type) && !next.fixed;
-  if (transition) {
+  const followUpMarker = session.marker(entity.next);
+  const canContinueToMarker = followUpMarker && ["monster", "cutscene"].includes(followUpMarker.type) && !followUpMarker.fixed;
+  if (canContinueToMarker) {
     showEvent(entity.name, {
       text: rewardText(entity),
-      actions: [{ label: `Continue to ${next.name}`, run: () => {
-        const destination = session.positionOf(next.id);
+      actions: [{ label: `Continue to ${followUpMarker.name}`, run: () => {
+        const destination = session.positionOf(followUpMarker.id);
         selectFloor(adventure.tiles.get(destination).floorId);
-        selectLocation(destination, next.id);
-        if (next.type === "cutscene") openRewardEvent(next);
+        selectLocation(destination, followUpMarker.id);
+        if (followUpMarker.type === "cutscene") openRewardEvent(followUpMarker);
         else {
-          const portrait = markerPortrait(next, adventure.markerImages);
-          showEvent(next.name, {
-            text: next.description, image: portrait.image, alt: portrait.imageAlt, dice: next.dice,
-            actions: [{ label: "Defeat Monster", run: () => openRewardEvent(next) }]
+          const portrait = markerPortrait(followUpMarker, adventure.markerImages);
+          showEvent(followUpMarker.name, {
+            text: followUpMarker.description, image: portrait.image, alt: portrait.imageAlt, dice: followUpMarker.dice,
+            actions: [{ label: "Defeat Monster", run: () => openRewardEvent(followUpMarker) }]
           });
         }
       } }]
@@ -594,7 +594,7 @@ function markerCommands(entity) {
       label: parties.length === 1 ? "Rejoin Party" : `Rejoin ${party.name}`,
       run: () => {
         if (!session.actor(party.id)?.rejoinMember?.(session.actor(entity.id))) return;
-        if (movingId === entity.id) setMoving(undefined);
+        if (movingMarkerId === entity.id) setMoving(undefined);
         selectLocation(session.positionOf(party.id), party.id);
         saveState(`${entity.name} rejoined ${party.name}`);
       }
@@ -642,11 +642,11 @@ function markerCommands(entity) {
 }
 
 function refreshConnection(source, id) {
-  if (selectedTile === source && selectedConnector === id) {
+  if (selectedTile === source && selectedConnectorId === id) {
     updateInspector();
     updateMap();
   } else {
-    selectLocation(source, selectedId);
+    selectLocation(source, selectedMarkerId);
   }
 }
 
@@ -718,7 +718,7 @@ ui["confirm-combat"].addEventListener("close", event => {
   if (event.currentTarget.returnValue === "replace") begin?.();
 });
 
-function showTileActions(id, clickedEntity, connectorId) {
+function showTileActions(id, clickedMarkerId, connectorId) {
   const dialog = ui["tile-actions"];
   if (playerView || dialog.open || !adventure?.tiles.has(id)) return;
   const visibility = session.tile(id).visibility;
@@ -788,7 +788,7 @@ function showTileActions(id, clickedEntity, connectorId) {
       });
     }
     for (const entity of session.markers()) {
-      if (session.positionOf(entity.id) !== id || (clickedEntity && clickedEntity !== entity.id)) continue;
+      if (session.positionOf(entity.id) !== id || (clickedMarkerId && clickedMarkerId !== entity.id)) continue;
       addAction(`Inspect ${entity.name}`, () => inspectMarker(id, entity.id));
       for (const { label, run } of markerCommands(entity)) addAction(`${label} · ${entity.name}`, run);
       if (entity.fixed) continue;
@@ -861,7 +861,7 @@ ui["place-wandering"].addEventListener("click", () => {
 
 function removeMarker(id, tile) {
   if (!session.removeMarker(id)) return;
-  if (movingId === id) setMoving(undefined);
+  if (movingMarkerId === id) setMoving(undefined);
   saveState("Marker removed");
   selectLocation(tile, undefined);
 }
@@ -890,44 +890,44 @@ function closeAdventureDialogs() {
 
 async function loadAdventure(input, remember = false) {
   pendingLoad?.abort();
-  const request = new AbortController();
-  pendingLoad = request;
+  const loadController = new AbortController();
+  pendingLoad = loadController;
   ui.status.textContent = "Loading adventure…";
   try {
-    const { adventure: next, manifestURL } = await loadAdventureManifest(input, document.baseURI, request.signal);
-    while (sessionStore?.pending && !request.signal.aborted) await sessionStore.pending;
-    if (request.signal.aborted) return;
+    const { adventure: loadedAdventure, manifestURL } = await loadAdventureManifest(input, document.baseURI, loadController.signal);
+    while (sessionStore?.pending && !loadController.signal.aborted) await sessionStore.pending;
+    if (loadController.signal.aborted) return;
 
-    const nextStore = new SessionStorage();
-    const nextSession = new Session(next, manifestURL.href, key => nextStore.read(key));
+    const loadedSessionStore = new SessionStorage();
+    const loadedSession = new Session(loadedAdventure, manifestURL.href, key => loadedSessionStore.read(key));
     closeAdventureDialogs();
     characterRoller?.clearDrafts();
-    adventure = next;
-    session = nextSession;
-    sessionStore = nextStore;
-    nextSession.events.addEventListener("combatBegin", () => initiativePanel.clearAnnouncements());
-    nextSession.events.addEventListener("combatEnd", () => initiativePanel.clearAnnouncements());
-    nextSession.events.addEventListener("turnBegin", () => initiativePanel.showRoundReminders([]));
+    adventure = loadedAdventure;
+    session = loadedSession;
+    sessionStore = loadedSessionStore;
+    loadedSession.events.addEventListener("combatBegin", () => initiativePanel.clearAnnouncements());
+    loadedSession.events.addEventListener("combatEnd", () => initiativePanel.clearAnnouncements());
+    loadedSession.events.addEventListener("turnBegin", () => initiativePanel.showRoundReminders([]));
     for (const type of ["turnEnd", "turnSuspended"]) {
-      nextSession.events.addEventListener(type, () => initiativePanel.showTurnSummary([]));
+      loadedSession.events.addEventListener(type, () => initiativePanel.showTurnSummary([]));
     }
-    nextSession.events.addEventListener("conditionRoundBegin", ({ detail }) =>
+    loadedSession.events.addEventListener("conditionRoundBegin", ({ detail }) =>
       initiativePanel.showRoundReminders(detail.groups));
-    nextSession.events.addEventListener("conditionTurnEnd", ({ detail }) =>
+    loadedSession.events.addEventListener("conditionTurnEnd", ({ detail }) =>
       initiativePanel.showTurnSummary(detail.groups));
-    nextSession.events.addEventListener("battlefieldConditionDue", ({ detail: { condition } }) =>
+    loadedSession.events.addEventListener("battlefieldConditionDue", ({ detail: { condition } }) =>
       initiativePanel.announce(condition.due || `${condition.name} countdown finished.`));
     for (const type of ["conditionWarning", "conditionExpired"]) {
-      nextSession.events.addEventListener(type, ({ detail: { condition } }) => {
-        const actor = nextSession.combatActor(condition.actorId);
+      loadedSession.events.addEventListener(type, ({ detail: { condition } }) => {
+        const actor = loadedSession.combatActor(condition.actorId);
         if (!actor) return;
         const message = type === "conditionExpired" ? "expired" : condition.timing === "round" ? "has one round left" : "has one turn left";
         initiativePanel.announce(`${actor.record.name} · ${condition.name} ${message}.${condition.note ? ` ${condition.note}` : ""}`);
       });
     }
     const entryFloor = adventure.floors.values().next().value;
-    selectedId = undefined;
-    selectedConnector = undefined;
+    selectedMarkerId = undefined;
+    selectedConnectorId = undefined;
     selectedTile = entryFloor.ingress;
     ui.title.textContent = adventure.title;
     ui.floor.replaceChildren(...Array.from(adventure.floors.values(), floor => new Option(floor.name, floor.id)));
@@ -946,9 +946,9 @@ async function loadAdventure(input, remember = false) {
     if (session.beginOpening()) {
       showAdventureSequence(adventure.opening, "Begin adventure");
       saveState("Adventure ready");
-    } else if (nextStore.recovered) saveState();
+    } else if (loadedSessionStore.recovered) saveState();
   } catch (error) {
-    if (request.signal.aborted) return;
+    if (loadController.signal.aborted) return;
     if (!adventure) ui.title.textContent = "Open an adventure";
     ui.status.textContent = error instanceof TypeError
       ? "Could not fetch the manifest. Check the URL and cross-origin access."
@@ -1009,9 +1009,9 @@ ui.view.addEventListener("click", () => {
   setMoving(undefined);
 });
 function refreshSelection() {
-  if (selectedId && !session.marker(selectedId)) selectedId = undefined;
-  if (selectedId) {
-    selectedTile = session.positionOf(selectedId);
+  if (selectedMarkerId && !session.marker(selectedMarkerId)) selectedMarkerId = undefined;
+  if (selectedMarkerId) {
+    selectedTile = session.positionOf(selectedMarkerId);
     selectFloor(adventure.tiles.get(selectedTile).floorId);
   }
   setMoving(undefined);

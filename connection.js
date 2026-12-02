@@ -175,36 +175,36 @@ export function readConnections(authored, tiles, neighbors, secrets, secretTiles
     }
   }
 
-  const configured = new Set();
-  for (const item of authored) {
-    const between = item?.between;
+  const configuredConnectionIds = new Set();
+  for (const connectionSpec of authored) {
+    const between = connectionSpec?.between;
     if (!Array.isArray(between) || between.length < 2 ||
         !between.every(id => tiles.has(id)) || new Set(between).size !== between.length) {
       throw new Error("A connection must name at least two distinct tiles.");
     }
-    if (item.sequence !== undefined && (typeof item.sequence !== "string" || !/^[A-Z]+$/.test(item.sequence))) {
+    if (connectionSpec.sequence !== undefined && (typeof connectionSpec.sequence !== "string" || !/^[A-Z]+$/.test(connectionSpec.sequence))) {
       throw new Error("A connector sequence must use uppercase letters.");
     }
-    const id = idFor(between, item.sequence);
-    const original = connections.get(id);
-    if (configured.has(id) || (!original && between.length === 2 && item.sequence === undefined)) {
+    const id = idFor(between, connectionSpec.sequence);
+    const inferredConnection = connections.get(id);
+    if (configuredConnectionIds.has(id) || (!inferredConnection && between.length === 2 && connectionSpec.sequence === undefined)) {
       throw new Error("A connection must configure one existing link or use a distinct sequence.");
     }
-    if (!original && between.some(tile => secretTiles.has(tile))) {
+    if (!inferredConnection && between.some(tile => secretTiles.has(tile))) {
       throw new Error("A new connector cannot bypass a secret passage.");
     }
-    if (!Object.hasOwn(actions, item.kind) ||
-        [item.name, item.blockedReason].some(value => value !== undefined && (typeof value !== "string" || !value.trim()))) {
+    if (!Object.hasOwn(actions, connectionSpec.kind) ||
+        [connectionSpec.name, connectionSpec.blockedReason].some(value => value !== undefined && (typeof value !== "string" || !value.trim()))) {
       throw new Error("Invalid connection kind, name, or blocked reason.");
     }
-    if (item.facings !== undefined && (!item.facings || typeof item.facings !== "object" || Array.isArray(item.facings) ||
-        Object.entries(item.facings).some(([tile, facing]) => !between.includes(tile) || !facings.has(facing)))) {
+    if (connectionSpec.facings !== undefined && (!connectionSpec.facings || typeof connectionSpec.facings !== "object" || Array.isArray(connectionSpec.facings) ||
+        Object.entries(connectionSpec.facings).some(([tile, facing]) => !between.includes(tile) || !facings.has(facing)))) {
       throw new Error("Connector facings must name endpoints and use compass directions, up, or down.");
     }
-    const connection = new Connection(id, between, { ...item, secret: original?.secret });
-    if (item.trap !== undefined && !validConnectionTrap(item.trap)) throw new Error("Invalid connector trap.");
+    const connection = new Connection(id, between, { ...connectionSpec, secret: inferredConnection?.secret });
+    if (connectionSpec.trap !== undefined && !validConnectionTrap(connectionSpec.trap)) throw new Error("Invalid connector trap.");
     if (!connection.supports(connection.state)) throw new Error(`Invalid state for ${connection.kind} connection.`);
-    configured.add(id);
+    configuredConnectionIds.add(id);
     connections.set(id, connection);
   }
 
@@ -215,7 +215,7 @@ export function readConnections(authored, tiles, neighbors, secrets, secretTiles
       for (const { tile: other } of connection.endpoints.slice(index + 1)) {
         const pair = [tile, other];
         const id = idFor(pair);
-        if (!connections.has(id) || configured.has(id) || connections.get(id).secret ||
+        if (!connections.has(id) || configuredConnectionIds.has(id) || connections.get(id).secret ||
             tiles.get(tile).links?.includes(other) || tiles.get(other).links?.includes(tile)) continue;
         connections.delete(id);
         legacyConnectionIds.delete(roomKey(pair));

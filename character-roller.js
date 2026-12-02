@@ -26,9 +26,9 @@ export class CharacterRoller {
   #partyId;
   #drafts = new Map();
   #rollMethod;
-  #rolled = [];
-  #assignment = [];
-  #review;
+  #abilityRolls = [];
+  #rollIndexByAbility = [];
+  #characterSheet;
 
   constructor(dialog, { onRolls, onJoin }) {
     this.#dialog = dialog;
@@ -77,15 +77,15 @@ export class CharacterRoller {
       const ui = this.#ui;
       if (this.#partyId !== undefined) {
         this.#drafts.set(this.#partyId, {
-          rolled: this.#rolled,
-          assignment: this.#assignment,
+          abilityRolls: this.#abilityRolls,
+          rollIndexByAbility: this.#rollIndexByAbility,
           rollMethod: this.#rollMethod,
           method: ui["character-method"].value,
           name: ui["character-name"].value,
           image: ui["character-image"].value,
           race: ui["character-race"].value,
           chosenClass: ui["character-class"].value,
-          review: this.#review,
+          characterSheet: this.#characterSheet,
           reviewing: !ui["character-review"].hidden
         });
       }
@@ -95,16 +95,16 @@ export class CharacterRoller {
       this.#drafts.delete(party.id);
       this.#resetDraft();
       if (draft) {
-        this.#rolled = draft.rolled;
-        this.#assignment = draft.assignment;
+        this.#abilityRolls = draft.abilityRolls;
+        this.#rollIndexByAbility = draft.rollIndexByAbility;
         this.#rollMethod = draft.rollMethod;
         ui["character-method"].value = draft.method;
         ui["character-name"].value = draft.name;
         ui["character-image"].value = draft.image;
         this.#updatePortrait();
         this.#updateRollControls();
-        if (this.#rolled.length) this.#showRolledScores(draft.race, draft.chosenClass);
-        this.#review = draft.review;
+        if (this.#abilityRolls.length) this.#showRolledScores(draft.race, draft.chosenClass);
+        this.#characterSheet = draft.characterSheet;
         if (draft.reviewing) {
           this.#renderReview();
           this.#showReview(true);
@@ -118,10 +118,10 @@ export class CharacterRoller {
 
   #resetDraft() {
     const ui = this.#ui;
-    this.#rolled = [];
-    this.#assignment = [];
+    this.#abilityRolls = [];
+    this.#rollIndexByAbility = [];
     this.#rollMethod = undefined;
-    this.#review = undefined;
+    this.#characterSheet = undefined;
     this.#showReview(false);
     ui["character-form"].reset();
     ui["character-race"].value = "";
@@ -138,7 +138,7 @@ export class CharacterRoller {
 
   #updateRollControls() {
     const method = this.#ui["character-method"].value;
-    this.#ui["character-roll"].textContent = this.#rolled.length ? "Reroll scores" : "Roll scores";
+    this.#ui["character-roll"].textContent = this.#abilityRolls.length ? "Reroll scores" : "Roll scores";
     this.#ui["character-method-help"].textContent = method === "I"
       ? "Roll 3d6 for each ability, in order."
       : "Roll 4d6 six times, drop each lowest die, then swap scores to assign them.";
@@ -146,12 +146,12 @@ export class CharacterRoller {
 
   #roll() {
     const method = this.#ui["character-method"].value;
-    this.#review = undefined;
+    this.#characterSheet = undefined;
     this.#rollMethod = method;
-    this.#rolled = rollAbilitySet(method);
-    this.#assignment = this.#rolled.map((_, index) => index);
+    this.#abilityRolls = rollAbilitySet(method);
+    this.#rollIndexByAbility = this.#abilityRolls.map((_, index) => index);
     const notation = method === "I" ? "3d6 in order" : "4d6, drop lowest";
-    const results = this.#rolled.map(({ rolls, score }) => `[${rolls.join(", ")}] → ${score}`).join(" · ");
+    const results = this.#abilityRolls.map(({ rolls, score }) => `[${rolls.join(", ")}] → ${score}`).join(" · ");
     this.#onRolls([{ label: "Character ability scores", result: `Method ${method} · ${notation} · ${results}` }], "Character scores rolled");
     this.#showRolledScores();
     this.#updateRollControls();
@@ -183,21 +183,21 @@ export class CharacterRoller {
       adjusted.dataset.adjustedAbility = key;
       if (method === "I") {
         const score = document.createElement("span");
-        score.textContent = this.#rolled[index].score;
+        score.textContent = this.#abilityRolls[index].score;
         row.append(name, score, adjusted);
       } else {
         const select = document.createElement("select");
         select.id = `character-score-${key}`;
         name.htmlFor = select.id;
-        this.#rolled.forEach(({ score }, slot) => select.add(new Option(`${score} · #${slot + 1}`, slot)));
-        select.value = this.#assignment[index];
+        this.#abilityRolls.forEach(({ score }, slot) => select.add(new Option(`${score} · #${slot + 1}`, slot)));
+        select.value = this.#rollIndexByAbility[index];
         select.addEventListener("change", () => {
-          const slot = Number(select.value);
-          const other = this.#assignment.indexOf(slot);
-          this.#assignment[other] = this.#assignment[index];
-          this.#assignment[index] = slot;
+          const selectedRollIndex = Number(select.value);
+          const otherAbilityIndex = this.#rollIndexByAbility.indexOf(selectedRollIndex);
+          this.#rollIndexByAbility[otherAbilityIndex] = this.#rollIndexByAbility[index];
+          this.#rollIndexByAbility[index] = selectedRollIndex;
           const selects = this.#ui["character-scores"].querySelectorAll("select");
-          selects[other].value = this.#assignment[other];
+          selects[otherAbilityIndex].value = this.#rollIndexByAbility[otherAbilityIndex];
           this.#refreshChoices();
         });
         row.append(name, select, adjusted);
@@ -208,7 +208,7 @@ export class CharacterRoller {
   }
 
   #baseScores() {
-    return Object.fromEntries(Object.keys(abilities).map((key, index) => [key, this.#rolled[this.#assignment[index]].score]));
+    return Object.fromEntries(Object.keys(abilities).map((key, index) => [key, this.#abilityRolls[this.#rollIndexByAbility[index]].score]));
   }
 
   #refreshChoices(preferredRace, preferredClass) {
@@ -271,20 +271,20 @@ export class CharacterRoller {
     const race = ui["character-race"].value;
     const chosenClass = ui["character-class"].value;
     const scores = adjustedScores(this.#baseScores(), race);
-    const key = JSON.stringify([race, chosenClass, scores]);
-    if (this.#review?.key !== key) {
+    const buildKey = JSON.stringify([race, chosenClass, scores]);
+    if (this.#characterSheet?.buildKey !== buildKey) {
       const percentile = qualifiesForExceptionalStrength(scores, race, chosenClass) ? rollDice("d100").total : null;
       const hitPoints = startingHitPoints(chosenClass, scores.con);
       const { wizard, daily } = startingSpellcasting(chosenClass, scores.wis);
       const spellbook = wizard ? rollStartingSpellbook(wizard, scores.int) : null;
-      this.#review = { key, name, image, race, chosenClass, scores, percentile, hitPoints, wizard, daily, spellbook };
+      this.#characterSheet = { buildKey, name, image, race, chosenClass, scores, percentile, hitPoints, wizard, daily, spellbook };
       const logs = [{ label: "Starting hit points", result: hitPoints.result }];
       if (percentile !== null) logs.unshift({ label: "Exceptional Strength", result: `d100 = ${percentile}` });
       if (spellbook) logs.push({ label: "Starting spellbook", result: spellbook.result });
       this.#rollGear(false, logs);
     } else {
-      this.#review.name = name;
-      this.#review.image = image;
+      this.#characterSheet.name = name;
+      this.#characterSheet.image = image;
     }
 
     this.#renderReview();
@@ -293,7 +293,7 @@ export class CharacterRoller {
   }
 
   #rollGear(reroll, logs = []) {
-    const review = this.#review;
+    const review = this.#characterSheet;
     const { name, race, chosenClass, scores, percentile, wizard } = review;
     review.gear = rollStartingGear(chosenClass, race, scores, percentile, wizard);
     review.secondary = rollStartingSecondary(chosenClass, race, review.gear.weaponName, wizard);
@@ -316,7 +316,7 @@ export class CharacterRoller {
   }
 
   #renderReview() {
-    const review = this.#review;
+    const review = this.#characterSheet;
     const { name, race, chosenClass, scores, percentile, hitPoints, gear, secondary, daily, spellbook } = review;
     const strength = percentile === null ? scores.str : `18/${String(percentile % 100).padStart(2, "0")}`;
     const sheet = Object.keys(abilities).map(key => `${key.toUpperCase()} ${key === "str" ? strength : scores[key]}`).join(" · ");
@@ -346,8 +346,8 @@ export class CharacterRoller {
   }
 
   #join() {
-    if (!this.#review || this.#ui["character-review"].hidden) return;
-    const { name, description, image, hitPoints } = this.#review;
+    if (!this.#characterSheet || this.#ui["character-review"].hidden) return;
+    const { name, description, image, hitPoints } = this.#characterSheet;
     if (!this.#onJoin(this.#partyId, {
       name, description, image, hitPoints: hitPoints.total, maxHitPoints: hitPoints.total, experiencePoints: 0
     })) {
@@ -355,7 +355,7 @@ export class CharacterRoller {
       return;
     }
     this.#partyId = undefined;
-    this.#review = undefined;
+    this.#characterSheet = undefined;
     this.#dialog.close();
   }
 }

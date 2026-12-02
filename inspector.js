@@ -175,18 +175,18 @@ export class Inspector {
     ui["inspected-trap-trigger"].textContent = trap?.trigger ?? "";
   }
 
-  #renderAdventureNotes(records) {
+  #renderAdventureNotes(noteSources) {
     const ui = this.#ui;
-    const entries = ui["adventure-note-entries"];
-    entries.replaceChildren();
-    for (const record of records) {
+    const notesContainer = ui["adventure-note-entries"];
+    notesContainer.replaceChildren();
+    for (const noteSource of noteSources) {
       const heading = document.createElement("h5");
-      heading.textContent = record.name;
+      heading.textContent = noteSource.name;
       const text = document.createElement("p");
-      text.textContent = record.gmNotes;
-      entries.append(heading, text);
+      text.textContent = noteSource.gmNotes;
+      notesContainer.append(heading, text);
     }
-    ui["adventure-notes"].hidden = !records.length;
+    ui["adventure-notes"].hidden = !noteSources.length;
   }
 
   #renderMarker(entity, entities, note, portrait) {

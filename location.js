@@ -188,10 +188,10 @@ export class Tile extends Location {
     if (!["walk", "stairs", "teleport", "passage"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
         (["stairs", "teleport"].includes(mode) && !this.allowsTeleport())) return invalid;
 
-    const entries = new Map(actors.map(actor => [actor.id, actor]));
-    const sources = new Map();
-    const crossed = new Map();
-    for (const actor of entries.values()) {
+    const travelersById = new Map(actors.map(actor => [actor.id, actor]));
+    const departuresByTile = new Map();
+    const sourceTileByCrossedConnector = new Map();
+    for (const actor of travelersById.values()) {
       const { record, location } = actor;
       if (!record || record.fixed || !location || location.session !== this.session || location.id === this.id ||
           (mode !== "walk" && !actor.travelsWithParty) ||
@@ -202,27 +202,27 @@ export class Tile extends Location {
         const connection = exits.find(exit => !exit.denied) ?? exits[0];
         if (!connection) return { ok: false, reason: "There is no way through from here." };
         if (connection.denied) return { ok: false, reason: connection.denied };
-        crossed.set(connection.id, location.id);
+        sourceTileByCrossedConnector.set(connection.id, location.id);
       }
-      if (!sources.has(location.id)) sources.set(location.id, { location, travelers: [] });
-      sources.get(location.id).travelers.push(record);
+      if (!departuresByTile.has(location.id)) departuresByTile.set(location.id, { location, travelers: [] });
+      departuresByTile.get(location.id).travelers.push(record);
     }
 
     const events = [];
-    for (const { location, travelers } of sources.values()) {
+    for (const { location, travelers } of departuresByTile.values()) {
       const departure = location.leave(travelers, { mode, destination: this });
       if (departure.blocked) return { ok: false, reason: departure.blocked };
       events.push(departure);
     }
 
     const moves = [];
-    for (const actor of entries.values()) {
+    for (const actor of travelersById.values()) {
       const staged = mode === "teleport" ? actor.teleportTo(this, moves) : actor.stageMove(this, moves);
       if (!staged) return invalid;
     }
-    const travelers = [...entries.values()].map(actor => actor.record);
+    const travelers = [...travelersById.values()].map(actor => actor.record);
     const traps = this.session.trapsAt(this.id, this.session.markers());
-    for (const [id, source] of crossed) {
+    for (const [id, source] of sourceTileByCrossedConnector) {
       const trap = this.session.connectionTrapAt(source, id);
       if (trap) traps.push(trap);
     }
