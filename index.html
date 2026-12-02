@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=condition-library">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=condition-library","./condition.js":"./condition.js?v=condition-library"}}</script>
-<script type="module" src="./engine.js?v=condition-library"></script>
+<link rel="stylesheet" href="./style.css?v=condition-reminders">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-conditions","./initiative.js":"./initiative.js?v=condition-reminders","./condition.js":"./condition.js?v=condition-reminders"}}</script>
+<script type="module" src="./engine.js?v=condition-reminders"></script>
 </head>
 <body>
 <header class="masthead">
@@ -43,6 +43,14 @@
       <section id="initiative-panel" data-gm-only aria-labelledby="initiative-title" hidden>
         <h2 id="initiative-title" tabindex="-1">Initiative Tracker</h2>
         <p id="initiative-turn" role="status"></p>
+        <section id="initiative-round-reminders" aria-labelledby="initiative-round-reminders-title" aria-live="polite" hidden>
+          <h3 id="initiative-round-reminders-title">Start of round reminders</h3>
+          <ul></ul>
+        </section>
+        <section id="initiative-turn-summary" aria-labelledby="initiative-turn-summary-title" aria-live="polite" hidden>
+          <h3 id="initiative-turn-summary-title">End of turn condition summary</h3>
+          <ul></ul>
+        </section>
         <label class="initiative-mode"><input id="initiative-party-mode" type="checkbox"> Party Initiative</label>
         <div class="tools">
           <button id="initiative-previous" type="button">Previous turn</button>
@@ -292,6 +300,9 @@
       </select>
       <label for="initiative-condition-duration">Duration (optional)</label>
       <input id="initiative-condition-duration" type="number" min="1" step="1" placeholder="Until removed">
+      <label class="initiative-mode"><input id="initiative-condition-save-round" type="checkbox"> Save each round</label>
+      <label for="initiative-condition-rules">Rules text (optional)</label>
+      <textarea id="initiative-condition-rules" maxlength="1500" rows="3"></textarea>
       <label for="initiative-condition-note">GM note (optional)</label>
       <input id="initiative-condition-note" maxlength="200">
       <label for="initiative-condition-icon">Icon file (optional)</label>

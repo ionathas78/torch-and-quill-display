@@ -31,6 +31,8 @@ function validDetails(condition) {
     (condition.remaining === null || Number.isSafeInteger(condition.remaining) && condition.remaining > 0) &&
     (condition.timing === undefined || ["turn", "round"].includes(condition.timing)) &&
     (condition.note === undefined || typeof condition.note === "string") &&
+    (condition.rules === undefined || typeof condition.rules === "string") &&
+    (condition.saveEachRound === undefined || typeof condition.saveEachRound === "boolean") &&
     (condition.icon === undefined || typeof condition.icon === "string" && condition.icon.length <= 8) &&
     (condition.iconId === undefined || typeof condition.iconId === "string"));
 }

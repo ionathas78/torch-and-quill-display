@@ -2,7 +2,7 @@ import { Condition, ConditionLibrary, conditionGlyph, conditionPresets, conditio
 import { parseDice, rollDice } from "./event-data.js";
 
 export function initialInitiative() {
-  return { dice: "d20", order: "high", mode: "individual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {} };
+  return { dice: "d20", order: "high", mode: "individual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {} };
 }
 
 export function validInitiative(state) {
@@ -13,8 +13,8 @@ export function validInitiative(state) {
     (state.partyTotals === undefined || (state.partyTotals && typeof state.partyTotals === "object" &&
       !Array.isArray(state.partyTotals) && Object.values(state.partyTotals).every(Number.isSafeInteger))) &&
     [state.turn, state.furthestTurn].every(value => value === undefined || Number.isSafeInteger(value) && value >= 0) &&
-    (state.completedRounds === undefined || (state.completedRounds && typeof state.completedRounds === "object" &&
-      !Array.isArray(state.completedRounds) && Object.values(state.completedRounds).every(round =>
+    [state.completedRounds, state.remindedRounds].every(map => map === undefined ||
+      (map && typeof map === "object" && !Array.isArray(map) && Object.values(map).every(round =>
         Number.isSafeInteger(round) && round > 0))) &&
     (state.conditions === undefined || (Array.isArray(state.conditions) && state.conditions.every(validCondition) &&
       new Set(state.conditions.map(condition => condition.id)).size === state.conditions.length)) &&
@@ -65,6 +65,15 @@ export class InitiativeTracker {
     return [{ type: "combatBegin", tile: after.tile, actorIds: after.entries.map(({ id }) => id) }];
   }
 
+  #conditionGroups(actorIds, conditions) {
+    const combatants = this.#combatants();
+    return actorIds.flatMap(actorId => {
+      const actor = combatants.get(actorId);
+      const active = conditions.filter(condition => condition.actorId === actorId);
+      return actor && active.length ? [{ actorId, name: actor.name, conditions: active }] : [];
+    });
+  }
+
   #changeTurn(state, next, reason, decay = false) {
     const end = this.#turnEvent("turnEnd", state, reason);
     const begin = this.#turnEvent("turnBegin", next, reason);
@@ -87,8 +96,25 @@ export class InitiativeTracker {
         if (event) events.push(event);
       }
       next = { ...next, conditions, completedRounds };
+      if (state.turn >= state.furthestTurn) {
+        const remaining = new Map(conditions.map(condition => [condition.id, condition]));
+        const summary = state.conditions.map(condition =>
+          remaining.get(condition.id) ?? { ...condition, remaining: 0, expired: true });
+        const groups = this.#conditionGroups(end.actorIds, summary);
+        if (groups.length) events.push({ type: "conditionTurnEnd", round: end.round, groups });
+      }
     }
-    if (begin) events.push(begin);
+    if (begin) {
+      events.push(begin);
+      if (decay) {
+        const actors = begin.actorIds.filter(id =>
+          !Object.hasOwn(state.remindedRounds, id) || state.remindedRounds[id] < begin.round);
+        const groups = this.#conditionGroups(actors, next.conditions);
+        if (groups.length) events.push({ type: "conditionRoundBegin", round: begin.round, groups });
+        next = { ...next, remindedRounds: { ...state.remindedRounds,
+          ...Object.fromEntries(actors.map(id => [id, begin.round])) } };
+      }
+    }
     return this.#save(next, { events });
   }
 
@@ -345,9 +371,42 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     }));
   }
 
+  function renderConditionsNotice(id, groups = [], promptSave = false) {
+    const section = ui[id];
+    const list = section.querySelector("ul");
+    section.hidden = groups.length === 0;
+    list.replaceChildren(...groups.map(({ name, conditions }) => {
+      const item = document.createElement("li");
+      const actor = document.createElement("strong");
+      actor.textContent = name;
+      const effects = document.createElement("ul");
+      for (const condition of conditions) {
+        const effect = document.createElement("li");
+        const status = condition.expired ? `${condition.name} · expired`
+          : [condition.name, conditionDuration(condition)].filter(Boolean).join(" · ");
+        effect.append(status);
+        if (promptSave && condition.saveEachRound) {
+          const save = document.createElement("strong");
+          save.textContent = " · Saving throw due";
+          effect.append(save);
+        }
+        if (condition.rules) {
+          const rules = document.createElement("p");
+          rules.textContent = condition.rules;
+          effect.append(rules);
+        }
+        effects.append(effect);
+      }
+      item.append(actor, effects);
+      return item;
+    }));
+  }
+
   function clearAnnouncements() {
     warnings = [];
     ui["initiative-alerts"].replaceChildren();
+    renderConditionsNotice("initiative-round-reminders");
+    renderConditionsNotice("initiative-turn-summary");
   }
 
   function openActor(id, health) {
@@ -396,7 +455,8 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   }
 
   function conditionLabel(condition) {
-    return [condition.name, condition.type, conditionDuration(condition), condition.note].filter(Boolean).join(" · ");
+    return [condition.name, condition.type, conditionDuration(condition),
+      condition.saveEachRound ? "Save each round" : "", condition.note, condition.rules].filter(Boolean).join(" · ");
   }
 
   function conditionIcon(condition) {
@@ -609,6 +669,8 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     ui["initiative-condition-duration"].value = preset?.remaining ?? "";
     ui["initiative-condition-timing"].value = preset?.timing ?? "round";
     ui["initiative-condition-note"].value = preset?.note ?? "";
+    ui["initiative-condition-rules"].value = preset?.rules ?? "";
+    ui["initiative-condition-save-round"].checked = preset?.saveEachRound === true;
     ui["initiative-condition-icon"].value = "";
     ui["initiative-condition-save"].checked = false;
   });
@@ -641,6 +703,8 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       name, type: conditionType.value, remaining: duration.value === "" ? null : duration.valueAsNumber,
       timing: ui["initiative-condition-timing"].value,
       note: ui["initiative-condition-note"].value.trim(),
+      rules: ui["initiative-condition-rules"].value.trim(),
+      saveEachRound: ui["initiative-condition-save-round"].checked,
       ...(preset?.icon ? { icon: preset.icon } : {}),
       ...(preset?.iconId ? { iconId: preset.iconId } : {})
     };
@@ -668,5 +732,8 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       : template ? `${name} applied and saved to My saved conditions.` : `${name} applied.`;
   });
   actorDialog.addEventListener("close", () => { inspectedActor = undefined; });
-  return { update, open, close, announce, clearAnnouncements };
+  return { update, open, close, announce, clearAnnouncements,
+    showRoundReminders: groups => renderConditionsNotice("initiative-round-reminders", groups, true),
+    showTurnSummary: groups => renderConditionsNotice("initiative-turn-summary", groups)
+  };
 }

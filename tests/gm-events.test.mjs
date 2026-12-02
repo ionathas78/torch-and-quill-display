@@ -805,7 +805,8 @@ test("custom condition templates and uploaded icons can be loaded from browser s
   const library = new ConditionLibrary(storage);
   assert.ok(conditionPresets.some(({ name }) => name === "Poisoned"));
   assert.ok(conditionPresets.some(({ name }) => name === "Stunned"));
-  const details = { name: "Moonbound", type: "mental", remaining: 3, timing: "round", note: "Speak softly." };
+  const details = { name: "Moonbound", type: "mental", remaining: 3, timing: "round", note: "Speak softly.",
+    rules: "The actor can only whisper.", saveEachRound: true };
   const iconUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
   const saved = library.save(details, { template: true, iconUrl });
   assert.ok(saved.iconId);
@@ -815,4 +816,75 @@ test("custom condition templates and uploaded icons can be loaded from browser s
   assert.equal(restored.save(details, { iconUrl: "data:image/svg+xml;base64,AAAA" }), undefined);
   assert.deepEqual(restored.save(details), details);
   assert.equal(new ConditionLibrary(storage).templates.length, 1);
+});
+
+test("round reminders list conditions and rules while turn summaries include expired conditions", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  const scout = { id: "scout", type: "pc", name: "Scout", description: "", image: null };
+  const guard = { ...scout, id: "guard", name: "Guard" };
+  session.addMarker(scout, "entry");
+  session.addMarker(guard, "entry");
+  tracker.add(scout.id);
+  tracker.add(guard.id);
+  tracker.setTotal(scout.id, 15);
+  tracker.setTotal(guard.id, 10);
+  tracker.addCondition(scout.id, { id: "charm", name: "Charmed", type: "mental",
+    timing: "turn", remaining: 1, saveEachRound: true, rules: "Cannot attack the charmer." });
+  tracker.addCondition(scout.id, { id: "poison", name: "Poisoned", type: "damage",
+    remaining: null, saveEachRound: false, rules: "Disadvantage on attack rolls." });
+
+  const starts = [];
+  const summaries = [];
+  session.combatEvents.addEventListener("conditionRoundBegin", ({ detail }) => starts.push(detail));
+  session.combatEvents.addEventListener("conditionTurnEnd", ({ detail }) => summaries.push(detail));
+  tracker.next();
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0].groups[0].name, "Scout");
+  assert.deepEqual(starts[0].groups[0].conditions.map(({ saveEachRound, rules }) => [saveEachRound, rules]),
+    [[true, "Cannot attack the charmer."], [false, "Disadvantage on attack rolls."]]);
+  tracker.next();
+  assert.deepEqual(summaries[0].groups[0].conditions.map(({ name, expired }) => [name, expired]),
+    [["Charmed", true], ["Poisoned", undefined]]);
+  tracker.previous();
+  tracker.next();
+  assert.equal(summaries.length, 1);
+  tracker.takeTurn(scout.id);
+  assert.equal(starts.length, 1);
+  tracker.next();
+  assert.equal(summaries.length, 2);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  restored.combatEvents.addEventListener("conditionRoundBegin", ({ detail }) => starts.push(detail));
+  restored.initiative.takeTurn(scout.id);
+  assert.equal(starts.length, 1);
+  restored.initiative.next();
+  restored.initiative.next();
+  assert.equal(starts.length, 2);
+  assert.equal(starts[1].round, 2);
+  assert.deepEqual(starts[1].groups[0].conditions.map(({ name, saveEachRound }) => [name, saveEachRound]),
+    [["Poisoned", false]]);
+});
+
+test("shared party turns emit reminders and summaries for each affected PC", () => {
+  const session = freshSession();
+  const party = session.actor("party");
+  for (const id of ["scout", "guard"]) {
+    party.addMember({ id, type: "pc", name: id, description: "", image: null });
+  }
+  session.tile("entry").startCombat();
+  const tracker = session.initiative;
+  tracker.configure("d20", "high", "party");
+  tracker.setTotal("party", 12);
+  tracker.addCondition("scout", { id: "poison", name: "Poisoned", type: "damage", remaining: null });
+  tracker.addCondition("guard", { id: "stun", name: "Stunned", type: "status", remaining: null, saveEachRound: true });
+  const reminders = [];
+  const summaries = [];
+  session.combatEvents.addEventListener("conditionRoundBegin", ({ detail }) => reminders.push(detail.groups));
+  session.combatEvents.addEventListener("conditionTurnEnd", ({ detail }) => summaries.push(detail.groups));
+  tracker.next();
+  tracker.next();
+  assert.deepEqual(reminders[0].map(({ actorId }) => actorId), ["scout", "guard"]);
+  assert.deepEqual(summaries[0].map(({ actorId }) => actorId), ["scout", "guard"]);
+  assert.deepEqual(reminders[1].map(({ actorId }) => actorId), ["scout", "guard"]);
 });

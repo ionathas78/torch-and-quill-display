@@ -386,3 +386,12 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
   color: #eee6d1;
 }
 .condition-icon:hover .condition-tooltip, .condition-icon:focus .condition-tooltip { display: block; }
+
+#initiative-round-reminders, #initiative-turn-summary {
+  border-inline-start: 2px solid var(--gold);
+  padding-inline-start: .65rem;
+  margin-block: .65rem;
+}
+#initiative-round-reminders h3, #initiative-turn-summary h3 { font-size: 1rem; margin: 0; }
+#initiative-round-reminders ul, #initiative-turn-summary ul { margin-block: .3rem; padding-inline-start: 1.25rem; }
+#initiative-round-reminders p, #initiative-turn-summary p { margin: .15rem 0 .4rem; white-space: pre-wrap; }

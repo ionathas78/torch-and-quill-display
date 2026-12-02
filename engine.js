@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=condition-library";
+import { Session } from "./session.js?v=condition-reminders";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -898,6 +898,12 @@ async function loadAdventure(input, remember = false) {
     sessionStore = nextStore;
     nextSession.combatEvents.addEventListener("combatBegin", () => initiativePanel.clearAnnouncements());
     nextSession.combatEvents.addEventListener("combatEnd", () => initiativePanel.clearAnnouncements());
+    nextSession.combatEvents.addEventListener("turnBegin", () => initiativePanel.showRoundReminders([]));
+    nextSession.combatEvents.addEventListener("turnEnd", () => initiativePanel.showTurnSummary([]));
+    nextSession.combatEvents.addEventListener("conditionRoundBegin", ({ detail }) =>
+      initiativePanel.showRoundReminders(detail.groups));
+    nextSession.combatEvents.addEventListener("conditionTurnEnd", ({ detail }) =>
+      initiativePanel.showTurnSummary(detail.groups));
     for (const type of ["conditionWarning", "conditionExpired"]) {
       nextSession.combatEvents.addEventListener(type, ({ detail: { condition } }) => {
         const actor = nextSession.combatActor(condition.actorId);
