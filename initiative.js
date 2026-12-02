@@ -5,13 +5,14 @@ import {
 import { parseDice, rollDice } from "./event-data.js";
 
 export function initialInitiative() {
-  return { dice: "d20", order: "high", mode: "individual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {}, battlefield: [], manualOrder: {} };
+  return { dice: "d20", order: "high", mode: "individual", cadence: "once", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {}, battlefield: [], manualOrder: {} };
 }
 
 export function validInitiative(state) {
   return Boolean(state && typeof state.dice === "string" && parseDice(state.dice) &&
     ["high", "low"].includes(state.order) && Number.isSafeInteger(state.round) && state.round >= 1 &&
     (state.mode === undefined || ["individual", "party"].includes(state.mode)) &&
+    (state.cadence === undefined || ["once", "round"].includes(state.cadence)) &&
     (state.tile == null || typeof state.tile === "string") &&
     (state.partyTotals === undefined || (state.partyTotals && typeof state.partyTotals === "object" &&
       !Array.isArray(state.partyTotals) && Object.values(state.partyTotals).every(Number.isSafeInteger))) &&
@@ -215,12 +216,12 @@ export class InitiativeTracker {
 
   get view() {
     const state = this.#state();
-    const { dice, order, mode, tile, round, activeId, entries } = state;
+    const { dice, order, mode, cadence, tile, round, activeId, entries } = state;
     const combatants = this.#combatants();
     const tracked = new Set(entries.map(({ id }) => id));
     const rows = this.#turns(state, combatants);
     return {
-      dice, order, mode, tile, round, manuallyOrdered: Object.hasOwn(state.manualOrder, mode), battlefield: state.battlefield.map(item => ({ ...item })),
+      dice, order, mode, cadence, tile, round, manuallyOrdered: Object.hasOwn(state.manualOrder, mode), battlefield: state.battlefield.map(item => ({ ...item })),
       hasEntries: entries.length > 0 || tile !== null || state.battlefield.length > 0,
       activeId: rows.find(row => row.ids.includes(activeId))?.id ?? activeId,
       choices: [...combatants.values()].filter(actor => actor.revealed && !tracked.has(actor.id) &&
@@ -250,7 +251,7 @@ export class InitiativeTracker {
       else chosen.add(id);
     }
     return this.#save({
-      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, tile,
+      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, cadence: state.cadence, tile,
       battlefield: !state.entries.length && state.tile === null ? state.battlefield : [],
       entries: [...chosen].map(id => ({ id, total: null }))
     }, { events: [...this.endEvents("replacement"), { type: "combatBegin", tile, actorIds: [...chosen] }] });
@@ -261,11 +262,14 @@ export class InitiativeTracker {
     return this.start(ids, tile);
   }
 
-  configure(dice, order, mode = this.#state().mode) {
+  configure(dice, order, mode, cadence) {
     const state = this.#state();
-    const next = { ...state, dice: dice.trim(), order, mode, activeId: mode === state.mode ? state.activeId : null };
-    return validInitiative(next) && (next.dice !== state.dice || order !== state.order || mode !== state.mode) &&
-      (mode === state.mode ? this.#save(next) : this.#changeTurn(state, next, "mode"));
+    const next = { ...state, dice: dice.trim(), order, mode: mode ?? state.mode, cadence: cadence ?? state.cadence };
+    const modeChanged = next.mode !== state.mode;
+    if (modeChanged) next.activeId = null;
+    return validInitiative(next) &&
+      (next.dice !== state.dice || order !== state.order || modeChanged || next.cadence !== state.cadence) &&
+      (modeChanged ? this.#changeTurn(state, next, "mode") : this.#save(next));
   }
 
   withCombatant(id, tile = this.#state().tile) {
@@ -347,6 +351,13 @@ export class InitiativeTracker {
     const round = state.round + (wrapped ? direction : 0);
     if (!entry || round < 1 || !Number.isSafeInteger(round) ||
         (entry.ids.includes(state.activeId) && round === state.round)) return false;
+    if (wrapped && state.cadence === "round") {
+      if (direction < 0) return false;
+      return this.#changeTurn(state, {
+        ...state, round, activeId: null, partyTotals: {}, manualOrder: {},
+        entries: state.entries.map(({ id }) => ({ id, total: null }))
+      }, "nextRound", true);
+    }
     const turn = Math.max(1, state.turn + direction);
     if (!Number.isSafeInteger(turn)) return false;
     return this.#changeTurn(state, { ...state, round, activeId: entry.ids[0], turn,
@@ -401,7 +412,7 @@ export class InitiativeTracker {
   clear() {
     const state = this.#state();
     return (state.entries.length > 0 || state.tile !== null || state.battlefield.length > 0) && this.#save({
-      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode
+      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, cadence: state.cadence
     }, { events: this.endEvents("ended") });
   }
 }
@@ -633,17 +644,20 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     ui["initiative-add"].disabled = view.choices.length === 0;
     ui["initiative-dice"].value = view.dice;
     ui["initiative-order"].value = view.order;
+    ui["initiative-cadence"].value = view.cadence;
     ui["initiative-party-mode"].checked = view.mode === "party";
     ui["initiative-create-location"].textContent = tile ? `Add to ${tile.name}` : "Select an explored location.";
     ui["initiative-create-submit"].disabled = !tile;
     const active = view.rows.find(row => row.id === view.activeId);
-    ui["initiative-turn"].textContent = `Round ${view.round} · ${active ? `${active.name}’s turn` : "No active turn"}`;
+    const needsRoll = view.cadence === "round" && view.rows.length > 0 && view.rows.every(row => row.total === null);
+    const turn = active ? `${active.name}’s turn` : needsRoll ? "Roll or set initiative" : "No active turn";
+    ui["initiative-turn"].textContent = `Round ${view.round} · ${turn}`;
     ui["initiative-roll-all"].disabled = !view.rows.length;
     ui["initiative-clear"].disabled = !view.hasEntries;
     ui["initiative-sort"].disabled = !view.manuallyOrdered;
     ui["initiative-next"].disabled = !view.rows.some(row => row.total !== null);
     ui["initiative-previous"].disabled = !view.activeId ||
-      (view.round === 1 && view.rows.find(row => row.total !== null)?.id === view.activeId);
+      ((view.round === 1 || view.cadence === "round") && view.rows.find(row => row.total !== null)?.id === view.activeId);
     ui["initiative-empty"].hidden = view.rows.length > 0;
     renderBattlefield(view.battlefield);
     const { combatant, control } = document.activeElement?.dataset ?? {};
@@ -821,7 +835,8 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       ui["initiative-feedback"].textContent = "Enter a dice expression such as d20 or d10.";
       return;
     }
-    run(tracker => tracker.configure(ui["initiative-dice"].value, ui["initiative-order"].value));
+    run(tracker => tracker.configure(ui["initiative-dice"].value, ui["initiative-order"].value,
+      undefined, ui["initiative-cadence"].value));
   });
   ui["initiative-roll-all"].addEventListener("click", () => run(tracker => tracker.roll(), "The totals are out of range."));
   ui["initiative-previous"].addEventListener("click", () => run(tracker => tracker.previous()));

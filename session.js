@@ -744,8 +744,8 @@ export class Session {
       }
     }
     if (this.#state.initiative.entries.length || this.#state.initiative.tile || this.#state.initiative.battlefield?.length) {
-      const { dice, order, mode = "individual" } = this.#state.initiative;
-      changes.push(this.#change("initiative", { ...initialInitiative(), dice, order, mode }));
+      const { dice, order, mode = "individual", cadence = "once" } = this.#state.initiative;
+      changes.push(this.#change("initiative", { ...initialInitiative(), dice, order, mode, cadence }));
     }
     if (!changes.length) return false;
     const events = this.initiative.endEvents("restart");

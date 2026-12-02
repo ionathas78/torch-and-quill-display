@@ -1015,3 +1015,66 @@ test("manual order persists across rolls, reload, and Undo, independently in Par
   loaded.configure("d20", "high", "individual");
   assert.deepEqual(loaded.view.rows.map(({ id }) => id), ["ogre", "scout"]);
 });
+
+test("roll-each-round starts a fresh initiative order after resolving round-end effects", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  for (const id of ["scout", "guard"]) {
+    session.addMarker({ id, name: id, type: "npc", description: "", image: null }, "entry");
+    tracker.add(id);
+  }
+  assert.equal(tracker.view.cadence, "once");
+  assert.equal(tracker.configure("d20", "high", "individual", "round"), true);
+  tracker.setTotal("scout", 15);
+  tracker.setTotal("guard", 10);
+  tracker.moveRow("guard", -1);
+  tracker.addCondition("guard", { id: "stun", name: "Stunned", type: "status", remaining: 2 });
+  tracker.addBattlefieldCondition({ ...battlefieldPresets[2], id: "smoke", rounds: 2 });
+  const starts = [];
+  session.combatEvents.addEventListener("turnBegin", ({ detail }) => starts.push(detail.actorIds));
+  tracker.next();
+  tracker.next();
+  assert.equal(tracker.view.activeId, "scout");
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.round, 2);
+  assert.equal(tracker.view.activeId, null);
+  assert.equal(tracker.view.manuallyOrdered, false);
+  assert.ok(tracker.view.rows.every(({ total }) => total === null));
+  assert.deepEqual(starts, [["guard"], ["scout"]]);
+  assert.equal(tracker.view.battlefield[0].remaining, 1);
+  assert.equal(tracker.view.rows.find(({ id }) => id === "guard").characters[0].conditions[0].remaining, 1);
+  assert.equal(tracker.next(), false);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.initiative.view.cadence, "round");
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.initiative.view.activeId, "scout");
+  assert.equal(restored.initiative.view.manuallyOrdered, true);
+  assert.equal(restored.initiative.view.battlefield[0].remaining, 2);
+  assert.equal(restored.redo(), true);
+  restored.initiative.setTotal("guard", 21);
+  restored.initiative.setTotal("scout", 4);
+  restored.initiative.next();
+  assert.equal(restored.initiative.view.activeId, "guard");
+  assert.equal(restored.initiative.previous(), false);
+});
+
+test("roll cadence works with shared Party Initiative and survives ending a battle", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  session.tile("entry").startCombat();
+  tracker.configure("d10", "low", "party", "round");
+  tracker.setTotal("party", 5);
+  tracker.next();
+  tracker.next();
+  assert.equal(tracker.view.cadence, "round");
+  assert.equal(tracker.view.rows[0].total, null);
+  assert.equal(tracker.roll("party", () => 0.3), true);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "party");
+  tracker.clear();
+  assert.equal(tracker.view.cadence, "round");
+  session.tile("entry").startCombat();
+  assert.equal(tracker.view.cadence, "round");
+  assert.equal(tracker.view.round, 1);
+});
