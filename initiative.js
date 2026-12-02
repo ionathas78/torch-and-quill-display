@@ -63,13 +63,16 @@ export class InitiativeTracker {
 
   #turnEvent(type, state, reason) {
     const row = this.#turns(state).find(row => row.ids.includes(state.activeId));
-    return row ? { type, actorIds: [...row.ids], turnId: row.id, round: state.round, reason } : undefined;
+    return row ? { type, actorIds: [...row.ids], turnId: row.id, round: state.round, turn: state.turn, reason } : undefined;
   }
 
   endEvents(reason) {
     const state = this.#state();
     if (!state.entries.length && state.tile === null) return [];
-    return [this.#turnEvent("turnEnd", state, reason), { type: "combatEnd", tile: state.tile, reason }].filter(Boolean);
+    const turn = this.#turnEvent("turnEnd", state, reason);
+    const combat = { type: "combatEnd", tile: state.tile, round: state.round, reason,
+      actorIds: state.entries.map(({ id }) => id) };
+    return turn ? [{ ...turn, completed: false }, combat] : [combat];
   }
 
   addedEvents(before, after) {
@@ -89,8 +92,9 @@ export class InitiativeTracker {
   #changeTurn(state, next, reason, decay = false) {
     const end = this.#turnEvent("turnEnd", state, reason);
     const begin = this.#turnEvent("turnBegin", next, reason);
-    const events = end ? [end] : [];
-    if (decay && end) {
+    const completed = decay && state.turn >= state.furthestTurn;
+    const events = end ? [{ ...end, completed }] : [];
+    if (completed && end) {
       const actors = new Set(end.actorIds);
       const completedRounds = { ...state.completedRounds, ...Object.fromEntries([...actors].map(id => [
         id, Math.max(state.round, Object.hasOwn(state.completedRounds, id) ? state.completedRounds[id] : 0)
@@ -108,15 +112,14 @@ export class InitiativeTracker {
         if (event) events.push(event);
       }
       next = { ...next, conditions, completedRounds };
-      if (state.turn >= state.furthestTurn) {
-        const remaining = new Map(conditions.map(condition => [condition.id, condition]));
-        const summary = state.conditions.map(condition =>
-          remaining.get(condition.id) ?? { ...condition, remaining: 0, expired: true });
-        const groups = this.#conditionGroups(end.actorIds, summary);
-        if (groups.length) events.push({ type: "conditionTurnEnd", round: end.round, groups });
-      }
+      const remaining = new Map(conditions.map(condition => [condition.id, condition]));
+      const summary = state.conditions.map(condition =>
+        remaining.get(condition.id) ?? { ...condition, remaining: 0, expired: true });
+      const groups = this.#conditionGroups(end.actorIds, summary);
+      if (groups.length) events.push({ type: "conditionTurnEnd", round: end.round, groups });
     }
-    if (decay && next.round > state.round) {
+    if (completed && state.activeId !== null && next.round > state.round) {
+      events.push({ type: "roundEnd", round: state.round });
       const battlefield = [];
       for (const record of state.battlefield) {
         const { condition, event } = new BattlefieldCondition(record).endRound(state.round);
@@ -124,10 +127,13 @@ export class InitiativeTracker {
         if (event) events.push(event);
       }
       next = { ...next, battlefield };
+      events.push({ type: "roundBegin", round: next.round });
+    } else if (begin && state.furthestTurn === 0) {
+      events.push({ type: "roundBegin", round: next.round });
     }
     if (begin) {
-      events.push(begin);
-      if (decay) next = this.#remindAtTurnStart(next, begin, events);
+      events.push({ ...begin, review: reason === "previous" || (decay && !completed) });
+      if (completed) next = this.#remindAtTurnStart(next, begin, events);
     }
     return this.#save(next, { events });
   }
@@ -161,7 +167,7 @@ export class InitiativeTracker {
     if (!Number.isSafeInteger(turn)) return false;
     const next = { ...state, manualOrder, activeId: later.ids[0], turn, furthestTurn: turn };
     const begin = this.#turnEvent("turnBegin", next, "reorder");
-    const events = [begin];
+    const events = [this.#turnEvent("turnSuspended", state, "reorder"), begin].filter(Boolean);
     return this.#save(this.#remindAtTurnStart(next, begin, events), { events });
   }
 
@@ -193,14 +199,14 @@ export class InitiativeTracker {
       if (score === null) delete next.partyTotals[id];
       else next.partyTotals[id] = score;
     }
-    return this.#save(this.#retainReadyTurn(next));
+    return this.#saveOrder(state, next);
   }
 
-  #retainReadyTurn(state) {
-    if (state.activeId === null || this.#turns(state).some(row => row.ready && row.ids.includes(state.activeId))) {
-      return state;
+  #saveOrder(state, next) {
+    if (state.activeId !== null && !this.#turns(next).some(row => row.ready && row.ids.includes(state.activeId))) {
+      return this.#changeTurn(state, { ...next, activeId: null }, "order");
     }
-    return { ...state, activeId: null };
+    return this.#save(next);
   }
 
   sortByInitiative() {
@@ -210,7 +216,7 @@ export class InitiativeTracker {
     const manuallyPicked = { ...state.manuallyPicked };
     delete manualOrder[state.mode];
     delete manuallyPicked[state.mode];
-    return this.#save(this.#retainReadyTurn({ ...state, manualOrder, manuallyPicked }));
+    return this.#saveOrder(state, { ...state, manualOrder, manuallyPicked });
   }
 
   addCondition(actorId, details) {
@@ -237,7 +243,8 @@ export class InitiativeTracker {
     const state = this.#state();
     const condition = { ...record, remaining: record.rounds };
     return validBattlefieldCondition(condition) && !state.battlefield.some(({ id }) => id === condition.id) &&
-      this.#save({ ...state, battlefield: [...state.battlefield, condition] });
+      this.#save({ ...state, battlefield: [...state.battlefield, condition] },
+        { events: [{ type: "battlefieldConditionAdded", condition }] });
   }
 
   setBattlefieldRounds(id, remaining) {
@@ -245,14 +252,16 @@ export class InitiativeTracker {
     const condition = state.battlefield.find(condition => condition.id === id);
     if (!condition || condition.remaining === null || condition.remaining === remaining ||
         !Number.isSafeInteger(remaining) || remaining < 1) return false;
-    return this.#save({ ...state, battlefield: state.battlefield.map(item =>
-      item === condition ? { ...condition, remaining } : item) });
+    const updated = { ...condition, remaining };
+    return this.#save({ ...state, battlefield: state.battlefield.map(item => item === condition ? updated : item) },
+      { events: [{ type: "battlefieldConditionChanged", condition: updated, previousRemaining: condition.remaining }] });
   }
 
   removeBattlefieldCondition(id) {
     const state = this.#state();
-    const battlefield = state.battlefield.filter(item => item.id !== id);
-    return battlefield.length !== state.battlefield.length && this.#save({ ...state, battlefield });
+    const condition = state.battlefield.find(item => item.id === id);
+    return Boolean(condition && this.#save({ ...state, battlefield: state.battlefield.filter(item => item !== condition) },
+      { events: [{ type: "battlefieldConditionRemoved", condition }] }));
   }
 
   get view() {

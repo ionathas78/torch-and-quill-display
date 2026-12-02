@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=marker-commands";
+import { Session } from "./session.js?v=event-audit";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=marker-commands";
@@ -900,18 +900,20 @@ async function loadAdventure(input, remember = false) {
     adventure = next;
     session = nextSession;
     sessionStore = nextStore;
-    nextSession.combatEvents.addEventListener("combatBegin", () => initiativePanel.clearAnnouncements());
-    nextSession.combatEvents.addEventListener("combatEnd", () => initiativePanel.clearAnnouncements());
-    nextSession.combatEvents.addEventListener("turnBegin", () => initiativePanel.showRoundReminders([]));
-    nextSession.combatEvents.addEventListener("turnEnd", () => initiativePanel.showTurnSummary([]));
-    nextSession.combatEvents.addEventListener("conditionRoundBegin", ({ detail }) =>
+    nextSession.events.addEventListener("combatBegin", () => initiativePanel.clearAnnouncements());
+    nextSession.events.addEventListener("combatEnd", () => initiativePanel.clearAnnouncements());
+    nextSession.events.addEventListener("turnBegin", () => initiativePanel.showRoundReminders([]));
+    for (const type of ["turnEnd", "turnSuspended"]) {
+      nextSession.events.addEventListener(type, () => initiativePanel.showTurnSummary([]));
+    }
+    nextSession.events.addEventListener("conditionRoundBegin", ({ detail }) =>
       initiativePanel.showRoundReminders(detail.groups));
-    nextSession.combatEvents.addEventListener("conditionTurnEnd", ({ detail }) =>
+    nextSession.events.addEventListener("conditionTurnEnd", ({ detail }) =>
       initiativePanel.showTurnSummary(detail.groups));
-    nextSession.combatEvents.addEventListener("battlefieldConditionDue", ({ detail: { condition } }) =>
+    nextSession.events.addEventListener("battlefieldConditionDue", ({ detail: { condition } }) =>
       initiativePanel.announce(condition.due || `${condition.name} countdown finished.`));
     for (const type of ["conditionWarning", "conditionExpired"]) {
-      nextSession.combatEvents.addEventListener(type, ({ detail: { condition } }) => {
+      nextSession.events.addEventListener(type, ({ detail: { condition } }) => {
         const actor = nextSession.combatActor(condition.actorId);
         if (!actor) return;
         const message = type === "conditionExpired" ? "expired" : condition.timing === "round" ? "has one round left" : "has one turn left";

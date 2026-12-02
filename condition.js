@@ -138,7 +138,10 @@ export class BattlefieldCondition {
   endRound(round) {
     const { lastRound, remaining, repeat, rounds } = this.record;
     if (remaining === null || (lastRound ?? 0) >= round) return { condition: this.record };
-    if (remaining > 1) return { condition: { ...this.record, remaining: remaining - 1, lastRound: round } };
+    if (remaining > 1) {
+      const condition = { ...this.record, remaining: remaining - 1, lastRound: round };
+      return { condition, event: { type: "battlefieldConditionTick", condition, round } };
+    }
     return {
       condition: repeat ? { ...this.record, remaining: rounds, lastRound: round } : null,
       event: { type: "battlefieldConditionDue", condition: this.record, round }

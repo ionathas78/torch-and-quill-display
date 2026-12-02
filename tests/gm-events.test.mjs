@@ -1210,3 +1210,48 @@ test("teleport markers use the current source, support a chosen destination and 
   assert.equal(session.removeMarker(portal.id), true);
   assert.equal(portal.activate().ok, false);
 });
+
+test("session events report committed travel, trap resolution, and history without replay", () => {
+  const session = freshSession();
+  const { events } = session;
+  assert.equal(events, session.combatEvents);
+  session.tile("east-stairs").reveal();
+  session.moveMarker("party", "east-stairs");
+  const received = [];
+  for (const type of ["locationLeave", "locationArrive", "tileRevealed", "trapResolved", "historyStepped"]) {
+    events.addEventListener(type, event => {
+      received.push([type, event.detail, session.positionOf("party"), session.canUndo]);
+    });
+  }
+  assert.equal(session.actor("stair-trap").trigger().ok, true);
+  assert.deepEqual(received.map(([type]) => type), ["locationLeave", "locationArrive", "tileRevealed", "trapResolved"]);
+  assert.ok(received.every(([, , position, canUndo]) => position === "cellar-stairs" && canUndo));
+  assert.equal(received[3][1].after, "sprung");
+  assert.equal(session.undo(), true);
+  assert.equal(session.redo(), true);
+  assert.deepEqual(received.slice(4).map(([type, detail, position]) => [type, detail.direction, detail.applied, position]),
+    [["historyStepped", "undo", true, "east-stairs"], ["historyStepped", "redo", true, "cellar-stairs"]]);
+});
+
+test("combat round events distinguish finishing, reviewing, and ending combat", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  session.tile("entry").startCombat();
+  tracker.setTotal("party", 10);
+  const notices = [];
+  for (const type of ["roundBegin", "roundEnd", "turnBegin", "turnEnd"]) {
+    session.events.addEventListener(type, ({ detail }) => notices.push([type, detail.round, detail.completed ?? detail.review]));
+  }
+  tracker.next();
+  tracker.next();
+  tracker.previous();
+  tracker.next();
+  tracker.clear();
+  assert.deepEqual(notices, [
+    ["roundBegin", 1, undefined], ["turnBegin", 1, false],
+    ["turnEnd", 1, true], ["roundEnd", 1, undefined], ["roundBegin", 2, undefined], ["turnBegin", 2, false],
+    ["turnEnd", 2, false], ["turnBegin", 1, true],
+    ["turnEnd", 1, false], ["turnBegin", 2, true],
+    ["turnEnd", 2, false]
+  ]);
+});

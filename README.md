@@ -141,7 +141,25 @@ Use **Battlefield conditions** to record encounter-wide effects. Rain and smoke 
 
 A combatant is automatically **Bloodied** when current HP falls below half of maximum HP. Their name turns red and a Bloodied icon appears. Exactly half HP does not count.
 
-Session listeners can subscribe through `session.combatEvents` to `combatBegin`, `combatEnd`, `actorDamage`, `actorHeal`, `turnBegin`, and `turnEnd`, plus `conditionApplied`, `conditionRemoved`, `conditionTick`, `conditionWarning`, `conditionExpired`, `conditionRoundBegin`, `conditionTurnEnd`, and `battlefieldConditionDue`. Events report committed actions. Undo and Redo restore state without replaying the original notifications.
+### Session events
+
+Subscribe with `session.events.addEventListener(name, listener)` and read `event.detail`. `session.combatEvents` is an alias for existing integrations. Notifications run synchronously after the session commits the change and advances its Undo cursor. Their payloads are snapshots. Saving to browser storage happens separately.
+
+| Events | What they report |
+| --- | --- |
+| `locationLeave`, `locationArrive` | Committed travel, with location ID, traveler IDs, and the action. Arrival also carries armed trap notices. Departure checks still occur in `Tile.leave()` during planning. |
+| `tileRevealed`, `tileConcealed`, `fogRestored` | Changes to explored tiles, including reveals caused by travel and changes made by Restore Fog. |
+| `featureActivated`, `flagChanged`, `secretDiscovered` | Room feature use, boolean flag changes with before/after values, and discovery of secret routes. |
+| `connectionChanged`, `connectorTrapChanged`, `trapResolved` | Door and trap changes. Before/after values are stored overrides. A null override falls back to the authored default. A false connector-trap override suppresses an authored trap. |
+| `markerAdded`, `markerEdited`, `markerRemoved`, `markersCleared`, `partyMemberJoined`, `partyMemberDetached` | Marker and roster edits. Bulk clearing reports one event. |
+| `characterStatsChanged`, `actorDamage`, `actorHeal` | Stat edits and actual HP changes from Damage or Heal. Damage and healing include requested and applied amounts. |
+| `cutsceneFinished`, `monsterDefeated`, `rewardGranted`, `rollRecorded` | Event completion, awarded items or XP, and dice results. |
+| `adventureOpening`, `adventureExited`, `adventureRestarted`, `noteChanged`, `notesReset` | Adventure and note actions. |
+| `initiativeChanged`, `combatRosterChanged`, `combatBegin`, `combatEnd` | Tracker commits, entry IDs added or removed, and combat lifecycle. |
+| `roundBegin`, `roundEnd`, `turnBegin`, `turnEnd`, `turnSuspended` | The first turn opens round one. Later rounds open at the forward boundary, even when fresh initiative is required. A `turnEnd` with `completed: false` leaves the turn without spending it. `turnBegin.review` marks navigation through an already visited turn. Reordering a delayed actor emits `turnSuspended`. |
+| `conditionApplied`, `conditionRemoved`, `conditionTick`, `conditionWarning`, `conditionExpired`, `conditionRoundBegin`, `conditionTurnEnd` | Actor condition changes and GM reminders. |
+| `battlefieldConditionAdded`, `battlefieldConditionChanged`, `battlefieldConditionRemoved`, `battlefieldConditionTick`, `battlefieldConditionDue` | Battlefield condition edits, countdowns, and notices when a timer reaches zero. |
+| `historyStepped` | Undo/Redo direction, whether an entry applied, how many were skipped, and the applied action when available. History steps restore state without replaying the original notifications. |
 
 Wizard spellbooks use the *Dungeon Master Guide* [random starting-spell option](https://naggaroth.daerma.com/2e/corerule-page=DD00337.htm.php.html). Roll 3d4 for the total, capped by Intelligence, including Read Magic and Detect Magic. Specialist wizards get one school spell automatically and use their learning chances and opposition schools for the remaining picks. Diviners use lesser divination as described in *The Complete Wizard’s Handbook*.
 

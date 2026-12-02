@@ -1,3 +1,4 @@
+import { committedEvents } from "./session-events.js?v=event-audit";
 import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
 import { validConnectionTrap } from "./connection.js";
@@ -114,7 +115,8 @@ export class Session {
   #lastHistoryStep;
   #lastLocationEvents = [];
   #tiles = new Map();
-  combatEvents = new EventTarget();
+  events = new EventTarget();
+  combatEvents = this.events;
 
   constructor(adventure, manifestURL, readSave) {
     this.#adventure = adventure;
@@ -123,15 +125,16 @@ export class Session {
     this.#syncTileVisibility();
     this.initiative = new InitiativeTracker(() => this.#state.initiative, () => this.#initiativeCombatants(),
       (next, rolls = []) => {
+        const rollEvents = rolls.map(({ label, result }) => this.#storeRoll(label, result));
         this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)]);
-        for (const { label, result } of rolls) this.logRoll(label, result);
+        this.#emitEvents(rollEvents);
         return true;
-      }, events => this.#emitCombatEvents(events));
+      }, events => this.#emitEvents(events));
   }
 
-  #emitCombatEvents(events) {
+  #emitEvents(events) {
     for (const { type, ...detail } of events) {
-      this.combatEvents.dispatchEvent(new CustomEvent(type, { detail: structuredClone(detail) }));
+      this.events.dispatchEvent(new CustomEvent(type, { detail: structuredClone(detail) }));
     }
   }
 
@@ -148,7 +151,13 @@ export class Session {
   }
 
   logRoll(label, result) {
-    this.#state.rolls.push({ label, result, time: new Date().toISOString() });
+    this.#emitEvents([this.#storeRoll(label, result)]);
+  }
+
+  #storeRoll(label, result) {
+    const roll = { label, result, time: new Date().toISOString() };
+    this.#state.rolls.push(roll);
+    return { type: "rollRecorded", roll };
   }
 
   get hasNotes() {
@@ -340,7 +349,7 @@ export class Session {
     const { id } = entity;
     const recordStats = (stats, event) => {
       this.#recordChange({ type: "character-stats", marker: id }, [this.#change("characterStats", stats, id)]);
-      if (event) this.#emitCombatEvents([{ ...event, name: entity.name }]);
+      if (event) this.#emitEvents([{ ...event, name: entity.name }]);
       return true;
     };
     return entity.type === "monster"
@@ -397,7 +406,7 @@ export class Session {
     const before = this.#state.initiative;
     const after = this.initiative.withCombatant(entity.id, tile);
     if (!this.#addMarker(entity, tile, undefined, after)) return false;
-    this.#emitCombatEvents(this.initiative.addedEvents(before, after));
+    this.#emitEvents(this.initiative.addedEvents(before, after));
     return true;
   }
 
@@ -551,13 +560,14 @@ export class Session {
       const award = { name: entity.name, loot: entity.loot ?? "", xp: entity.xp };
       changes.push(this.#change("awards", [...this.#state.awards, award]));
     }
-    this.#recordChange({ type: "complete-event", marker: id, tile: this.positionOf(id) }, changes);
+    this.#recordChange({ type: "complete-event", marker: id, category: entity.type, tile: this.positionOf(id) }, changes);
     return true;
   }
 
   beginOpening() {
     if (!this.#adventure.opening || this.#state.openingSeen) return false;
     this.#state.openingSeen = true;
+    this.#emitEvents([{ type: "adventureOpening", adventureId: this.#adventure.id }]);
     return true;
   }
 
@@ -631,9 +641,9 @@ export class Session {
     if (this.#editingNote === id) {
       this.#changeLog[this.#cursor - 1].changes[0].after = text;
       this.#state.notes[id] = text;
+      this.#emitEvents([{ type: "noteChanged", action: { type: "edit-note", marker: id } }]);
     } else {
       this.#recordChange({ type: "edit-note", marker: id }, [this.#change("notes", text, id)]);
-      this.#editingNote = id;
     }
     return true;
   }
@@ -728,7 +738,7 @@ export class Session {
     if (!changes.length) return false;
     const events = this.initiative.endEvents("restart");
     this.#recordChange({ type: "restart-adventure" }, changes);
-    this.#emitCombatEvents(events);
+    this.#emitEvents(events);
     return true;
   }
 
@@ -765,6 +775,7 @@ export class Session {
     const direction = undoing ? "before" : "after";
     let skipped = 0;
     let applied = false;
+    let action;
     while (undoing ? this.canUndo : this.canRedo) {
       const index = undoing ? this.#cursor - 1 : this.#cursor;
       const entry = this.#changeLog[index];
@@ -777,11 +788,13 @@ export class Session {
       }
       this.#applyChanges(changes, direction);
       applied = true;
+      action = entry.action;
       break;
     }
     this.#lastHistoryStep = { applied, skipped };
     if (applied || skipped) {
       this.finishEditingNote();
+      this.#emitEvents([{ type: "historyStepped", direction: undoing ? "undo" : "redo", applied, skipped, action }]);
       return true;
     }
     return false;
@@ -1052,9 +1065,10 @@ export class Session {
 
   #recordChange(action, changes, locationEvents = []) {
     this.#lastLocationEvents = locationEvents;
-    this.#editingNote = undefined;
+    this.#editingNote = action.type === "edit-note" ? action.marker : undefined;
     this.#changeLog.splice(this.#cursor, this.#changeLog.length - this.#cursor, { action, changes });
     this.#applyChanges(changes, "after");
     this.#cursor += 1;
+    this.#emitEvents(committedEvents(action, changes, locationEvents));
   }
 }
