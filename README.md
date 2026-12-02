@@ -95,7 +95,7 @@ await writeFile("./adventures/bell-keep/adventure.json", json);
 - **IDs.** Names produce lowercase, hyphenated IDs. Set `{ id: "west-landing" }` when names repeat or need a stable reference across renames. Tile IDs must be unique across the dungeon.
 - **Layout.** Bounds are `[left, top, width, height]`. Tiles sharing an edge on a floor connect automatically. Use `link(fromTile, destination)` across gaps or floors. A destination, ingress, marker location, or secret path element can be a tile object or its ID. If a floor has no explicit ingress, export uses its first tile.
 - **Details.** Tile constructors include a default description. Add room art and alt text as you finish each room. Set `corridorImage` on a floor or dungeon for shared corridor art. Use `marker("room", name, tile, options)` for a fixed landmark and the `gmNotes` option for keyed encounters.
-- **Connectors.** Give tiles a `number` option, then append `connector("gate", [entry, stores, gallery], { state: "closed" })` to `draft.connections`.
+- **Connectors.** Give tiles a `number` option, import `connector`, then append `connector("gate", [entry, stairs], { state: "closed" })` to `draft.connections` before export.
 - **Secrets.** Import `secretRoute` and append `secretRoute("Hidden Door", [entry, stores])` to `draft.secrets` to define a secret door. Include hidden corridor tiles between the endpoints to make a secret passage.
 - **Export.** `toDungeonJSON` runs the engine’s manifest validator before returning formatted JSON. It catches errors such as overlapping tiles and unknown destinations, and keeps image references relative to the manifest. With the local server running, open [the generated adventure](http://localhost:8000/?adventure=./adventures/bell-keep/adventure.json).
 
