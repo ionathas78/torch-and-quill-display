@@ -55,8 +55,9 @@ test("a version 1 grid save is read from the legacy key and serialized with tile
     keysRead.push(key);
     return key === legacyKey ? JSON.stringify({
       revealed: ["1,5", "3,4", "30,40"],
-      positions: { party: [3, 4] },
-      notes: { party: "Meet at the stairs." }
+      addedMarkers: [{ id: "guide", type: "npc", name: "Guide", description: "" }],
+      positions: { party: [3, 4], guide: [1, 5] },
+      notes: { party: "Meet at the stairs.", guide: "Wait at the gate." }
     }) : null;
   });
 
@@ -65,6 +66,9 @@ test("a version 1 grid save is read from the legacy key and serialized with tile
   assert.deepEqual([...session.revealedTiles], ["entry", "west-stairs"]);
   assert.equal(session.positionOf("party"), "west-stairs");
   assert.equal(session.noteFor("party"), "Meet at the stairs.");
+  assert.equal(session.marker("guide").name, "Guide");
+  assert.equal(session.positionOf("guide"), "entry");
+  assert.equal(session.noteFor("guide"), "Wait at the gate.");
   assert.equal(session.canUndo, false);
 
   const restored = new Session(adventure, manifestURL, key => {

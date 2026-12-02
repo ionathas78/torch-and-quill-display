@@ -1503,3 +1503,35 @@ test("session listeners cannot interrupt a committed event batch with a second m
   assert.equal(party.moveTo(session.tile("entry")).ok, true);
   assert.deepEqual(arrivals.at(-1), ["entry", "entry"]);
 });
+
+test("emptying combat started from the tracker clears the round and battlefield until Undo", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  assert.equal(tracker.configure("2d6", "low", "individual"), true);
+  assert.equal(tracker.add("party"), true);
+  assert.equal(tracker.addBattlefieldCondition({ ...battlefieldPresets[2], id: "smoke", rounds: 3 }), true);
+  assert.equal(tracker.setTotal("party", 8), true);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.round, 2);
+  assert.equal(tracker.view.battlefield[0].remaining, 2);
+
+  const endings = [];
+  session.events.addEventListener("combatEnd", ({ detail }) => endings.push(detail.reason));
+  assert.equal(tracker.remove("party"), true);
+  assert.deepEqual(endings, ["rosterEmpty"]);
+  assert.equal(tracker.view.hasEntries, false);
+  assert.deepEqual(tracker.view.battlefield, []);
+  assert.equal(tracker.view.round, 1);
+  assert.equal(tracker.view.dice, "2d6");
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.initiative.view.activeId, "party");
+  assert.equal(restored.initiative.view.round, 2);
+  assert.equal(restored.initiative.view.battlefield[0].remaining, 2);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.initiative.add("party"), true);
+  assert.equal(restored.initiative.view.round, 1);
+  assert.deepEqual(restored.initiative.view.battlefield, []);
+});

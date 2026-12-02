@@ -376,7 +376,9 @@ export class InitiativeTracker {
     const rosterChanged = entries.length !== state.entries.length ||
       Object.keys(partyTotals).length !== Object.keys(state.partyTotals).length ||
       oldRows.some(row => droppedRows.has(row.id));
-    if (!entries.length && state.tile === null) return { state: { ...updated, activeId: null }, events: this.endEvents("rosterEmpty") };
+    if (!entries.length && state.tile === null) {
+      return { state: this.#resetCombat(state), events: this.endEvents("rosterEmpty") };
+    }
 
     const active = oldRows.find(row => row.ids.includes(state.activeId));
     const nextRows = this.#turns(updated, combatants);
@@ -531,10 +533,13 @@ export class InitiativeTracker {
     });
   }
 
+  #resetCombat({ dice, order, mode, cadence, method }) {
+    return { ...initialInitiative(), dice, order, mode, cadence, method };
+  }
+
   clear() {
     const state = this.#state();
-    return (state.entries.length > 0 || state.tile !== null || state.battlefield.length > 0) && this.#save({
-      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, cadence: state.cadence, method: state.method
-    }, { events: this.endEvents("ended") });
+    return (state.entries.length > 0 || state.tile !== null || state.battlefield.length > 0) &&
+      this.#save(this.#resetCombat(state), { events: this.endEvents("ended") });
   }
 }

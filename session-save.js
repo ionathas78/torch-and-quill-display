@@ -114,7 +114,8 @@ function restoreMarkers(fresh, adventure, saved, manifestURL, legacy) {
   if (Array.isArray(saved.addedMarkers)) {
     for (const entity of saved.addedMarkers) {
       if (!namedRecord(entity) || knownMarkerIds.has(entity.id) || !markerTypes.includes(entity.type) ||
-          !adventure.tiles.has(saved.positions?.[entity.id]) || typeof entity.description !== "string" ||
+          !adventure.tiles.has(savedTileId(adventure, saved.positions?.[entity.id], legacy)) ||
+          typeof entity.description !== "string" ||
           !validTrapFields(entity) || !validEventFields(entity)) continue;
       let image = null;
       if (typeof entity.image === "string" && entity.image) {
@@ -129,6 +130,8 @@ function restoreMarkers(fresh, adventure, saved, manifestURL, legacy) {
       const stats = isCharacter(entity) && validCharacterStats(entity) ? { hitPoints, maxHitPoints, experiencePoints, initiativeBonus } : {};
       fresh.addedMarkers.push({
         id: entity.id, name: entity.name, type: entity.type, description: entity.description, image,
+        ...(typeof entity.icon === "string" ? { icon: entity.icon } : {}),
+        ...(typeof entity.imageAlt === "string" ? { imageAlt: entity.imageAlt } : {}),
         ...(entity.useDefaultImage === true && image === null ? { useDefaultImage: true } : {}),
         ...eventFields(entity), ...trapFields(entity), ...stats
       });
@@ -142,8 +145,7 @@ function restoreMarkers(fresh, adventure, saved, manifestURL, legacy) {
     fresh.departed = [...new Set(saved.departed.filter(id => knownMarkerIds.has(id) && !adventure.entities.get(id)?.fixed))];
   }
   for (const id of knownMarkerIds) {
-    const savedPosition = saved.positions?.[id];
-    const tile = legacy && Array.isArray(savedPosition) ? legacyTile(adventure, savedPosition.join(",")) : savedPosition;
+    const tile = savedTileId(adventure, saved.positions?.[id], legacy);
     if (adventure.tiles.has(tile) && !adventure.entities.get(id)?.fixed) fresh.positions[id] = tile;
     fresh.notes[id] = typeof saved.notes?.[id] === "string" ? saved.notes[id] : "";
     const resolution = saved.trapResolutions?.[id];
@@ -170,6 +172,10 @@ function restoreMarkers(fresh, adventure, saved, manifestURL, legacy) {
       fresh.partyMembership[id] = carrier;
     }
   }
+}
+
+function savedTileId(adventure, position, legacy) {
+  return legacy && Array.isArray(position) ? legacyTile(adventure, position.join(",")) : position;
 }
 
 function legacyTile(adventure, key) {

@@ -56,3 +56,25 @@ test("marker artwork choices are reversible and survive reload alongside legacy 
   }), true);
   assert.equal(portrait("scout"), "https://example.test/scout.webp");
 });
+
+test("locally added marker icons and portrait descriptions survive reload and history", () => {
+  const adventure = adventureWithPortraits();
+  const session = new Session(adventure, url, () => null);
+  const marker = {
+    id: "dog", type: "monster", name: "Blink Dog", description: "", icon: "☀",
+    image: "https://example.test/dog.webp", imageAlt: "A sunlit dog"
+  };
+  assert.equal(session.addMarker(marker, "entry"), true);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  const checkArt = () => {
+    assert.equal(restored.actor(marker.id).icon, marker.icon);
+    assert.deepEqual(markerPortrait(restored.marker(marker.id), adventure.markerImages),
+      { image: marker.image, imageAlt: marker.imageAlt });
+  };
+  checkArt();
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.actor(marker.id), undefined);
+  assert.equal(restored.redo(), true);
+  checkArt();
+});

@@ -5,7 +5,7 @@ import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRo
 import { initialInitiative, InitiativeTracker } from "./initiative.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
-import { readSessionSave, serializeSessionSave } from "./session-save.js?v=save-codec";
+import { readSessionSave, serializeSessionSave } from "./session-save.js?v=playtest-fixes";
 
 // Owns live adventure state and the reversible changes produced by GM commands.
 export class Session {
