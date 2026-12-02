@@ -111,6 +111,7 @@ export class Session {
     this.#adventure = adventure;
     this.storageKey = `torch-and-quill:v2:${JSON.stringify([manifestURL, adventure.id])}`;
     this.#state = this.#restoreState(manifestURL, readSave);
+    this.#syncTileVisibility();
   }
 
   get revealedTiles() {
@@ -156,14 +157,14 @@ export class Session {
 
   connectionsAt(tile) {
     if (!this.isExplored(tile)) return [];
-    const sighted = this.sightedTiles();
     return [...connectionDestinations(this.#adventure, this.#state, tile)].map((destination, index) => {
       const id = connectionKey(tile, destination);
       const connection = this.#adventure.connections.get(id);
       const state = this.#state.connectionStates[id] ?? connection.state;
       const condition = this.#adventure.conditionalLinks.get(tile)?.get(destination);
       const conditionOpen = !condition || this.#state.flags[condition.flag] === condition.value;
-      const destinationName = this.isExplored(destination) || sighted.has(destination)
+      const visibility = this.tile(destination).visibility;
+      const destinationName = visibility === "explored" || visibility === "sighted"
         ? this.tilePresentation(destination).name : `an unexplored area (exit ${index + 1})`;
       return {
         destination, destinationName, kind: connection.kind, name: connection.label,
@@ -247,6 +248,18 @@ export class Session {
 
   shadowTiles() {
     return shadowTiles(this.#adventure, this.#state);
+  }
+
+  #syncTileVisibility() {
+    const revealed = this.revealedTiles;
+    const shadows = this.shadowTiles();
+    const sights = this.sightedTiles();
+    for (const id of this.#adventure.tiles.keys()) {
+      const tile = this.tile(id);
+      const sighted = sights.has(id);
+      if (revealed.has(id) || sighted || shadows.has(id)) tile.show({ sighted });
+      else tile.hide();
+    }
   }
 
   trapsAt(tile, markers) {
@@ -912,6 +925,9 @@ export class Session {
       } else {
         this.#state[field][id] = value;
       }
+    }
+    if (changes.some(({ field }) => ["revealed", "flags", "secretEntrances", "connectionStates"].includes(field))) {
+      this.#syncTileVisibility();
     }
   }
 

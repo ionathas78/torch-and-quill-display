@@ -165,3 +165,34 @@ test("tiles own reveal and conceal and skip unchanged visibility", () => {
   assert.equal(restored.redo(), true);
   assert.equal(restored.isExplored(tile.id), true);
 });
+
+test("tiles show and hide independently of saved exploration", () => {
+  const session = new Session(adventure, manifestURL, emptyStorage);
+  const hall = session.tile("cross-hall");
+  const stair = session.tile("west-stairs");
+  const entry = session.tile("entry");
+  assert.equal(hall.visibility, "hidden");
+  assert.equal(stair.visibility, "shadow");
+
+  hall.show();
+  assert.equal(hall.visibility, "shadow");
+  assert.equal(session.isExplored(hall.id), false);
+  entry.hide();
+  assert.equal(entry.visibility, "hidden");
+  assert.equal(session.isExplored(entry.id), true);
+  assert.equal(session.canUndo, false);
+  entry.show();
+  assert.equal(entry.visibility, "explored");
+
+  const restored = new Session(adventure, manifestURL, () => session.serialize());
+  assert.equal(restored.tile(hall.id).visibility, "hidden");
+
+  stair.reveal();
+  assert.equal(stair.visibility, "explored");
+  assert.equal(hall.visibility, "shadow");
+  session.undo();
+  assert.equal(stair.visibility, "shadow");
+  assert.equal(hall.visibility, "hidden");
+  session.redo();
+  assert.equal(hall.visibility, "shadow");
+});

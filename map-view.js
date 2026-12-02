@@ -58,12 +58,13 @@ export class MapView {
     this.#element.replaceChildren(fragment);
   }
 
-  render({ revealed, shadows, sighted, markersByTile, selectedTile, playerView, revealEgress }) {
+  render({ visibilityFor, markersByTile, selectedTile, playerView, revealEgress }) {
     this.#playerView = playerView;
     for (const { button, tile } of this.#tileButtons) {
-      const explored = revealed.has(tile.id);
-      const inSight = sighted.has(tile.id);
-      button.hidden = !explored && !inSight && !shadows.has(tile.id);
+      const visibility = visibilityFor(tile.id);
+      const explored = visibility === "explored";
+      const inSight = visibility === "sighted";
+      button.hidden = visibility === "hidden";
       button.disabled = !explored && !inSight && playerView;
       button.className = `tile ${explored ? tile.kind : inSight ? "sighted" : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
       if (button.hidden) {

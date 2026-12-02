@@ -1,8 +1,22 @@
 import { trapFields } from "./adventure.js";
 
 export class Location {
+  #visibility = "hidden";
+
   constructor(id) {
     this.id = id;
+  }
+
+  get visibility() {
+    return this.#visibility;
+  }
+
+  show(visibility = "shadow") {
+    this.#visibility = visibility;
+  }
+
+  hide() {
+    this.#visibility = "hidden";
   }
 
   arrive(travelers) {
@@ -23,6 +37,10 @@ export class Tile extends Location {
     this.session = session;
     this.#adventure = adventure;
     this.#commit = commit;
+  }
+
+  show({ sighted = false } = {}) {
+    super.show(this.session.isExplored(this.id) ? "explored" : sighted ? "sighted" : "shadow");
   }
 
   reveal() {
