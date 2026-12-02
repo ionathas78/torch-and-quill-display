@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=combat-conditions";
+import { Session } from "./session.js?v=condition-library";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
@@ -902,7 +902,7 @@ async function loadAdventure(input, remember = false) {
       nextSession.combatEvents.addEventListener(type, ({ detail: { condition } }) => {
         const actor = nextSession.combatActor(condition.actorId);
         if (!actor) return;
-        const message = type === "conditionExpired" ? "expired" : "has one turn left";
+        const message = type === "conditionExpired" ? "expired" : condition.timing === "round" ? "has one round left" : "has one turn left";
         initiativePanel.announce(`${actor.record.name} · ${condition.name} ${message}.${condition.note ? ` ${condition.note}` : ""}`);
       });
     }

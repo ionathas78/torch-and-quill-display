@@ -353,4 +353,36 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #initiative-condition-form button { margin-top: .5rem; }
 #initiative-actor-conditions li { margin-block: .35rem; }
 .initiative-actor-summary { margin: .3rem 0; }
-#initiative-roster .initiative-conditions-summary li { padding: 0; border: 0; }
+.initiative-member { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.condition-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.55rem;
+  min-height: 1.55rem;
+  padding: 0 .18rem;
+  margin-inline-start: .25rem;
+  color: var(--gold);
+  font-size: .85rem;
+  vertical-align: middle;
+}
+.condition-icon img { width: 1.25rem; height: 1.25rem; object-fit: contain; }
+.condition-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 50%;
+  bottom: calc(100% + .3rem);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(13rem, 65vw);
+  padding: .3rem .45rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: .25rem;
+  background: #171a15;
+  color: #eee6d1;
+}
+.condition-icon:hover .condition-tooltip, .condition-icon:focus .condition-tooltip { display: block; }

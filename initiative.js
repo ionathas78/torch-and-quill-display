@@ -1,8 +1,8 @@
-import { Condition, conditionTypes, validCondition } from "./condition.js";
+import { Condition, ConditionLibrary, conditionGlyph, conditionPresets, conditionTypes, validCondition } from "./condition.js";
 import { parseDice, rollDice } from "./event-data.js";
 
 export function initialInitiative() {
-  return { dice: "d20", order: "high", mode: "individual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [] };
+  return { dice: "d20", order: "high", mode: "individual", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {} };
 }
 
 export function validInitiative(state) {
@@ -12,6 +12,10 @@ export function validInitiative(state) {
     (state.tile == null || typeof state.tile === "string") &&
     (state.partyTotals === undefined || (state.partyTotals && typeof state.partyTotals === "object" &&
       !Array.isArray(state.partyTotals) && Object.values(state.partyTotals).every(Number.isSafeInteger))) &&
+    [state.turn, state.furthestTurn].every(value => value === undefined || Number.isSafeInteger(value) && value >= 0) &&
+    (state.completedRounds === undefined || (state.completedRounds && typeof state.completedRounds === "object" &&
+      !Array.isArray(state.completedRounds) && Object.values(state.completedRounds).every(round =>
+        Number.isSafeInteger(round) && round > 0))) &&
     (state.conditions === undefined || (Array.isArray(state.conditions) && state.conditions.every(validCondition) &&
       new Set(state.conditions.map(condition => condition.id)).size === state.conditions.length)) &&
     Array.isArray(state.entries) && state.entries.every(entry =>
@@ -34,7 +38,9 @@ export class InitiativeTracker {
   }
 
   #state() {
-    return { ...initialInitiative(), ...this.#read() };
+    const state = { ...initialInitiative(), ...this.#read() };
+    if (state.activeId !== null && state.turn === 0) return { ...state, turn: 1, furthestTurn: 1 };
+    return state;
   }
 
   #save(next, { rolls = [], events = [] } = {}) {
@@ -65,17 +71,22 @@ export class InitiativeTracker {
     const events = end ? [end] : [];
     if (decay && end) {
       const actors = new Set(end.actorIds);
+      const completedRounds = { ...state.completedRounds, ...Object.fromEntries([...actors].map(id => [
+        id, Math.max(state.round, Object.hasOwn(state.completedRounds, id) ? state.completedRounds[id] : 0)
+      ])) };
       const conditions = [];
       for (const record of next.conditions) {
-        if (!actors.has(record.actorId)) {
-          conditions.push(record);
-          continue;
-        }
-        const { condition, event } = new Condition(record).endTurn(state.round);
+        const { condition, event } = new Condition(record).advance({
+          turnEnded: actors.has(record.actorId),
+          roundEnded: next.round > state.round && Object.hasOwn(completedRounds, record.actorId) &&
+            completedRounds[record.actorId] === state.round,
+          round: state.round,
+          turn: state.turn || 1
+        });
         if (condition) conditions.push(condition);
         if (event) events.push(event);
       }
-      next = { ...next, conditions };
+      next = { ...next, conditions, completedRounds };
     }
     if (begin) events.push(begin);
     return this.#save(next, { events });
@@ -84,7 +95,10 @@ export class InitiativeTracker {
   addCondition(actorId, details) {
     const state = this.#state();
     const actor = this.#combatants().get(actorId);
-    const condition = { ...details, actorId };
+    const active = this.#turnEvent("turnEnd", state, "applyCondition")?.actorIds.includes(actorId);
+    const finishedRound = Object.hasOwn(state.completedRounds, actorId) && state.completedRounds[actorId] >= state.round;
+    const condition = { timing: "round", ...details, actorId,
+      firstRound: state.round + (finishedRound && !active ? 1 : 0) };
     return Boolean(actor && actor.type !== "party" && state.entries.some(({ id }) => id === actorId) &&
       validCondition(condition) && !state.conditions.some(({ id }) => id === condition.id) &&
       this.#save({ ...state, conditions: [...state.conditions, condition] },
@@ -134,7 +148,7 @@ export class InitiativeTracker {
       else chosen.add(id);
     }
     return this.#save({
-      ...state, tile, round: 1, activeId: null, partyTotals: {}, conditions: [],
+      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, tile,
       entries: [...chosen].map(id => ({ id, total: null }))
     }, { events: [...this.endEvents("replacement"), { type: "combatBegin", tile, actorIds: [...chosen] }] });
   }
@@ -211,7 +225,9 @@ export class InitiativeTracker {
   takeTurn(id) {
     const state = this.#state();
     const row = this.view.rows.find(row => row.id === id && row.total !== null);
-    return Boolean(row && !row.ids.includes(state.activeId) && this.#changeTurn(state, { ...state, activeId: row.ids[0] }, "takeTurn", true));
+    const turn = state.furthestTurn + 1;
+    return Boolean(row && Number.isSafeInteger(turn) && !row.ids.includes(state.activeId) &&
+      this.#changeTurn(state, { ...state, activeId: row.ids[0], turn, furthestTurn: turn }, "takeTurn", true));
   }
 
   next() {
@@ -228,8 +244,10 @@ export class InitiativeTracker {
     const round = state.round + (wrapped ? direction : 0);
     if (!entry || round < 1 || !Number.isSafeInteger(round) ||
         (entry.ids.includes(state.activeId) && round === state.round)) return false;
-    return this.#changeTurn(state, { ...state, round, activeId: entry.ids[0] },
-      direction > 0 ? "next" : "previous", direction > 0);
+    const turn = Math.max(1, state.turn + direction);
+    if (!Number.isSafeInteger(turn)) return false;
+    return this.#changeTurn(state, { ...state, round, activeId: entry.ids[0], turn,
+      furthestTurn: Math.max(turn, state.furthestTurn) }, direction > 0 ? "next" : "previous", direction > 0);
   }
 
   #neighbor(id, direction) {
@@ -276,7 +294,7 @@ export class InitiativeTracker {
   clear() {
     const state = this.#state();
     return (state.entries.length > 0 || state.tile !== null) && this.#save({
-      ...state, entries: [], activeId: null, round: 1, partyTotals: {}, tile: null, conditions: []
+      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode
     }, { events: this.endEvents("ended") });
   }
 }
@@ -286,6 +304,30 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   const toggle = ui["open-initiative"];
   const roster = ui["initiative-roster"];
   const actorDialog = ui["initiative-actor-dialog"];
+  const conditionLibrary = new ConditionLibrary({
+    getItem: key => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value)
+  });
+  const presetPicker = ui["initiative-condition-preset"];
+  const presets = new Map();
+
+  function renderPresets() {
+    presets.clear();
+    presetPicker.replaceChildren(new Option("Custom condition", ""));
+    for (const [label, entries] of [["Example conditions", conditionPresets], ["My saved conditions", conditionLibrary.templates]]) {
+      if (!entries.length) continue;
+      const group = document.createElement("optgroup");
+      group.label = label;
+      for (const details of entries) {
+        const key = String(presets.size + 1);
+        presets.set(key, details);
+        group.append(new Option(details.name, key));
+      }
+      presetPicker.append(group);
+    }
+  }
+
+  renderPresets();
   const conditionType = ui["initiative-condition-type"];
   conditionType.replaceChildren(...conditionTypes.map(type => new Option(type[0].toUpperCase() + type.slice(1), type)));
   let lastView;
@@ -347,9 +389,39 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     ui["initiative-no-conditions"].hidden = character.conditions.length > 0;
   }
 
-  function conditionLabel({ name, type, remaining, note }) {
-    const duration = remaining === null ? "" : ` · ${remaining} ${remaining === 1 ? "turn" : "turns"} left`;
-    return `${name} · ${type}${duration}${note ? ` · ${note}` : ""}`;
+  function conditionDuration(condition) {
+    if (condition.remaining === null) return "";
+    const unit = condition.timing === "round" ? "round" : "turn";
+    return `${condition.remaining} ${unit}${condition.remaining === 1 ? "" : "s"} left`;
+  }
+
+  function conditionLabel(condition) {
+    return [condition.name, condition.type, conditionDuration(condition), condition.note].filter(Boolean).join(" · ");
+  }
+
+  function conditionIcon(condition) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "condition-icon";
+    control.addEventListener("click", () => control.focus());
+    const label = [condition.name, conditionDuration(condition)].filter(Boolean).join(" · ");
+    control.setAttribute("aria-label", label);
+    const source = conditionLibrary.icon(condition.iconId);
+    if (source) {
+      const image = document.createElement("img");
+      image.src = source;
+      image.alt = "";
+      image.addEventListener("error", () => image.replaceWith(conditionGlyph(condition)));
+      control.append(image);
+    } else {
+      control.append(conditionGlyph(condition));
+    }
+    const tooltip = document.createElement("span");
+    tooltip.className = "condition-tooltip";
+    tooltip.setAttribute("aria-hidden", "true");
+    tooltip.textContent = label;
+    control.append(tooltip);
+    return control;
   }
 
   function update() {
@@ -402,7 +474,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     if (active) item.setAttribute("aria-current", "step");
     const heading = document.createElement("strong");
     const bonus = row.bonus >= 0 ? `+${row.bonus}` : String(row.bonus);
-    heading.textContent = `${row.name} · ${row.total ?? "Pending"} (${bonus} bonus)`;
+    heading.textContent = row.name;
     const form = document.createElement("form");
     form.className = "load-controls initiative-total";
     const total = document.createElement("input");
@@ -426,6 +498,8 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       turn, button("Remove", row, () => run(tracker => tracker.remove(row.id))));
     item.append(heading);
     const individual = row.type !== "party" && row.characters[0];
+    if (individual) item.append(...individual.conditions.map(conditionIcon));
+    item.append(` · ${row.total ?? "Pending"} (${bonus} bonus)`);
     if (individual) {
       if (individual.hitPoints !== undefined) {
         const hp = document.createElement("p");
@@ -443,23 +517,14 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       const members = document.createElement("div");
       members.className = "tools initiative-members";
       for (const actor of row.characters) {
-        const member = button(`Conditions · ${actor.name}`, actor, () => openActor(actor.id, false));
+        const group = document.createElement("span");
+        group.className = "initiative-member";
+        const member = button(actor.name, actor, () => openActor(actor.id, false));
         member.setAttribute("aria-label", `Conditions for ${actor.name}`);
-        members.append(member);
+        group.append(member, ...actor.conditions.map(conditionIcon));
+        members.append(group);
       }
       item.append(members);
-    }
-    const conditions = row.characters.flatMap(actor => actor.conditions.map(condition =>
-      individual ? conditionLabel(condition) : `${actor.name}: ${conditionLabel(condition)}`));
-    if (conditions.length) {
-      const list = document.createElement("ul");
-      list.className = "initiative-conditions-summary";
-      for (const label of conditions) {
-        const condition = document.createElement("li");
-        condition.textContent = label;
-        list.append(condition);
-      }
-      item.append(list);
     }
     item.append(form, tools);
     return item;
@@ -537,20 +602,70 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     }
     ui["initiative-actor-feedback"].textContent = changed ? "HP updated." : "No change to HP.";
   });
-  ui["initiative-condition-form"].addEventListener("submit", event => {
-    event.preventDefault();
-    const name = ui["initiative-condition-name"].value.trim();
-    const duration = ui["initiative-condition-duration"];
-    const changed = getTracker()?.addCondition(inspectedActor, {
-      id: crypto.randomUUID(), name, type: conditionType.value,
-      remaining: duration.value === "" ? null : duration.valueAsNumber,
-      note: ui["initiative-condition-note"].value.trim()
+  presetPicker.addEventListener("change", () => {
+    const preset = presets.get(presetPicker.value);
+    ui["initiative-condition-name"].value = preset?.name ?? "";
+    conditionType.value = preset?.type ?? conditionTypes[0];
+    ui["initiative-condition-duration"].value = preset?.remaining ?? "";
+    ui["initiative-condition-timing"].value = preset?.timing ?? "round";
+    ui["initiative-condition-note"].value = preset?.note ?? "";
+    ui["initiative-condition-icon"].value = "";
+    ui["initiative-condition-save"].checked = false;
+  });
+
+  async function readIcon(file) {
+    if (file.size > 128 * 1024 || !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type)) {
+      throw new Error("Choose a PNG, JPEG, GIF, or WebP icon under 128 KB.");
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.addEventListener("load", () => resolve(reader.result), { once: true });
+      reader.addEventListener("error", () => reject(new Error("The icon file could not be read.")), { once: true });
+      reader.readAsDataURL(file);
     });
+  }
+
+  ui["initiative-condition-form"].addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const actorId = inspectedActor;
+    const preset = presets.get(presetPicker.value);
+    const duration = ui["initiative-condition-duration"];
+    const name = ui["initiative-condition-name"].value.trim();
+    const feedback = ui["initiative-actor-feedback"];
+    if (!name) {
+      feedback.textContent = "Enter a condition name.";
+      return;
+    }
+    const details = {
+      name, type: conditionType.value, remaining: duration.value === "" ? null : duration.valueAsNumber,
+      timing: ui["initiative-condition-timing"].value,
+      note: ui["initiative-condition-note"].value.trim(),
+      ...(preset?.icon ? { icon: preset.icon } : {}),
+      ...(preset?.iconId ? { iconId: preset.iconId } : {})
+    };
+    const template = ui["initiative-condition-save"].checked;
+    const file = ui["initiative-condition-icon"].files[0];
+    let iconUrl;
+    if (file) {
+      try {
+        iconUrl = await readIcon(file);
+      } catch (error) {
+        if (inspectedActor === actorId) feedback.textContent = error.message;
+        return;
+      }
+      if (inspectedActor !== actorId || !actorDialog.open) return;
+    }
+    const saved = conditionLibrary.save(details, { template, iconUrl });
+    const changed = getTracker()?.addCondition(actorId, { ...(saved ?? details), id: crypto.randomUUID() });
     if (changed) {
-      event.currentTarget.reset();
+      if (saved && template) renderPresets();
+      form.reset();
       onChange();
     }
-    ui["initiative-actor-feedback"].textContent = changed ? `${name} applied.` : "Enter a condition name and a valid duration.";
+    feedback.textContent = !changed ? "Enter a valid condition and duration."
+      : !saved ? `${name} applied. The icon or preset could not be saved on this browser.`
+      : template ? `${name} applied and saved to My saved conditions.` : `${name} applied.`;
   });
   actorDialog.addEventListener("close", () => { inspectedActor = undefined; });
   return { update, open, close, announce, clearAnnouncements };

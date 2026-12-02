@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { ConditionLibrary, conditionPresets } from "../condition.js";
 import { readAdventure } from "../adventure.js";
 import { rollDice } from "../event-data.js";
 import { checkWandering, generateEncounter } from "../rules.js";
@@ -763,4 +764,55 @@ test("timed conditions decay once per round on the actor's turn and return throu
   assert.deepEqual(restored.initiative.view.rows[0].characters[0].conditions.map(({ id }) => id), ["burn", "blind"]);
   assert.equal(restored.initiative.removeCondition(pc.id, "blind"), true);
   assert.deepEqual(restored.initiative.view.rows[0].characters[0].conditions.map(({ id }) => id), ["burn"]);
+});
+
+test("actor-round conditions wait for the wrap while turn conditions count each completed turn", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  for (const id of ["scout", "guard"]) {
+    session.addMarker({ id, type: "pc", name: id, description: "", image: null }, "entry");
+    tracker.add(id);
+  }
+  tracker.setTotal("scout", 15);
+  tracker.setTotal("guard", 10);
+  tracker.addCondition("scout", { id: "poison", name: "Poisoned", type: "damage", remaining: 2 });
+  tracker.addCondition("scout", { id: "stun", name: "Stunned", type: "status", remaining: 3, timing: "turn" });
+  const durations = () => tracker.view.rows.find(({ id }) => id === "scout").characters[0].conditions
+    .map(({ remaining, timing }) => [remaining, timing]);
+  tracker.next();
+  tracker.next();
+  assert.deepEqual(durations(), [[2, "round"], [2, "turn"]]);
+  tracker.previous();
+  tracker.next();
+  assert.deepEqual(durations(), [[2, "round"], [2, "turn"]]);
+  tracker.takeTurn("scout");
+  tracker.takeTurn("guard");
+  assert.deepEqual(durations(), [[2, "round"], [1, "turn"]]);
+  tracker.next();
+  assert.deepEqual(durations(), [[1, "round"], [1, "turn"]]);
+  tracker.next();
+  tracker.addCondition("scout", { id: "dazed", name: "Dazed", type: "mental", remaining: 1 });
+  tracker.next();
+  assert.deepEqual(durations(), [[1, "round"]]);
+  tracker.next();
+  tracker.next();
+  assert.deepEqual(durations(), []);
+});
+
+test("custom condition templates and uploaded icons can be loaded from browser storage", () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const library = new ConditionLibrary(storage);
+  assert.ok(conditionPresets.some(({ name }) => name === "Poisoned"));
+  assert.ok(conditionPresets.some(({ name }) => name === "Stunned"));
+  const details = { name: "Moonbound", type: "mental", remaining: 3, timing: "round", note: "Speak softly." };
+  const iconUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+  const saved = library.save(details, { template: true, iconUrl });
+  assert.ok(saved.iconId);
+  const restored = new ConditionLibrary(storage);
+  assert.deepEqual(restored.templates, [saved]);
+  assert.equal(restored.icon(saved.iconId), iconUrl);
+  assert.equal(restored.save(details, { iconUrl: "data:image/svg+xml;base64,AAAA" }), undefined);
+  assert.deepEqual(restored.save(details), details);
+  assert.equal(new ConditionLibrary(storage).templates.length, 1);
 });
