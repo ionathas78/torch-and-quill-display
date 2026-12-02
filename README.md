@@ -4,7 +4,7 @@ A browser-based GM map and session notebook. The engine lives in this repository
 
 ## Run the prototype
 
-From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). The Lantern Keep opens automatically. The site can also be served from the root of a GitHub Pages project site.
+From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). Lantern Keep opens automatically. The site can also be served from the root of a GitHub Pages project site.
 
 - Pick a **Dungeon floor** to see its tiles.
 - Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows show Fog. The browser-local **Settings** option **Reveal unexplored exit and stair markers through fog of war** is off initially. Turn it on to show navigation badges on shadowed tiles in GM view.
@@ -234,7 +234,7 @@ The dungeon constructors accept `flags` and `conditionalLinks` as dungeon option
 
 Choose **Trap** when adding a marker. Give it an optional trigger and choose **Armed**, **Disarmed**, or **Sprung**. The GM Inspector lists trap names on explored tiles. Select a trap to inspect its state and trigger. Moving a Party or PC token into a tile with an armed trap shows a **Check trap trigger** alert. The GM decides what happens and can update the trap through **Edit marker**. Trap details and alerts are visible only in GM view.
 
-In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, and an optional `trapState` of `armed`, `disarmed`, or `sprung`. The default is Armed. The Lantern Keep includes a sample on the East Stair.
+In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, and an optional `trapState` of `armed`, `disarmed`, or `sprung`. The default is Armed. Lantern Keep includes a sample on the East Stair.
 
 
 ### GM commands and scripted events

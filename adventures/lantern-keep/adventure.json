@@ -1,7 +1,7 @@
 {
   "version": 2,
   "id": "lantern-keep",
-  "title": "The Lantern Keep",
+  "title": "Lantern Keep",
   "migrateGridSave": true,
   "opening": {
     "title": "At the Gates of Lantern Keep",
