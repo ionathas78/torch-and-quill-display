@@ -9,6 +9,7 @@ import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=command-flow";
 import { MarkerEditor } from "./marker-editor.js?v=semantic-names";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
+import { createGmCommands, groupConnectors } from "./gm-commands.js?v=gm-actions";
 import { Inspector } from "./inspector.js?v=semantic-names";
 
 const ui = Object.fromEntries(
@@ -72,6 +73,21 @@ const mapView = new MapView(ui.map, {
 const markerEditor = new MarkerEditor(
   ui["marker-editor"], saveMarker, type => adventure.markerImages.get(type)?.image, markerEventOptions
 );
+const gmCommands = createGmCommands(() => ({ session, adventure, playerView }), {
+  bashDoor, changeExploration, exitDungeon, finishSessionCommand, inspectMarker, moveHere, openCharacterRoller,
+  openRewardEvent, openTeleport, openTrap, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
+  setMoving, showArrival, startCombat, useStairs,
+  cancelMoveFor(id) {
+    if (movingMarkerId === id) setMoving(undefined);
+  },
+  characterRollerLabel(id) {
+    if (!settingControls.goldBoxCharacterCreation.checked) return undefined;
+    return characterRoller?.hasDraft(id) ? "Resume character" : "Roll a character";
+  },
+  openMarkerEditor: tileId => markerEditor.open(tileId),
+  showStatus: message => { ui.status.textContent = message; },
+  showTrapEffect: entity => eventDialog.showEvent(entity.name, { text: entity.effect })
+});
 const inspector = new Inspector(ui.inspector, {
   onInspect(id) {
     inspectMarker(selectedTile, id);
@@ -229,18 +245,14 @@ function updateInspector() {
   const connectors = playerView ? [] : groupConnectors(exits);
   const connector = connectors.find(group => group.id === selectedConnectorId);
   const fog = visibility === "shadow";
-  const commands = playerView ? [] : markerCommands(entity);
-  if (["party", "pc", "npc", "monster"].includes(entity?.type)) {
-    commands.unshift({ label: "Start combat with actor", run: () => startCombat(session.actor(entity.id)) });
-  }
+  const commands = gmCommands.markerInspector(entity);
   ui["marker-commands"].replaceChildren(...commands.map(({ label, run }) => actionButton(label, run)));
   inspector.render({
     tile,
     fog,
     sighted,
     locationActions: !playerView && Boolean(tile || fog),
-    connectorActions: Boolean(connector && (connector.actions.length || connector.bashOutcomes.length ||
-      connector.exits.some(exit => hasLocalCrossing(tile.id, exit, session.travelersAt(tile.id).length)))),
+    connectorActions: gmCommands.connectorMenu(selectedTile, connector).length > 0,
     exits,
     connectors,
     connector,
@@ -556,61 +568,6 @@ function completeRewardEvent(entity) {
   }
 }
 
-function markerCommands(entity) {
-  if (!entity) return [];
-  if (entity.type === "pc") {
-    const parties = session.partiesToRejoin(entity.id);
-    return parties.map(party => ({
-      label: parties.length === 1 ? "Rejoin Party" : `Rejoin ${party.name}`,
-      run: () => {
-        if (!session.actor(party.id)?.rejoinMember?.(session.actor(entity.id))) return;
-        if (movingMarkerId === entity.id) setMoving(undefined);
-        selectLocation(session.positionOf(party.id), party.id);
-        finishSessionCommand(`${entity.name} rejoined ${party.name}`);
-      }
-    }));
-  }
-  if (entity.type === "party" && !entity.fixed) {
-    const party = session.actor(entity.id);
-    const detach = party.members.map(pc => ({
-      label: `Detach ${pc.name}`,
-      run: () => {
-        if (!party.detachMember(pc.id)) return;
-        setMoving(undefined);
-        selectLocation(session.positionOf(pc.id), pc.id);
-        finishSessionCommand(`${pc.name} detached from ${entity.name}`);
-      }
-    }));
-    if (settingControls.goldBoxCharacterCreation.checked) {
-      const label = characterRoller?.hasDraft(entity.id) ? "Resume character" : "Roll a character";
-      detach.push({ label, run: () => openCharacterRoller(entity.id) });
-    }
-    return detach;
-  }
-  if (entity.type === "monster" && !entity.fixed) {
-    return [{ label: "Defeat Monster", run: () => openRewardEvent(entity) }];
-  }
-  if (entity.type === "cutscene" && !entity.fixed) {
-    return [{ label: "Play cutscene", run: () => openRewardEvent(entity) }];
-  }
-  if (entity.type === "teleport") {
-    return [{ label: "Activate teleport", run: () => openTeleport(session.positionOf(entity.id), entity) }];
-  }
-  if (entity.type === "trap") {
-    const state = trapFields(entity).trapState;
-    if (state === "armed") {
-      return [
-        { label: "Disarm", run: () => openTrap(entity, true) },
-        { label: "Trigger Trap", run: () => openTrap(entity, false) }
-      ];
-    }
-    if (state === "sprung" && entity.effect) {
-      return [{ label: "Show Effect", run: () => eventDialog.showEvent(entity.name, { text: entity.effect }) }];
-    }
-  }
-  return [];
-}
-
 function refreshConnection(source, id) {
   if (selectedTile === source && selectedConnectorId === id) {
     updateInspector();
@@ -618,47 +575,6 @@ function refreshConnection(source, id) {
   } else {
     selectLocation(source, selectedMarkerId);
   }
-}
-
-function hasLocalCrossing(source, exit, travelerCount) {
-  return travelerCount > 0 && adventure.tiles.get(exit.destination).floorId === adventure.tiles.get(source).floorId;
-}
-
-function groupConnectors(exits) {
-  const groups = new Map();
-  for (const exit of exits) {
-    if (!groups.has(exit.id)) groups.set(exit.id, { ...exit, exits: [] });
-    groups.get(exit.id).exits.push(exit);
-  }
-  return [...groups.values()];
-}
-
-function connectorCommands(source, connector, travelerCount) {
-  const commands = [];
-  const label = `${connector.name} · ${connector.id}`;
-  for (const exit of connector.exits) {
-    if (!hasLocalCrossing(source, exit, travelerCount)) continue;
-    commands.push({ label: `Travel through ${label} to ${exit.destinationName}`, run() {
-      const travel = session.tile(exit.destination).travelThrough(session.travelActorsAt(source), connector.id);
-      if (!travel.ok) {
-        ui.status.textContent = travel.reason;
-        return;
-      }
-      showArrival(travel.events);
-      finishSessionCommand("Party and PCs traveled");
-    } });
-  }
-  if (connector.bashOutcomes.length) {
-    commands.push({ label: `Bash ${label}`, run: () => bashDoor(source, connector, label) });
-  }
-  for (const { next, label: action } of connector.actions) {
-    commands.push({ label: `${action} ${label}`, run() {
-      if (!session.changeConnection(source, connector.id, next)) return;
-      refreshConnection(source, connector.id);
-      finishSessionCommand("Connection updated");
-    } });
-  }
-  return commands;
 }
 
 function startCombat(subject) {
@@ -690,85 +606,14 @@ ui["confirm-combat"].addEventListener("close", event => {
 
 function showTileActions(id, clickedMarkerId, connectorId) {
   const dialog = ui["tile-actions"];
-  if (playerView || dialog.open || !adventure?.tiles.has(id)) return;
-  const visibility = session.tile(id).visibility;
-  if (visibility === "hidden") return;
-  const explored = visibility === "explored";
-  ui["action-title"].textContent = visibility === "shadow" ? "Fog" : adventure.tiles.get(id).name;
-  const buttons = ui["action-buttons"];
-  buttons.replaceChildren();
-
-  function addAction(label, action) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.addEventListener("click", () => {
-      dialog.close();
-      action();
-    });
-    buttons.append(button);
-  }
-
-  if (connectorId) {
-    const connector = groupConnectors(session.tile(id).connections()).find(group => group.id === connectorId);
-    if (!connector) return;
-    const commands = connectorCommands(id, connector, session.travelersAt(id).length);
-    if (!commands.length) return;
-    ui["action-title"].textContent = `${connector.name} · ${connector.id}`;
-    for (const { label, run } of commands) addAction(label, run);
-    dialog.showModal();
-    return;
-  }
-
-  addAction("Add marker", () => markerEditor.open(id));
-  addAction(explored ? "Conceal tile" : "Reveal tile", () => changeExploration(id, !explored));
-  if (explored) {
-    addAction("Start combat here", () => startCombat(session.tile(id)));
-    if (session.canExit(id)) addAction("Exit", () => exitDungeon(id));
-    const stairs = session.stairDestinations(id);
-    for (const route of stairs) {
-      const direction = route.direction === "up" ? "Up" : "Down";
-      const suffix = stairs.length > 1 ? ` · ${route.floor} · ${adventure.tiles.get(route.tile).name}` : "";
-      const via = route.connector ? ` · ${route.connector}` : "";
-      addAction(`Go ${direction} Stairs${suffix}${via}`, () => useStairs(id, route.tile, route.connector));
-    }
-    const travelerCount = session.travelersAt(id).length;
-    for (const connector of groupConnectors(session.tile(id).connections())) {
-      for (const { label, run } of connectorCommands(id, connector, travelerCount)) addAction(label, run);
-    }
-    addAction("Check for wandering monsters", () => openWanderingCheck(id));
-    const markers = session.markers();
-    for (const entity of markers.filter(entity => !entity.fixed && session.positionOf(entity.id) !== id)) {
-      addAction(`Move ${entity.name} here`, () => moveHere(entity.id, id));
-    }
-    if (travelerCount) addAction("Teleport party and PCs", () => openTeleport(id));
-    const location = session.tile(id);
-    for (const { flag, label } of location.featureActions()) {
-      addAction(label, () => {
-        if (location.activateFeature(flag)) finishSessionCommand(`${label} · Saved on this device`);
-        selectLocation(id, undefined);
-      });
-    }
-    for (const connector of session.discoverableConnectionsAt(id)) {
-      const { secret } = connector;
-      const kind = secret.path.length === 2 ? connector.kind : "passage";
-      addAction(`Reveal secret ${kind} · ${secret.name}`, () => {
-        if (session.discoverConnection(id, connector.id)) finishSessionCommand(`Secret ${kind} revealed`);
-        selectLocation(id, undefined);
-      });
-    }
-    for (const entity of session.markers()) {
-      if (session.positionOf(entity.id) !== id || (clickedMarkerId && clickedMarkerId !== entity.id)) continue;
-      addAction(`Inspect ${entity.name}`, () => inspectMarker(id, entity.id));
-      for (const { label, run } of markerCommands(entity)) addAction(`${label} · ${entity.name}`, run);
-      if (entity.fixed) continue;
-      addAction(`Move ${entity.name}`, () => {
-        selectLocation(id, entity.id);
-        setMoving(entity.id);
-      });
-      addAction(`Remove ${entity.name}`, () => removeMarker(entity.id, id));
-    }
-  }
+  if (dialog.open) return;
+  const menu = gmCommands.tileMenu(id, { clickedMarkerId, connectorId });
+  if (!menu) return;
+  ui["action-title"].textContent = menu.title;
+  ui["action-buttons"].replaceChildren(...menu.commands.map(({ label, run }) => actionButton(label, () => {
+    dialog.close();
+    run();
+  })));
   dialog.showModal();
 }
 
