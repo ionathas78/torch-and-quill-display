@@ -3,7 +3,7 @@ import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, vali
 import { validConnectionTrap } from "./connection.js";
 import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { Tile } from "./location.js";
-import { Actor, Character, Monster, Party } from "./actor.js";
+import { Actor, Character, Monster, Party, characterStatsFor, isCharacter, validCharacterStats } from "./actor.js";
 
 function initialState(adventure) {
   const entities = [...adventure.entities.values()];
@@ -21,6 +21,7 @@ function initialState(adventure) {
     addedMarkers: [],
     removedMarkers: [],
     markerEdits: {},
+    characterStats: {},
     partyMembership: {},
     positions: Object.fromEntries(entities.map(entity => [entity.id, entity.tile])),
     notes: Object.fromEntries(entities.map(entity => [entity.id, ""]))
@@ -59,6 +60,9 @@ function validChange(adventure, change) {
   if (field === "secretEntrances") {
     const secret = adventure.secrets.get(id);
     return Boolean(secret) && values.every(value => value === null || secret.endpoints.includes(value));
+  }
+  if (field === "characterStats") {
+    return validId(id) && values.every(value => value === null || validCharacterStats(value));
   }
   if (field === "markerEdits") {
     return validId(id) && !adventure.entities.get(id)?.fixed &&
@@ -311,8 +315,14 @@ export class Session {
         detach: pc => this.#detachPC(id, pc)
       });
     }
-    if (entity.type === "monster") return new Monster(id, this, monster => this.#completeRewardEvent(monster));
-    return ["pc", "npc"].includes(entity.type) ? new Character(id, this) : new Actor(id, this);
+    if (!isCharacter(entity)) return new Actor(id, this);
+    const recordStats = stats => {
+      this.#recordChange({ type: "character-stats", marker: id }, [this.#change("characterStats", stats, id)]);
+      return true;
+    };
+    return entity.type === "monster"
+      ? new Monster(id, this, recordStats, monster => this.#completeRewardEvent(monster))
+      : new Character(id, this, recordStats);
   }
 
   tile(id) {
@@ -453,6 +463,7 @@ export class Session {
     const changes = [changeMarkers, this.#change("positions", null, id), this.#change("notes", null, id)];
     changes.push(...this.rosterFor(id).flatMap(pc => this.#detachChanges(pc.id, id)));
     if (Object.hasOwn(this.#state.markerEdits, id)) changes.push(this.#change("markerEdits", null, id));
+    if (Object.hasOwn(this.#state.characterStats, id)) changes.push(this.#change("characterStats", null, id));
     if (Object.hasOwn(this.#state.trapResolutions, id)) changes.push(this.#change("trapResolutions", null, id));
     return changes;
   }
@@ -659,7 +670,7 @@ export class Session {
       if (!parties.has(id) && !entity.fixed && this.positionOf(id) !== entity.tile) {
         changes.push(this.#change("positions", entity.tile, id));
       }
-      for (const field of ["markerEdits", "trapResolutions"]) {
+      for (const field of ["markerEdits", "trapResolutions", "characterStats"]) {
         if (Object.hasOwn(this.#state[field], id)) changes.push(this.#change(field, null, id));
       }
     }
@@ -726,6 +737,7 @@ export class Session {
   #historyChanges(entry, direction) {
     const { type, marker } = entry.action;
     if (["edit-note", "edit-marker", "move-marker"].includes(type) && !this.marker(marker)) return undefined;
+    if (type === "character-stats" && !isCharacter(this.marker(marker))) return undefined;
 
     const additions = entry.changes.find(change => change.field === "addedMarkers");
     const membership = entry.changes.filter(change => change.field === "partyMembership" && change[direction] !== null);
@@ -758,6 +770,9 @@ export class Session {
 
   #resolvedMarker(entity) {
     const edited = this.#editedMarker(entity);
+    if (isCharacter(edited) && Object.hasOwn(this.#state.characterStats, edited.id)) {
+      return { ...edited, ...this.#state.characterStats[edited.id] };
+    }
     if (edited?.type !== "trap" || !Object.hasOwn(this.#state.trapResolutions, edited.id)) return edited;
     return { ...edited, trapState: this.#state.trapResolutions[edited.id] };
   }
@@ -768,6 +783,10 @@ export class Session {
     const { name, type, description, image } = details;
     const imageAlt = image === entity.image && (image || type === entity.type) ? entity.imageAlt : undefined;
     const base = { ...entity };
+    if (isCharacter(entity) && entity.hitPoints === undefined && entity.maxHitPoints === undefined) {
+      const { hitPoints, maxHitPoints } = characterStatsFor(entity);
+      if (maxHitPoints !== undefined) Object.assign(base, { hitPoints, maxHitPoints });
+    }
     if (details.eventFieldsEdited || type !== entity.type) {
       for (const key of Object.keys(eventFields(entity))) delete base[key];
     }
@@ -862,10 +881,12 @@ export class Session {
           }
         }
         occupiedIds.add(entity.id);
+        const { hitPoints, maxHitPoints, experiencePoints } = entity;
+        const stats = isCharacter(entity) && validCharacterStats(entity) ? { hitPoints, maxHitPoints, experiencePoints } : {};
         fresh.addedMarkers.push({
           id: entity.id, name: entity.name, type: entity.type, description: entity.description, image,
           ...(entity.useDefaultImage === true && image === null ? { useDefaultImage: true } : {}),
-          ...eventFields(entity), ...trapFields(entity)
+          ...eventFields(entity), ...trapFields(entity), ...stats
         });
       }
     }
@@ -883,6 +904,11 @@ export class Session {
       fresh.notes[id] = typeof saved.notes?.[id] === "string" ? saved.notes[id] : "";
       const resolution = saved.trapResolutions?.[id];
       if (resolution === "disarmed" || resolution === "sprung") fresh.trapResolutions[id] = resolution;
+      const stats = saved.characterStats?.[id];
+      if (stats && validCharacterStats(stats)) {
+        const { hitPoints, maxHitPoints, experiencePoints } = stats;
+        fresh.characterStats[id] = { hitPoints, maxHitPoints, experiencePoints };
+      }
       const edit = saved.markerEdits?.[id];
       if (!adventure.entities.get(id)?.fixed && validMarkerDetails(edit)) fresh.markerEdits[id] = edit;
     }

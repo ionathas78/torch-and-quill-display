@@ -484,3 +484,68 @@ test("monster defeat removes the actor and awards rewards exactly once", () => {
   assert.equal(session.awards.length, 1);
   assert.equal(monster.record, undefined);
 });
+
+test("character HP and XP are actor commands with independent, undoable fields", () => {
+  const session = freshSession();
+  const rat = session.actor("lantern-rat");
+  assert.deepEqual(rat.stats, { hitPoints: 4, maxHitPoints: 4, experiencePoints: 0 });
+  assert.equal(rat.damage(10), true);
+  assert.equal(rat.stats.hitPoints, 0);
+  assert.ok(session.marker(rat.id));
+  assert.equal(rat.damage(1), false);
+  assert.equal(rat.heal(10), true);
+  assert.equal(rat.stats.hitPoints, 4);
+  assert.equal(rat.setHitPoints(5), false);
+  assert.equal(rat.setHitPoints(3), true);
+  assert.equal(rat.setMaxHitPoints(8), true);
+  assert.equal(rat.stats.hitPoints, 3);
+  assert.equal(rat.setMaxHitPoints(2), true);
+  assert.equal(rat.stats.hitPoints, 2);
+  assert.equal(rat.addExperiencePoints(12), true);
+  assert.equal(rat.subtractExperiencePoints(20), true);
+  assert.equal(rat.stats.experiencePoints, 0);
+  assert.equal(rat.setExperiencePoints(-1), false);
+  assert.equal(rat.setExperiencePoints(16), true);
+  assert.equal(rat.addExperiencePoints(Number.MAX_SAFE_INTEGER), false);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  const reloadedRat = restored.actor(rat.id);
+  assert.deepEqual(reloadedRat.stats, { hitPoints: 2, maxHitPoints: 2, experiencePoints: 16 });
+  assert.equal(restored.undo(), true);
+  assert.equal(reloadedRat.stats.experiencePoints, 0);
+  assert.equal(restored.redo(), true);
+  assert.equal(reloadedRat.stats.experiencePoints, 16);
+});
+
+test("rolled and legacy PCs retain their health after storage, roster changes and marker edits", () => {
+  const session = freshSession();
+  const party = session.actor("party");
+  const pc = { id: "scout", type: "pc", name: "Scout", description: "", image: null,
+    hitPoints: 7, maxHitPoints: 9, experiencePoints: 8 };
+  const oldPC = { id: "old-scout", type: "pc", name: "Old Scout", image: null,
+    description: "Human Fighter 1 (AD&D 2e)\nHit points · 10\nAC · 7" };
+  assert.equal(party.addMember(pc), true);
+  assert.equal(party.addMember(oldPC), true);
+  const restored = new Session(adventure, url, () => session.serialize());
+  for (const id of [pc.id, oldPC.id]) assert.equal(restored.actor("party").detachMember(id), true);
+  assert.deepEqual(restored.actor(pc.id).stats, { hitPoints: 7, maxHitPoints: 9, experiencePoints: 8 });
+  assert.deepEqual(restored.actor(oldPC.id).stats, { hitPoints: 10, maxHitPoints: 10, experiencePoints: 0 });
+  assert.equal(restored.editMarker(oldPC.id, { ...oldPC, description: "Keeps watch." }), true);
+  assert.equal(restored.actor(oldPC.id).stats.hitPoints, 10);
+  assert.equal(restored.actor(oldPC.id).damage(3), true);
+  assert.equal(restored.actor(oldPC.id).stats.hitPoints, 7);
+});
+
+test("untracked characters can start tracking HP and XP independently", () => {
+  const session = freshSession();
+  const npc = { id: "guide", type: "npc", name: "Guide", description: "", image: null };
+  assert.equal(session.addMarker(npc, "entry"), true);
+  const guide = session.actor(npc.id);
+  assert.equal(guide.damage(1), false);
+  assert.equal(guide.setExperiencePoints(5), true);
+  assert.equal(guide.setMaxHitPoints(6), true);
+  assert.deepEqual(guide.stats, { hitPoints: 6, maxHitPoints: 6, experiencePoints: 5 });
+  assert.equal(session.undo(), true);
+  assert.deepEqual(guide.stats, { hitPoints: undefined, maxHitPoints: undefined, experiencePoints: 5 });
+  assert.equal(session.actor("party").stats, undefined);
+});

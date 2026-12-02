@@ -1,3 +1,4 @@
+import { isCharacter, validCharacterStats } from "./actor.js";
 import { readConnections } from "./connection.js";
 import { eventFields, validEventFields } from "./event-data.js";
 
@@ -359,7 +360,7 @@ export function readAdventure(data, url) {
     if (!namedRecord(entity) || entities.has(entity.id) ||
         typeof entity.description !== "string" || !Object.hasOwn(marker, entity.type) ||
         !tiles.has(entity.tile) || (entity.image != null && typeof entity.image !== "string") ||
-        !validImageChoice(entity) || !validEventFields(entity) ||
+        !validImageChoice(entity) || !validEventFields(entity) || (isCharacter(entity) && !validCharacterStats(entity)) ||
         (entity.fixed !== undefined && typeof entity.fixed !== "boolean") ||
         (entity.gmNotes !== undefined && typeof entity.gmNotes !== "string") || !validTrapFields(entity)) {
       throw new Error("Invalid map entity or unknown starting tile.");
@@ -435,6 +436,7 @@ export function markerPortrait(entity, defaults) {
 
 export function validMarkerDetails(details) {
   return details && typeof details.name === "string" && details.name.trim() &&
-    Object.hasOwn(marker, details.type) && typeof details.description === "string" && validTrapFields(details) && validImageChoice(details) && validEventFields(details) &&
+    Object.hasOwn(marker, details.type) && typeof details.description === "string" && validTrapFields(details) &&
+    validImageChoice(details) && validEventFields(details) && (!isCharacter(details) || validCharacterStats(details)) &&
     (details.image === null || (typeof details.image === "string" && /^https?:[/][/]/i.test(details.image)));
 }

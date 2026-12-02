@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=see-through">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=connector-endpoints","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=connector-endpoints","./actor.js":"./actor.js?v=actor-commands"}}</script>
-<script type="module" src="./engine.js?v=actor-commands"></script>
+<link rel="stylesheet" href="./style.css?v=character-stats">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=connector-endpoints","./actor.js":"./actor.js?v=character-stats"}}</script>
+<script type="module" src="./engine.js?v=character-stats"></script>
 </head>
 <body>
 <header class="masthead">
@@ -96,6 +96,52 @@
         <img id="portrait" hidden alt="">
         <p id="marker-category" class="hint" hidden></p>
         <p id="description"></p>
+        <section id="character-stats" aria-label="Character stats" hidden>
+          <fieldset>
+            <legend>Hit Points</legend>
+            <form data-character-action>
+              <label for="character-max-hp">Maximum HP</label>
+              <div class="load-controls">
+                <input id="character-max-hp" type="number" min="1" step="1" required>
+                <button type="submit" value="setMaxHitPoints">Set max HP</button>
+              </div>
+            </form>
+            <form data-character-action>
+              <label for="character-current-hp">Current HP</label>
+              <div class="load-controls">
+                <input id="character-current-hp" type="number" min="0" step="1" required>
+                <button id="character-set-hp" type="submit" value="setHitPoints">Set HP</button>
+              </div>
+            </form>
+            <form data-character-action data-adjustment>
+              <label for="character-hp-amount">HP amount</label>
+              <input id="character-hp-amount" type="number" min="1" step="1" required>
+              <div class="tools">
+                <button id="character-damage" type="submit" value="damage">Damage</button>
+                <button id="character-heal" type="submit" value="heal">Heal</button>
+              </div>
+            </form>
+          </fieldset>
+          <fieldset>
+            <legend>Experience Points</legend>
+            <form data-character-action>
+              <label for="character-current-xp">Current XP</label>
+              <div class="load-controls">
+                <input id="character-current-xp" type="number" min="0" step="1" required>
+                <button type="submit" value="setExperiencePoints">Set XP</button>
+              </div>
+            </form>
+            <form data-character-action data-adjustment>
+              <label for="character-xp-amount">XP amount</label>
+              <input id="character-xp-amount" type="number" min="1" step="1" required>
+              <div class="tools">
+                <button type="submit" value="addExperiencePoints">Add XP</button>
+                <button type="submit" value="subtractExperiencePoints">Subtract XP</button>
+              </div>
+            </form>
+          </fieldset>
+          <p id="character-stat-feedback" role="status"></p>
+        </section>
         <dl id="trap-details" hidden>
           <div><dt>Trap state</dt><dd id="inspected-trap-state"></dd></div>
           <div id="inspected-trigger-row"><dt>Trigger</dt><dd id="inspected-trap-trigger"></dd></div>

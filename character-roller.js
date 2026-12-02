@@ -331,24 +331,26 @@ export class CharacterRoller {
     if (gear.ranged !== null) attacks.push(`${gear.ranged} ranged`);
     const stats = [
       sheet,
-      `Hit points · ${hitPoints.total}`,
       gear.shield ? `AC · ${gear.ac} with shield, ${gear.ac + 1} without` : `AC · ${gear.ac}`,
       `THAC0 · ${gear.thac0} base / ${attacks.join(" / ")} with ${gear.weaponName}`
     ];
     if (daily.length) stats.push(`Spells per day · ${daily.join(" + ")}`);
     if (spellbook) stats.push(`Starting spellbook · ${spellbook.spells.join(", ")}`);
-    review.description = [`${race} ${chosenClass} 1 (AD&D 2e)`, ...equipment, ...stats].join("\n");
+    const description = [`${race} ${chosenClass} 1 (AD&D 2e)`, ...equipment, ...stats];
+    review.description = description.join("\n");
 
     const ui = this.#ui;
     ui["character-sheet-title"].textContent = name;
-    ui["character-sheet"].textContent = review.description;
+    ui["character-sheet"].textContent = [...description, `Hit points · ${hitPoints.total}`].join("\n");
     ui["character-review-feedback"].textContent = "";
   }
 
   #join() {
     if (!this.#review || this.#ui["character-review"].hidden) return;
-    const { name, description, image } = this.#review;
-    if (!this.#onJoin(this.#partyId, { name, description, image })) {
+    const { name, description, image, hitPoints } = this.#review;
+    if (!this.#onJoin(this.#partyId, {
+      name, description, image, hitPoints: hitPoints.total, maxHitPoints: hitPoints.total, experiencePoints: 0
+    })) {
       this.#ui["character-review-feedback"].textContent = "This Party token is unavailable.";
       return;
     }

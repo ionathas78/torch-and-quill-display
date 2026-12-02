@@ -2,12 +2,12 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=actor-commands";
+import { Session } from "./session.js?v=character-stats";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=show-hide";
 import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=connector-endpoints";
+import { Inspector } from "./inspector.js?v=character-stats";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -74,6 +74,13 @@ const inspector = new Inspector(ui.inspector, {
     const entity = session.marker(selectedId);
     if (entity && !entity.fixed) markerEditor.open(session.positionOf(entity.id), entity);
   },
+  onCharacterAction(action, amount) {
+    const actor = !playerView && session.actor(selectedId);
+    if (!actor?.stats || !actor[action]?.(amount)) return false;
+    updateInspector();
+    saveState("Character stats saved");
+    return true;
+  },
   onNoteInput(note) {
     if (session.editNote(selectedId, note)) saveState();
   },
@@ -87,7 +94,7 @@ ui["character-roller"].addEventListener("close", updateInspector);
 
 async function getCharacterRoller() {
   if (characterRoller) return characterRoller;
-  const { CharacterRoller } = await import("./character-roller.js?v=character-review");
+  const { CharacterRoller } = await import("./character-roller.js?v=character-stats");
   return characterRoller ??= new CharacterRoller(ui["character-roller"], {
     onRolls(logs, message) {
       for (const { label, result } of logs) session.logRoll(label, result);
@@ -211,6 +218,7 @@ function updateInspector() {
     traps: showTileMarkers ? session.trapsAt(tile.id, entities) : [],
     adventureNotes: playerView ? [] : [explored ? tile : undefined, entity].filter(record => record?.gmNotes?.trim()),
     note: entity ? session.noteFor(entity.id) : "",
+    characterStats: entity ? session.actor(entity.id)?.stats : undefined,
     portrait: markerPortrait(entity, adventure.markerImages)
   });
 }

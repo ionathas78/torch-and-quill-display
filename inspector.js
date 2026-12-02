@@ -1,3 +1,4 @@
+import { characterDescription } from "./actor.js";
 import { connectionStateLabel, isPassableConnectionState } from "./connection.js";
 import { isEgressMarker, marker, trapFields, trapStates } from "./adventure.js";
 
@@ -19,9 +20,10 @@ function showInspectorImage(element, image, alt) {
 export class Inspector {
   #ui;
   #onInspect;
+  #characterId;
 
   constructor(element, { onInspect, onSelect, onEdit, onNoteInput, onNoteBlur,
-    onSelectConnector, onSaveConnectorTrap, onConnectorTrapState }) {
+    onSelectConnector, onSaveConnectorTrap, onConnectorTrapState, onCharacterAction }) {
     this.#onInspect = onInspect;
     const ui = Object.fromEntries(
       [...element.querySelectorAll("[id]")].map(field => [field.id, field])
@@ -42,6 +44,17 @@ export class Inspector {
     }
     ui["connector-trap-remove"].addEventListener("click", () => onSaveConnectorTrap(null));
     ui["edit-marker"].addEventListener("click", onEdit);
+    for (const form of ui["character-stats"].querySelectorAll("form[data-character-action]")) {
+      const input = form.querySelector("input");
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        const action = event.submitter?.value;
+        if (!action || !input.reportValidity()) return;
+        const changed = onCharacterAction(action, input.valueAsNumber);
+        ui["character-stat-feedback"].textContent = changed ? "" : "No change to record.";
+        if (changed && form.hasAttribute("data-adjustment")) input.value = "";
+      });
+    }
     ui.notes.addEventListener("blur", onNoteBlur);
     ui.notes.addEventListener("input", () => onNoteInput(ui.notes.value));
     for (const image of [ui.portrait, ui["location-art"]]) {
@@ -54,7 +67,7 @@ export class Inspector {
     this.#ui["detail-title"].focus();
   }
 
-  render({ tile, fog, sighted, locationActions, connectorActions, exits, connectors, connector, connectorTrap, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
+  render({ tile, fog, sighted, locationActions, connectorActions, exits, connectors, connector, connectorTrap, entity, entities, occupants, traps, adventureNotes, note, portrait, characterStats }) {
     this.#ui["location-actions"].hidden = !locationActions;
     this.#ui["connector-actions"].hidden = !connectorActions;
     this.#renderLocation(tile, fog, sighted, occupants);
@@ -65,6 +78,7 @@ export class Inspector {
     this.#renderTrapDetails(entity);
     this.#renderOccupants(occupants);
     this.#renderMarker(entity, entities, note, portrait);
+    this.#renderCharacterStats(entity?.id, characterStats);
   }
 
   #renderLocation(tile, fog, sighted, occupants) {
@@ -131,7 +145,7 @@ export class Inspector {
       item.append(button);
       if (entity.description) {
         const description = document.createElement("p");
-        description.textContent = entity.description;
+        description.textContent = characterDescription(entity);
         item.append(description);
       }
       list.append(item);
@@ -188,8 +202,29 @@ export class Inspector {
     ui["edit-marker"].hidden = !entity || Boolean(entity.fixed);
     ui.notes.disabled = !entity;
     ui.entity.value = entity?.id ?? "";
-    ui.description.textContent = entity?.description ?? "";
+    ui.description.textContent = characterDescription(entity);
     ui.notes.value = note;
     showInspectorImage(ui.portrait, portrait.image, portrait.imageAlt);
   }
+
+  #renderCharacterStats(id, stats) {
+    const ui = this.#ui;
+    ui["character-stats"].hidden = !stats;
+    if (this.#characterId !== id) {
+      this.#characterId = id;
+      ui["character-hp-amount"].value = "";
+      ui["character-xp-amount"].value = "";
+    }
+    ui["character-stat-feedback"].textContent = "";
+    if (!stats) return;
+    const hasHP = stats.maxHitPoints !== undefined;
+    ui["character-max-hp"].value = stats.maxHitPoints ?? "";
+    ui["character-current-hp"].value = stats.hitPoints ?? "";
+    ui["character-current-hp"].max = stats.maxHitPoints ?? "";
+    for (const id of ["character-current-hp", "character-set-hp", "character-hp-amount", "character-damage", "character-heal"]) {
+      ui[id].disabled = !hasHP;
+    }
+    ui["character-current-xp"].value = stats.experiencePoints;
+  }
+
 }

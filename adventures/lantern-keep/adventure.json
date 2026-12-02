@@ -124,6 +124,7 @@
       "type": "monster",
       "tile": "west-room",
       "description": "A large brown rat nests among the remains of the guardroom benches.",
+      "maxHitPoints": 4,
       "image": "./lantern-rat.webp",
       "imageAlt": "A shaggy brown rat watches from the shadows of a stone guardroom."
     },
@@ -157,6 +158,7 @@
       "type": "monster",
       "tile": "store",
       "description": "Several lantern rats rustle among the grain sacks.",
+      "maxHitPoints": 12,
       "loot": "A bent brass tally token among the sacks.",
       "next": "cellar-quiet",
       "gmNotes": "The rats are feeding. A handful of food tossed toward the stairs can draw them away from the barrel rack.",

@@ -1,3 +1,37 @@
+export function isCharacter(record) {
+  return ["pc", "npc", "monster"].includes(record?.type);
+}
+
+function wholeNumber(value, minimum = 0) {
+  return Number.isSafeInteger(value) && value >= minimum;
+}
+
+export function validCharacterStats(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const { hitPoints, maxHitPoints, experiencePoints } = value;
+  return (hitPoints === undefined || wholeNumber(hitPoints)) &&
+    (maxHitPoints === undefined || wholeNumber(maxHitPoints, 1)) &&
+    (hitPoints === undefined || maxHitPoints === undefined || hitPoints <= maxHitPoints) &&
+    (experiencePoints === undefined || wholeNumber(experiencePoints));
+}
+
+const rolledSheet = /^.*\(AD&D 2e\)\r?\n/;
+const legacyHealth = /^Hit points · (\d+)\r?$/m;
+
+export function characterDescription(record) {
+  const description = record?.description ?? "";
+  return isCharacter(record) && rolledSheet.test(description)
+    ? description.replace(/^Hit points · \d+\r?\n?/m, "") : description;
+}
+
+export function characterStatsFor(record) {
+  const { hitPoints, maxHitPoints, experiencePoints = 0, description } = record;
+  const legacy = rolledSheet.test(description ?? "") ? Number(legacyHealth.exec(description)?.[1]) : NaN;
+  const maximum = maxHitPoints ?? (hitPoints !== undefined ? Math.max(hitPoints, 1) :
+    wholeNumber(legacy, 1) ? legacy : undefined);
+  return { hitPoints: hitPoints ?? maximum, maxHitPoints: maximum, experiencePoints };
+}
+
 export class Actor {
   #session;
 
@@ -75,6 +109,58 @@ export class Party extends Actor {
 }
 
 export class Character extends Actor {
+  #recordStats;
+
+  constructor(id, session, recordStats) {
+    super(id, session);
+    this.#recordStats = recordStats;
+  }
+
+  get stats() {
+    const record = this.record;
+    return isCharacter(record) ? characterStatsFor(record) : undefined;
+  }
+
+  setHitPoints(hitPoints) {
+    const stats = this.stats;
+    return wholeNumber(hitPoints) && hitPoints <= stats?.maxHitPoints &&
+      this.#updateStats(stats, { hitPoints });
+  }
+
+  setMaxHitPoints(maxHitPoints) {
+    const stats = this.stats;
+    return Boolean(stats && wholeNumber(maxHitPoints, 1) && this.#updateStats(stats, {
+      maxHitPoints, hitPoints: Math.min(stats.hitPoints ?? maxHitPoints, maxHitPoints)
+    }));
+  }
+
+  damage(amount) {
+    return wholeNumber(amount, 1) && this.setHitPoints(Math.max(0, this.stats?.hitPoints - amount));
+  }
+
+  heal(amount) {
+    const stats = this.stats;
+    return wholeNumber(amount, 1) && this.setHitPoints(Math.min(stats?.maxHitPoints, stats?.hitPoints + amount));
+  }
+
+  setExperiencePoints(experiencePoints) {
+    const stats = this.stats;
+    return Boolean(stats && wholeNumber(experiencePoints) && this.#updateStats(stats, { experiencePoints }));
+  }
+
+  addExperiencePoints(amount) {
+    return wholeNumber(amount, 1) && this.setExperiencePoints(this.stats?.experiencePoints + amount);
+  }
+
+  subtractExperiencePoints(amount) {
+    return wholeNumber(amount, 1) && this.setExperiencePoints(Math.max(0, this.stats?.experiencePoints - amount));
+  }
+
+  #updateStats(stats, changes) {
+    return Object.entries(changes).some(([key, value]) => stats[key] !== value) &&
+      this.#recordStats({ ...stats, ...changes });
+  }
+
   get travelsWithParty() {
     return this.record?.type === "pc";
   }
@@ -83,8 +169,8 @@ export class Character extends Actor {
 export class Monster extends Character {
   #complete;
 
-  constructor(id, session, complete) {
-    super(id, session);
+  constructor(id, session, recordStats, complete) {
+    super(id, session, recordStats);
     this.#complete = complete;
   }
 
