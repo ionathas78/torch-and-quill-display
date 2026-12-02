@@ -1,4 +1,4 @@
-import { committedEvents } from "./session-events.js?v=event-audit";
+import { committedEvents } from "./session-events.js?v=command-boundary";
 import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
 import { validConnectionTrap } from "./connection.js";
@@ -115,6 +115,9 @@ export class Session {
   #lastHistoryStep;
   #lastLocationEvents = [];
   #tiles = new Map();
+  #publishingEvents = false;
+  #pendingHistorySteps = [];
+  #flushingHistorySteps = false;
   events = new EventTarget();
   combatEvents = this.events;
 
@@ -124,17 +127,35 @@ export class Session {
     this.#state = this.#restoreState(manifestURL, readSave);
     this.#syncTileVisibility();
     this.initiative = new InitiativeTracker(() => this.#state.initiative, () => this.#initiativeCombatants(),
-      (next, rolls = []) => {
+      (next, { rolls, events }) => {
         const rollEvents = rolls.map(({ label, result }) => this.#storeRoll(label, result));
-        this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)]);
-        this.#emitEvents(rollEvents);
+        this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)], [], [...rollEvents, ...events]);
         return true;
-      }, events => this.#emitEvents(events));
+      });
   }
 
   #emitEvents(events) {
-    for (const { type, ...detail } of events) {
-      this.events.dispatchEvent(new CustomEvent(type, { detail: structuredClone(detail) }));
+    if (!events.length) return;
+    const wasPublishing = this.#publishingEvents;
+    this.#publishingEvents = true;
+    try {
+      for (const { type, ...detail } of events) {
+        this.events.dispatchEvent(new CustomEvent(type, { detail: structuredClone(detail) }));
+      }
+    } finally {
+      this.#publishingEvents = wasPublishing;
+    }
+    if (!wasPublishing) this.#flushHistorySteps();
+  }
+
+  #flushHistorySteps() {
+    // A history notification can itself queue another step. Drain from the outer loop.
+    if (this.#flushingHistorySteps) return;
+    this.#flushingHistorySteps = true;
+    try {
+      while (this.#pendingHistorySteps.length) this.#stepHistory(this.#pendingHistorySteps.shift());
+    } finally {
+      this.#flushingHistorySteps = false;
     }
   }
 
@@ -348,8 +369,8 @@ export class Session {
   #characterActor(entity, readRecord) {
     const { id } = entity;
     const recordStats = (stats, event) => {
-      this.#recordChange({ type: "character-stats", marker: id }, [this.#change("characterStats", stats, id)]);
-      if (event) this.#emitEvents([{ ...event, name: entity.name }]);
+      this.#recordChange({ type: "character-stats", marker: id }, [this.#change("characterStats", stats, id)],
+        [], event ? [{ ...event, name: entity.name }] : []);
       return true;
     };
     return entity.type === "monster"
@@ -405,9 +426,7 @@ export class Session {
     if (!isCharacter(entity) || !this.isExplored(tile)) return false;
     const before = this.#state.initiative;
     const after = this.initiative.withCombatant(entity.id, tile);
-    if (!this.#addMarker(entity, tile, undefined, after)) return false;
-    this.#emitEvents(this.initiative.addedEvents(before, after));
-    return true;
+    return this.#addMarker(entity, tile, undefined, after, this.initiative.addedEvents(before, after));
   }
 
   moveMarker(id, destination) {
@@ -453,7 +472,7 @@ export class Session {
     return Boolean(location && this.actor(partyId)?.addMember?.(entity, location));
   }
 
-  #addMarker(entity, tile, partyId, initiative) {
+  #addMarker(entity, tile, partyId, initiative, events = []) {
     if (!this.#adventure.tiles.has(tile) || !namedRecord(entity) || !markerTypes.includes(entity.type) ||
         !validMarkerDetails(entity) || this.#adventure.entities.has(entity.id) ||
         this.#state.addedMarkers.some(item => item.id === entity.id)) return false;
@@ -466,7 +485,7 @@ export class Session {
       changes.push(this.#change("partyMembership", partyId, entity.id));
     }
     if (initiative) changes.push(this.#change("initiative", initiative));
-    this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, changes);
+    this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, changes, [], events);
     return true;
   }
 
@@ -543,7 +562,8 @@ export class Session {
   removeMarker(id) {
     const entity = this.marker(id);
     if (!entity || entity.fixed) return false;
-    this.#recordChange({ type: "remove-marker", marker: id, tile: this.positionOf(id) }, this.#removalChanges(id));
+    const action = { type: "remove-marker", marker: id, tile: this.positionOf(id) };
+    this.#commitMarkerRemoval(action, this.#removalChanges(id), [id]);
     return true;
   }
 
@@ -560,8 +580,15 @@ export class Session {
       const award = { name: entity.name, loot: entity.loot ?? "", xp: entity.xp };
       changes.push(this.#change("awards", [...this.#state.awards, award]));
     }
-    this.#recordChange({ type: "complete-event", marker: id, category: entity.type, tile: this.positionOf(id) }, changes);
+    this.#commitMarkerRemoval({ type: "complete-event", marker: id, category: entity.type, tile: this.positionOf(id) },
+      changes, [id]);
     return true;
+  }
+
+  #commitMarkerRemoval(action, changes, ids) {
+    const plan = this.initiative.planUnavailable(ids, action.type);
+    if (plan) changes.push(this.#change("initiative", plan.state));
+    this.#recordChange(action, changes, [], plan?.events);
   }
 
   beginOpening() {
@@ -737,8 +764,7 @@ export class Session {
     }
     if (!changes.length) return false;
     const events = this.initiative.endEvents("restart");
-    this.#recordChange({ type: "restart-adventure" }, changes);
-    this.#emitEvents(events);
+    this.#recordChange({ type: "restart-adventure" }, changes, [], events);
     return true;
   }
 
@@ -747,10 +773,10 @@ export class Session {
     if (!movable.length) return false;
     const roster = movable.flatMap(entity => this.rosterFor(entity.id));
     const removed = [...this.#state.removedMarkers, ...movable.map(entity => entity.id), ...roster.map(pc => pc.id)];
-    this.#recordChange({ type: "clear-markers" }, [
+    this.#commitMarkerRemoval({ type: "clear-markers" }, [
       this.#change("removedMarkers", removed),
       ...roster.map(pc => this.#change("partyMembership", null, pc.id))
-    ]);
+    ], [...movable, ...roster].map(({ id }) => id));
     return true;
   }
 
@@ -770,6 +796,10 @@ export class Session {
   }
 
   #stepHistory(step) {
+    if (this.#publishingEvents) {
+      this.#pendingHistorySteps.push(step);
+      return false;
+    }
     this.#lastLocationEvents = [];
     const undoing = step < 0;
     const direction = undoing ? "before" : "after";
@@ -1063,12 +1093,12 @@ export class Session {
     }
   }
 
-  #recordChange(action, changes, locationEvents = []) {
+  #recordChange(action, changes, locationEvents = [], events = []) {
     this.#lastLocationEvents = locationEvents;
     this.#editingNote = action.type === "edit-note" ? action.marker : undefined;
     this.#changeLog.splice(this.#cursor, this.#changeLog.length - this.#cursor, { action, changes });
     this.#applyChanges(changes, "after");
     this.#cursor += 1;
-    this.#emitEvents(committedEvents(action, changes, locationEvents));
+    this.#emitEvents([...committedEvents(action, changes, locationEvents), ...events]);
   }
 }

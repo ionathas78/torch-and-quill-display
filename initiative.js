@@ -40,13 +40,11 @@ export class InitiativeTracker {
   #read;
   #combatants;
   #commit;
-  #emit;
 
-  constructor(read, combatants, commit, emit) {
+  constructor(read, combatants, commit) {
     this.#read = read;
     this.#combatants = combatants;
     this.#commit = commit;
-    this.#emit = emit;
   }
 
   #state() {
@@ -56,13 +54,11 @@ export class InitiativeTracker {
   }
 
   #save(next, { rolls = [], events = [] } = {}) {
-    if (!this.#commit(next, rolls)) return false;
-    this.#emit(events);
-    return true;
+    return this.#commit(next, { rolls, events });
   }
 
-  #turnEvent(type, state, reason) {
-    const row = this.#turns(state).find(row => row.ids.includes(state.activeId));
+  #turnEvent(type, state, reason, rows = this.#turns(state)) {
+    const row = rows.find(row => row.ids.includes(state.activeId));
     return row ? { type, actorIds: [...row.ids], turnId: row.id, round: state.round, turn: state.turn, reason } : undefined;
   }
 
@@ -334,19 +330,62 @@ export class InitiativeTracker {
   }
 
   remove(id) {
+    const row = this.#turns(this.#state()).find(row => row.id === id);
+    const plan = row && this.#planRemoval(row.ids, "remove", this.#combatants(), row.shared ? [row.id] : []);
+    return Boolean(plan && this.#save(plan.state, { events: plan.events }));
+  }
+
+  planUnavailable(ids, reason) {
+    const unavailable = new Set(ids);
+    const remaining = new Map([...this.#combatants()].filter(([id]) => !unavailable.has(id))
+      .map(([id, actor]) => [id, unavailable.has(actor.party) ? { ...actor, party: undefined } : actor]));
+    return this.#planRemoval(ids, reason, remaining, ids);
+  }
+
+  #planRemoval(ids, reason, combatants, droppedTotals) {
     const state = this.#state();
-    const row = this.#turns(state).find(row => row.id === id);
-    if (!row) return false;
-    const entries = state.entries.filter(entry => !row.ids.includes(entry.id));
-    const next = this.#neighbor(row.id, 1).entry;
-    const activeId = row.ids.includes(state.activeId)
-      ? next?.ids.find(id => !row.ids.includes(id)) ?? null : state.activeId;
+    const removed = new Set(ids);
+    const droppedRows = new Set([...ids, ...droppedTotals]);
+    const entries = state.entries.filter(entry => !removed.has(entry.id));
     const partyTotals = { ...state.partyTotals };
-    if (row.shared) delete partyTotals[row.id];
-    const conditions = state.conditions.filter(condition => !row.ids.includes(condition.actorId));
-    const updated = { ...state, entries, activeId, partyTotals, conditions };
-    if (!entries.length && state.tile === null) return this.#save(updated, { events: this.endEvents("rosterEmpty") });
-    return activeId === state.activeId ? this.#save(updated) : this.#changeTurn(state, updated, "remove");
+    for (const id of droppedTotals) delete partyTotals[id];
+    const oldRows = this.#turns(state);
+    if (entries.length === state.entries.length && Object.keys(partyTotals).length === Object.keys(state.partyTotals).length &&
+        !oldRows.some(row => droppedRows.has(row.id))) {
+      return undefined;
+    }
+
+    const conditions = state.conditions.filter(condition => !removed.has(condition.actorId));
+    const keepOrder = orders => Object.fromEntries(Object.entries(orders)
+      .map(([mode, order]) => [mode, order.filter(id => !droppedRows.has(id))]).filter(([, order]) => order.length));
+    let updated = { ...state, entries, partyTotals, conditions,
+      manualOrder: keepOrder(state.manualOrder), manuallyPicked: keepOrder(state.manuallyPicked) };
+    if (!entries.length && state.tile === null) return { state: { ...updated, activeId: null }, events: this.endEvents("rosterEmpty") };
+
+    const active = oldRows.find(row => row.ids.includes(state.activeId));
+    const nextRows = this.#turns(updated, combatants);
+    const sameTurn = active && nextRows.find(row => row.id === active.id && row.ready && combatants.has(row.id));
+    if (sameTurn) {
+      const activeId = sameTurn.ids.includes(state.activeId) ? state.activeId : sameTurn.ids[0];
+      return { state: { ...updated, activeId }, events: [] };
+    }
+    if (!active) return { state: { ...updated, activeId: null }, events: [] };
+
+    const activeIndex = oldRows.indexOf(active);
+    const rotated = [...oldRows.slice(activeIndex + 1), ...oldRows.slice(0, activeIndex)];
+    const eligible = nextRows.filter(row => row.ready && combatants.has(row.id));
+    const successor = rotated.map(row => eligible.find(next => next.id === row.id)).find(Boolean) ?? eligible[0];
+    const end = this.#turnEvent("turnEnd", state, reason, oldRows);
+    const events = [{ ...end, completed: false }];
+    updated = { ...updated, activeId: successor?.ids[0] ?? null };
+    if (successor) {
+      const turn = state.furthestTurn + 1;
+      if (Number.isSafeInteger(turn)) updated = { ...updated, turn, furthestTurn: turn };
+      const begin = this.#turnEvent("turnBegin", updated, reason, nextRows);
+      events.push({ ...begin, review: false });
+      updated = this.#remindAtTurnStart(updated, begin, events);
+    }
+    return { state: updated, events };
   }
 
   #setRow(state, row, total) {

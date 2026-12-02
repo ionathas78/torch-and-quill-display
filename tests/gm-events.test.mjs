@@ -620,26 +620,42 @@ test("initiative lets the GM set totals, change rules, and remove an active comb
   assert.equal(tracker.view.activeId, "guard");
 });
 
-test("initiative skips a defeated monster and Undo restores its place", () => {
+test("defeat commits rewards and the initiative handoff together for Undo and Redo", () => {
   const session = freshSession();
   const tracker = session.initiative;
-  session.tile("west-room").reveal();
-  const rat = session.actor("lantern-rat");
-  assert.equal(tracker.add(rat.id), true);
-  assert.equal(tracker.setTotal(rat.id, 20), true);
+  const rat = { id: "rat", name: "Rat", type: "monster", description: "", image: null, xp: 10 };
+  session.addMarker(rat, "entry");
+  tracker.add(rat.id);
+  tracker.setTotal(rat.id, 20);
   session.addMarker({ id: "scout", type: "pc", name: "Scout", description: "", image: null }, "entry");
   tracker.add("scout");
   tracker.setTotal("scout", 10);
   tracker.takeTurn(rat.id);
-  assert.equal(rat.defeat(), true);
+  const notices = [];
+  for (const type of ["combatRosterChanged", "monsterDefeated", "rewardGranted", "turnEnd", "turnBegin"]) {
+    session.events.addEventListener(type, ({ detail }) => notices.push([type, detail, tracker.view.activeId]));
+  }
+  assert.equal(session.actor(rat.id).defeat(), true);
   assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["scout"]);
-  assert.equal(tracker.next(), true);
   assert.equal(tracker.view.activeId, "scout");
   assert.equal(tracker.view.round, 1);
-  assert.equal(session.undo(), true);
-  assert.equal(session.undo(), true);
-  assert.deepEqual(tracker.view.rows.map(({ id }) => id), [rat.id, "scout"]);
-  assert.equal(tracker.view.activeId, rat.id);
+  assert.equal(session.awards.at(-1).xp, 10);
+  assert.deepEqual(notices.map(([type]) => type), [
+    "combatRosterChanged", "monsterDefeated", "rewardGranted", "turnEnd", "turnBegin"
+  ]);
+  assert.ok(notices.every(([, , active]) => active === "scout"));
+  assert.deepEqual(notices[0][1].removed, [rat.id]);
+  assert.equal(notices[3][1].completed, false);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.ok(restored.actor(rat.id));
+  assert.deepEqual(restored.awards, []);
+  assert.deepEqual(restored.initiative.view.rows.map(({ id }) => id), [rat.id, "scout"]);
+  assert.equal(restored.initiative.view.activeId, rat.id);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.actor(rat.id), undefined);
+  assert.equal(restored.initiative.view.activeId, "scout");
 });
 
 test("location and actor commands start a new tracker with only their intended combatants", () => {
@@ -1254,4 +1270,41 @@ test("combat round events distinguish finishing, reviewing, and ending combat", 
     ["turnEnd", 1, false], ["turnBegin", 2, true],
     ["turnEnd", 2, false]
   ]);
+});
+
+test("Undo and Redo requested by listeners wait for the full command event batch", () => {
+  const session = freshSession();
+  session.tile("entry").startCombat();
+  session.initiative.setTotal("party", 15);
+  const seen = [];
+  session.events.addEventListener("initiativeChanged", () => {
+    seen.push(["initiativeChanged", session.initiative.view.activeId]);
+    session.undo();
+  });
+  session.events.addEventListener("turnBegin", ({ detail }) => {
+    seen.push(["turnBegin", detail.turnId, session.initiative.view.activeId]);
+  });
+  session.events.addEventListener("historyStepped", ({ detail }) => {
+    seen.push([detail.direction, session.initiative.view.activeId]);
+    if (detail.direction === "undo") session.redo();
+  });
+  assert.equal(session.initiative.next(), true);
+  assert.deepEqual(seen, [
+    ["initiativeChanged", "party"], ["turnBegin", "party", "party"], ["undo", null], ["redo", "party"]
+  ]);
+});
+
+test("removing the last actor clears its active turn in the marker removal entry", () => {
+  const session = freshSession();
+  const actor = { id: "opponent", name: "Opponent", type: "npc", description: "", image: null };
+  session.addMarker(actor, "entry");
+  session.actor(actor.id).startCombat();
+  session.initiative.setTotal(actor.id, 12);
+  session.initiative.next();
+  assert.equal(session.removeMarker(actor.id), true);
+  assert.equal(session.initiative.view.activeId, null);
+  assert.deepEqual(session.initiative.view.rows, []);
+  assert.equal(session.undo(), true);
+  assert.ok(session.actor(actor.id));
+  assert.equal(session.initiative.view.activeId, actor.id);
 });

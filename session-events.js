@@ -24,8 +24,7 @@ const actionEvents = {
   "reset-notes": "notesReset",
   "restore-fog": "fogRestored",
   "clear-markers": "markersCleared",
-  "restart-adventure": "adventureRestarted",
-  initiative: "initiativeChanged"
+  "restart-adventure": "adventureRestarted"
 };
 
 export function committedEvents(action, changes, locationEvents) {
@@ -51,6 +50,7 @@ export function committedEvents(action, changes, locationEvents) {
     const added = [...after].filter(id => !before.has(id));
     const removed = [...before].filter(id => !after.has(id));
     if (added.length || removed.length) emit("combatRosterChanged", { added, removed });
+    emit("initiativeChanged");
   }
   const state = change(stateFields[action.type]);
   const eventType = actionEvents[action.type];
