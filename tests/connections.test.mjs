@@ -164,3 +164,45 @@ test("sight does not disclose an undiscovered secret connection or extend past t
   assert.equal(session.isExplored("secret"), false);
   assert.equal(session.sightedTiles().has("passage"), false);
 });
+
+test("a connector trap is shared, persists, and warns once when a group crosses", () => {
+  const session = makeSession();
+  session.changeConnection("hall", "vault", "closed");
+  session.changeConnection("hall", "vault", "open");
+  session.addMarker({ id: "scout", type: "pc", name: "Scout", description: "", image: null }, "hall");
+  assert.equal(session.setConnectionTrap("hall", "vault", { name: "Tripwire", trigger: "A taut wire." }), true);
+  const reloaded = makeSession(fixture(), session.serialize());
+  const result = reloaded.tile("vault").travelThrough(reloaded.travelActorsAt("hall"));
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.events.at(-1).traps.map(({ name }) => name), ["Tripwire"]);
+  assert.equal(reloaded.connectionTrapAt("vault", "hall").trapState, "armed");
+  assert.equal(reloaded.setConnectionTrap("vault", "hall", { ...reloaded.connectionTrapAt("vault", "hall"),
+    trapState: "disarmed" }), true);
+  assert.equal(reloaded.connectionTrapAt("hall", "vault").trapState, "disarmed");
+  assert.equal(reloaded.undo(), true);
+  assert.equal(reloaded.connectionTrapAt("hall", "vault").trapState, "armed");
+  assert.deepEqual(reloaded.lastLocationEvents, []);
+});
+
+test("connector traps stay hidden with undiscovered connections and ignore teleportation", () => {
+  const data = fixture();
+  data.connections.push({ between: ["vault", "secret"], kind: "door", trap: { name: "Panel needle" } });
+  const session = makeSession(data);
+  session.changeExploration("vault", true);
+  assert.equal(session.connectionTrapAt("vault", "secret"), undefined);
+  assert.equal(session.setConnectionTrap("vault", "secret", null), false);
+  assert.equal(session.discoverSecret("panel", "vault"), true);
+  assert.equal(session.connectionTrapAt("vault", "secret").name, "Panel needle");
+  assert.equal(session.setConnectionTrap("vault", "secret", null), true);
+  assert.equal(makeSession(data, session.serialize()).connectionTrapAt("vault", "secret"), undefined);
+  assert.equal(session.undo(), true);
+  assert.equal(session.moveMarker("party", "vault").length, 0);
+  assert.equal(session.teleport("vault", "secret"), true);
+  assert.deepEqual(session.lastLocationEvents.at(-1).traps, []);
+});
+
+test("connection manifests reject malformed trap data", () => {
+  const data = fixture();
+  data.connections[0].trap = { name: "", trapState: "unknown" };
+  assert.throws(() => makeSession(data), /Invalid connector trap/);
+});

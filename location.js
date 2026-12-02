@@ -155,8 +155,15 @@ export class Tile extends Location {
       if (!staged) return invalid;
     }
     const travelers = [...entries.values()].map(actor => actor.record);
+    const traps = this.session.trapsAt(this.id, this.session.markers());
+    if (mode === "passage" || mode === "stairs") {
+      for (const source of sources.keys()) {
+        const trap = this.session.connectionTrapAt(source, this.id);
+        if (trap) traps.push(trap);
+      }
+    }
     events.push(this.arrive(travelers, {
-      traps: this.session.trapsAt(this.id, this.session.markers()),
+      traps,
       reveal: !explored
     }));
     return { ok: true, moves, events };

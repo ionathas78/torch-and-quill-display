@@ -3,12 +3,12 @@ import { connectionKey } from "./connection.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=see-through";
+import { Session } from "./session.js?v=connector-inspector";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=see-through";
 import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=see-through";
+import { Inspector } from "./inspector.js?v=connector-inspector";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -17,6 +17,7 @@ const defaultManifest = "./adventures/lantern-keep/adventure.json";
 let adventure;
 let session;
 let selectedId;
+let selectedConnector;
 let selectedTile;
 let activeFloor;
 let playerView = false;
@@ -55,6 +56,20 @@ const inspector = new Inspector(ui.inspector, {
     if (playerView || !session.isExplored(tile)) return;
     selectFloor(adventure.tiles.get(tile).floorId);
     selectLocation(tile, id);
+  },
+  onSelectConnector(destination) {
+    if (playerView) return;
+    selectedConnector = destination || undefined;
+    if (selectedConnector) selectedId = undefined;
+    updateInspector();
+  },
+  onSaveConnectorTrap(details) {
+    updateConnectorTrap(details, details ? "Connector trap saved" : "Connector trap removed");
+  },
+  onConnectorTrapState(state) {
+    const trap = session.connectionTrapAt(selectedTile, selectedConnector);
+    if (!trap || !updateConnectorTrap({ ...trap, trapState: state }, `Connector trap ${state}`)) return;
+    if (state === "sprung") showEvent(trap.name, { text: trap.effect || "Resolve the effect at the table." });
   },
   onEdit() {
     const entity = session.marker(selectedId);
@@ -171,6 +186,8 @@ function updateInspector() {
   const entities = session.markers();
   const visibleEntities = playerView ? [] : entities.filter(marker => session.isExplored(session.positionOf(marker.id)));
   const showTileMarkers = explored && !playerView;
+  const exits = explored ? session.connectionsAt(tile.id) : [];
+  const connector = playerView ? undefined : exits.find(exit => exit.destination === selectedConnector);
   renderEntryTrapAlert();
   ui["marker-commands"].replaceChildren(...(!playerView ? markerCommands(entity) : [])
     .map(({ label, run }) => actionButton(label, run)));
@@ -178,7 +195,10 @@ function updateInspector() {
     tile,
     fog: !tile && selectedTile && session.shadowTiles().has(selectedTile),
     sighted,
-    exits: explored ? session.connectionsAt(tile.id) : [],
+    exits,
+    connectors: playerView ? [] : exits,
+    connector,
+    connectorTrap: connector ? session.connectionTrapAt(tile.id, connector.destination) : undefined,
     entity,
     entities: visibleEntities,
     occupants: showTileMarkers ? entities.filter(entity =>
@@ -189,6 +209,13 @@ function updateInspector() {
     note: entity ? session.noteFor(entity.id) : "",
     portrait: markerPortrait(entity, adventure.markerImages)
   });
+}
+
+function updateConnectorTrap(details, message) {
+  if (playerView || !selectedConnector || !session.setConnectionTrap(selectedTile, selectedConnector, details)) return false;
+  updateInspector();
+  saveState(message);
+  return true;
 }
 
 function setMoving(id) {
@@ -207,6 +234,7 @@ function setMoving(id) {
 function selectLocation(id, entityId) {
   selectedTile = id;
   selectedId = entityId;
+  selectedConnector = undefined;
   updateInspector();
   updateMap();
 }
@@ -753,6 +781,7 @@ async function loadAdventure(input, remember = false) {
     sessionStore = nextStore;
     const entryFloor = adventure.floors.values().next().value;
     selectedId = undefined;
+    selectedConnector = undefined;
     selectedTile = entryFloor.ingress;
     ui.title.textContent = adventure.title;
     ui.floor.replaceChildren(...Array.from(adventure.floors.values(), floor => new Option(floor.name, floor.id)));

@@ -20,7 +20,8 @@ export class Inspector {
   #ui;
   #onInspect;
 
-  constructor(element, { onInspect, onSelect, onEdit, onNoteInput, onNoteBlur }) {
+  constructor(element, { onInspect, onSelect, onEdit, onNoteInput, onNoteBlur,
+    onSelectConnector, onSaveConnectorTrap, onConnectorTrapState }) {
     this.#onInspect = onInspect;
     const ui = Object.fromEntries(
       [...element.querySelectorAll("[id]")].map(field => [field.id, field])
@@ -28,6 +29,18 @@ export class Inspector {
     this.#ui = ui;
 
     ui.entity.addEventListener("change", () => onSelect(ui.entity.value));
+    ui.connector.addEventListener("change", () => onSelectConnector(ui.connector.value));
+    ui["connector-trap-form"].addEventListener("submit", event => {
+      event.preventDefault();
+      const name = ui["connector-trap-name"].value.trim();
+      if (name) onSaveConnectorTrap({ name, trigger: ui["connector-trap-trigger"].value.trim(),
+        effect: ui["connector-trap-effect"].value.trim() });
+    });
+    for (const [id, state] of [["connector-trap-disarm", "disarmed"], ["connector-trap-spring", "sprung"],
+      ["connector-trap-rearm", "armed"]]) {
+      ui[id].addEventListener("click", () => onConnectorTrapState(state));
+    }
+    ui["connector-trap-remove"].addEventListener("click", () => onSaveConnectorTrap(null));
     ui["edit-marker"].addEventListener("click", onEdit);
     ui.notes.addEventListener("blur", onNoteBlur);
     ui.notes.addEventListener("input", () => onNoteInput(ui.notes.value));
@@ -41,9 +54,10 @@ export class Inspector {
     this.#ui["detail-title"].focus();
   }
 
-  render({ tile, fog, sighted, exits, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
+  render({ tile, fog, sighted, exits, connectors, connector, connectorTrap, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
     this.#renderLocation(tile, fog, sighted, occupants);
     this.#renderExits(exits);
+    this.#renderConnector(connectors, connector, connectorTrap);
     this.#renderTrapNotice(traps);
     this.#renderAdventureNotes(adventureNotes);
     this.#renderTrapDetails(entity);
@@ -74,6 +88,27 @@ export class Inspector {
       return item;
     }));
     ui["location-exits"].hidden = !exits.length;
+  }
+
+  #renderConnector(connectors, connector, trap) {
+    const ui = this.#ui;
+    const placeholder = new Option("Choose a connector", "");
+    ui.connector.replaceChildren(placeholder, ...connectors.map(exit =>
+      new Option(`${exit.name} to ${exit.destinationName}`, exit.destination)));
+    ui.connector.value = connector?.destination ?? "";
+    ui["connector-inspector"].hidden = !connectors.length;
+    ui["connector-details"].hidden = !connector;
+    const condition = connector ? connectionStateLabel(connector.state) : "";
+    const blocked = connector?.denied && isPassableConnectionState(connector.state) ? " · blocked" : "";
+    ui["connector-state"].textContent = condition + blocked;
+    ui["connector-trap-state"].textContent = trap ? trapStates[trap.trapState] : "No trap";
+    ui["connector-trap-name"].value = trap?.name ?? "";
+    ui["connector-trap-trigger"].value = trap?.trigger ?? "";
+    ui["connector-trap-effect"].value = trap?.effect ?? "";
+    ui["connector-trap-disarm"].hidden = trap?.trapState !== "armed";
+    ui["connector-trap-spring"].hidden = trap?.trapState !== "armed";
+    ui["connector-trap-rearm"].hidden = !trap || trap.trapState === "armed";
+    ui["connector-trap-remove"].hidden = !trap;
   }
 
   #renderOccupants(occupants) {

@@ -1,6 +1,6 @@
 import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
-import { connectionKey } from "./connection.js";
+import { connectionKey, validConnectionTrap } from "./connection.js";
 import { connectionDestinations, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Party } from "./actor.js";
@@ -16,6 +16,7 @@ function initialState(adventure) {
     trapResolutions: {},
     flags: Object.fromEntries(adventure.flags),
     connectionStates: {},
+    connectionTraps: {},
     secretEntrances: {},
     addedMarkers: [],
     removedMarkers: [],
@@ -41,6 +42,9 @@ function validChange(adventure, change) {
   const values = [before, after];
   if (field === "flags") {
     return adventure.flags.has(id) && values.every(value => typeof value === "boolean");
+  }
+  if (field === "connectionTraps") {
+    return adventure.connections.has(id) && values.every(value => value === null || value === false || validConnectionTrap(value));
   }
   if (field === "connectionStates") {
     const connection = adventure.connections.get(id);
@@ -186,6 +190,42 @@ export class Session {
     const original = this.#adventure.connections.get(id).state;
     this.#recordChange({ type, from: source, to: destination }, [
       this.#change("connectionStates", next === original ? null : next, id)
+    ]);
+    return true;
+  }
+
+  #knownConnection(source, destination) {
+    if (!this.isExplored(source) ||
+        !connectionDestinations(this.#adventure, this.#state, source).has(destination)) return undefined;
+    return this.#adventure.connections.get(connectionKey(source, destination));
+  }
+
+  #connectionTrap(connection) {
+    const trap = this.#state.connectionTraps[connection.id] ?? connection.trap;
+    return trap ? { ...trap, type: "trap", trapState: trap.trapState ?? "armed" } : undefined;
+  }
+
+  connectionTrapAt(source, destination) {
+    const connection = this.#knownConnection(source, destination);
+    return connection && this.#connectionTrap(connection);
+  }
+
+  setConnectionTrap(source, destination, details) {
+    const connection = this.#knownConnection(source, destination);
+    if (!connection) return false;
+    const current = this.#connectionTrap(connection);
+    if (details === null ? !current : !validConnectionTrap(details)) return false;
+    const next = details === null ? false : {
+      name: details.name.trim(),
+      trigger: details.trigger ?? "",
+      effect: details.effect ?? "",
+      trapState: details.trapState ?? current?.trapState ?? "armed"
+    };
+    if (next && current && next.name === current.name &&
+        next.trigger === (current.trigger ?? "") && next.effect === (current.effect ?? "") &&
+        next.trapState === current.trapState) return false;
+    this.#recordChange({ type: "change-connection-trap", from: source, to: destination }, [
+      this.#change("connectionTraps", next === false && !connection.trap ? null : next, connection.id)
     ]);
     return true;
   }
@@ -743,6 +783,9 @@ export class Session {
     }
     for (const [id, state] of Object.entries(saved.connectionStates ?? {})) {
       if (adventure.connections.get(id)?.supports(state)) fresh.connectionStates[id] = state;
+    }
+    for (const [id, trap] of Object.entries(saved.connectionTraps ?? {})) {
+      if (adventure.connections.has(id) && (trap === false || validConnectionTrap(trap))) fresh.connectionTraps[id] = trap;
     }
     const hiddenTiles = new Set(adventure.secretTiles);
     for (const secret of adventure.secrets.values()) {

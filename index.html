@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=see-through">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=connections","./rules.js":"./rules.js?v=see-through","./connection.js":"./connection.js?v=see-through","./location.js":"./location.js?v=see-through"}}</script>
-<script type="module" src="./engine.js?v=see-through"></script>
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=connections","./rules.js":"./rules.js?v=see-through","./connection.js":"./connection.js?v=connector-inspector","./location.js":"./location.js?v=connector-inspector"}}</script>
+<script type="module" src="./engine.js?v=connector-inspector"></script>
 </head>
 <body>
 <header class="masthead">
@@ -62,6 +62,31 @@
       <section id="tile-markers" data-gm-only aria-labelledby="tile-markers-title" hidden>
         <h4 id="tile-markers-title">In this location</h4>
         <ul id="tile-marker-list"></ul>
+      </section>
+      <section id="connector-inspector" class="field-notes" data-gm-only hidden>
+        <label for="connector">Connector</label>
+        <select id="connector"></select>
+        <div id="connector-details" hidden>
+          <dl>
+            <div><dt>Condition</dt><dd id="connector-state"></dd></div>
+            <div><dt>Trap state</dt><dd id="connector-trap-state"></dd></div>
+          </dl>
+          <form id="connector-trap-form">
+            <label for="connector-trap-name">Trap name</label>
+            <input id="connector-trap-name" maxlength="80" required pattern=".*\S.*">
+            <label for="connector-trap-trigger">Trigger</label>
+            <input id="connector-trap-trigger" maxlength="300">
+            <label for="connector-trap-effect">Effect</label>
+            <textarea id="connector-trap-effect" rows="2"></textarea>
+            <div class="tools">
+              <button type="submit">Save connector trap</button>
+              <button id="connector-trap-disarm" type="button" hidden>Disarm connector trap</button>
+              <button id="connector-trap-spring" type="button" hidden>Trigger connector trap</button>
+              <button id="connector-trap-rearm" type="button" hidden>Rearm connector trap</button>
+              <button id="connector-trap-remove" type="button" hidden>Remove connector trap</button>
+            </div>
+          </form>
+        </div>
       </section>
       <section data-gm-only class="field-notes" aria-label="GM field notes">
         <label for="entity">Map entity</label>

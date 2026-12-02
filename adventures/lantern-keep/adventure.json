@@ -68,7 +68,12 @@
     {
       "between": ["cross-hall", "watch-room"],
       "kind": "door",
-      "name": "East Watch Door"
+      "name": "East Watch Door",
+      "trap": {
+        "name": "Watch Bell",
+        "trigger": "A thin tripwire runs across the threshold.",
+        "effect": "A bell rings inside the watch room."
+      }
     },
     {
       "between": ["cross-hall", "west-room"],

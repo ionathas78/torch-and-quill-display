@@ -39,13 +39,20 @@ export function connectionKey(a, b) {
   return JSON.stringify([a, b].sort());
 }
 
+export function validConnectionTrap(trap) {
+  return Boolean(trap && typeof trap.name === "string" && trap.name.trim() &&
+    ["trigger", "effect"].every(key => trap[key] === undefined || typeof trap[key] === "string") &&
+    (trap.trapState === undefined || ["armed", "disarmed", "sprung"].includes(trap.trapState)));
+}
+
 export class Connection {
-  constructor(between, { kind = "passage", state = "open", name, blockedReason } = {}) {
+  constructor(between, { kind = "passage", state = "open", name, blockedReason, trap } = {}) {
     this.id = connectionKey(...between);
     this.kind = kind;
     this.state = state;
     this.name = name;
     this.blockedReason = blockedReason;
+    this.trap = trap;
   }
 
   get label() {
@@ -110,6 +117,7 @@ export function readConnections(authored, neighbors, secrets) {
       throw new Error("Invalid connection kind, name, or blocked reason.");
     }
     const connection = new Connection(between, item);
+    if (item.trap !== undefined && !validConnectionTrap(item.trap)) throw new Error("Invalid connector trap.");
     if (!connection.supports(connection.state)) throw new Error(`Invalid state for ${connection.kind} connection.`);
     configured.add(id);
     connections.set(id, connection);
