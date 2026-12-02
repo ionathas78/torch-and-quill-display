@@ -405,3 +405,10 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #battlefield-list form { margin-block: .35rem; }
 #battlefield-form label, #battlefield-form button { margin-top: .4rem; }
 .initiative-bloodied { color: #ff8b83; }
+
+#initiative-order-picker { width: min(34rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
+.initiative-picker-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .7rem; }
+.initiative-picker-lists h3 { font-size: 1rem; margin: .4rem 0; }
+.initiative-picker-lists ul, .initiative-picker-lists ol { padding-inline-start: 1.2rem; }
+.initiative-picker-lists li { margin-block: .3rem; }
+.initiative-picker-lists button { overflow-wrap: anywhere; max-width: 100%; text-align: start; }

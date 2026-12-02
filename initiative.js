@@ -5,7 +5,7 @@ import {
 import { parseDice, rollDice } from "./event-data.js";
 
 export function initialInitiative() {
-  return { dice: "d20", order: "high", mode: "individual", cadence: "once", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {}, battlefield: [], manualOrder: {} };
+  return { dice: "d20", order: "high", mode: "individual", cadence: "once", round: 1, activeId: null, entries: [], partyTotals: {}, tile: null, conditions: [], turn: 0, furthestTurn: 0, completedRounds: {}, remindedRounds: {}, battlefield: [], manualOrder: {}, manuallyPicked: {} };
 }
 
 export function validInitiative(state) {
@@ -25,8 +25,8 @@ export function validInitiative(state) {
     (state.battlefield === undefined || (Array.isArray(state.battlefield) &&
       state.battlefield.every(validBattlefieldCondition) &&
       new Set(state.battlefield.map(({ id }) => id)).size === state.battlefield.length)) &&
-    (state.manualOrder === undefined || (state.manualOrder && typeof state.manualOrder === "object" &&
-      !Array.isArray(state.manualOrder) && Object.entries(state.manualOrder).every(([mode, ids]) =>
+    [state.manualOrder, state.manuallyPicked].every(map => map === undefined ||
+      (map && typeof map === "object" && !Array.isArray(map) && Object.entries(map).every(([mode, ids]) =>
         ["individual", "party"].includes(mode) && Array.isArray(ids) &&
         ids.every(id => typeof id === "string") && new Set(ids).size === ids.length))) &&
     Array.isArray(state.entries) && state.entries.every(entry =>
@@ -154,7 +154,7 @@ export class InitiativeTracker {
     const manualOrder = { ...state.manualOrder, [state.mode]: ids };
     const earlier = rows[Math.min(index, target)];
     const later = rows[Math.max(index, target)];
-    if (!earlier.ids.includes(state.activeId) || later.total === null) return this.#save({ ...state, manualOrder });
+    if (!earlier.ids.includes(state.activeId) || !later.ready) return this.#save({ ...state, manualOrder });
 
     const turn = state.furthestTurn + 1;
     if (!Number.isSafeInteger(turn)) return false;
@@ -164,12 +164,32 @@ export class InitiativeTracker {
     return this.#save(this.#remindAtTurnStart(next, begin, events), { events });
   }
 
+  pickOrder(ids) {
+    const state = this.#state();
+    const rows = this.view.rows;
+    const available = new Set(rows.map(row => row.id));
+    if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length ||
+        !ids.every(id => available.has(id))) return false;
+    const manualOrder = { ...state.manualOrder, [state.mode]: [...ids] };
+    const manuallyPicked = { ...state.manuallyPicked, [state.mode]: [...ids] };
+    return this.#save(this.#retainReadyTurn({ ...state, manualOrder, manuallyPicked }));
+  }
+
+  #retainReadyTurn(state) {
+    if (state.activeId === null || this.#turns(state).some(row => row.ready && row.ids.includes(state.activeId))) {
+      return state;
+    }
+    return { ...state, activeId: null };
+  }
+
   sortByInitiative() {
     const state = this.#state();
     if (!Object.hasOwn(state.manualOrder, state.mode)) return false;
     const manualOrder = { ...state.manualOrder };
+    const manuallyPicked = { ...state.manuallyPicked };
     delete manualOrder[state.mode];
-    return this.#save({ ...state, manualOrder });
+    delete manuallyPicked[state.mode];
+    return this.#save(this.#retainReadyTurn({ ...state, manualOrder, manuallyPicked }));
   }
 
   addCondition(actorId, details) {
@@ -331,7 +351,7 @@ export class InitiativeTracker {
 
   takeTurn(id) {
     const state = this.#state();
-    const row = this.view.rows.find(row => row.id === id && row.total !== null);
+    const row = this.view.rows.find(row => row.id === id && row.ready);
     const turn = state.furthestTurn + 1;
     return Boolean(row && Number.isSafeInteger(turn) && !row.ids.includes(state.activeId) &&
       this.#changeTurn(state, { ...state, activeId: row.ids[0], turn, furthestTurn: turn }, "takeTurn", true));
@@ -354,7 +374,7 @@ export class InitiativeTracker {
     if (wrapped && state.cadence === "round") {
       if (direction < 0) return false;
       return this.#changeTurn(state, {
-        ...state, round, activeId: null, partyTotals: {}, manualOrder: {},
+        ...state, round, activeId: null, partyTotals: {}, manualOrder: {}, manuallyPicked: {},
         entries: state.entries.map(({ id }) => ({ id, total: null }))
       }, "nextRound", true);
     }
@@ -367,7 +387,7 @@ export class InitiativeTracker {
   #neighbor(id, direction) {
     const combatants = this.#combatants();
     const turns = this.#turns(this.#state(), combatants);
-    const ordered = turns.filter(entry => entry.total !== null || entry.ids.includes(id));
+    const ordered = turns.filter(entry => entry.ready || entry.ids.includes(id));
     const current = ordered.findIndex(entry => entry.id === id || entry.ids.includes(id));
     if (current === -1) {
       return { entry: direction > 0 ? ordered.find(entry => combatants.has(entry.id)) : undefined, wrapped: false };
@@ -375,13 +395,14 @@ export class InitiativeTracker {
     for (let distance = 1; distance <= ordered.length; distance += 1) {
       const index = current + distance * direction;
       const entry = ordered[(index + ordered.length) % ordered.length];
-      if (entry.total !== null && combatants.has(entry.id)) return { entry, wrapped: index < 0 || index >= ordered.length };
+      if (entry.ready && combatants.has(entry.id)) return { entry, wrapped: index < 0 || index >= ordered.length };
     }
     return {};
   }
 
-  #turns({ entries, order, mode, partyTotals, manualOrder }, combatants = this.#combatants()) {
+  #turns({ entries, order, mode, partyTotals, manualOrder, manuallyPicked }, combatants = this.#combatants()) {
     const rows = new Map();
+    const picked = new Set(manuallyPicked[mode]);
     const representedParties = new Set(entries.map(({ id }) => combatants.get(id)?.party));
     for (const entry of entries) {
       const actor = combatants.get(entry.id);
@@ -391,7 +412,8 @@ export class InitiativeTracker {
       const id = party?.id ?? entry.id;
       if (!rows.has(id)) {
         const total = party ? (Object.hasOwn(partyTotals, id) ? partyTotals[id] : null) : entry.total;
-        rows.set(id, { ...actor, ...party, id, total, ids: [], members: [], shared: Boolean(party) });
+        rows.set(id, { ...actor, ...party, id, total, ready: total !== null || picked.has(id),
+          ids: [], members: [], shared: Boolean(party) });
       }
       const row = rows.get(id);
       row.ids.push(entry.id);
@@ -422,6 +444,37 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   const toggle = ui["open-initiative"];
   const roster = ui["initiative-roster"];
   const actorDialog = ui["initiative-actor-dialog"];
+  const pickerDialog = ui["initiative-order-picker"];
+  let chosen = [];
+
+  function renderOrderPicker(focusId) {
+    const view = getTracker()?.view;
+    const picked = new Set(chosen);
+    const names = new Map((view?.rows ?? []).map(row => [row.id, row.name]));
+    function choice(id, remove) {
+      const item = document.createElement("li");
+      const control = document.createElement("button");
+      control.type = "button";
+      control.textContent = names.get(id);
+      control.setAttribute("aria-label", `${remove ? "Unpick" : "Pick"} ${names.get(id)}`);
+      control.addEventListener("click", () => {
+        const source = remove ? chosen : [...names.keys()].filter(key => !picked.has(key));
+        const index = source.indexOf(id);
+        chosen = remove ? chosen.filter(key => key !== id) : [...chosen, id];
+        const next = source[index + 1] ?? source[index - 1];
+        renderOrderPicker(next ?? id);
+      });
+      item.append(control);
+      return { item, control, id };
+    }
+    const available = [...names.keys()].filter(id => !picked.has(id)).map(id => choice(id, false));
+    const ordered = chosen.filter(id => names.has(id)).map(id => choice(id, true));
+    ui["initiative-picker-available"].replaceChildren(...available.map(({ item }) => item));
+    ui["initiative-picker-chosen"].replaceChildren(...ordered.map(({ item }) => item));
+    ui["initiative-picker-apply"].disabled = ordered.length === 0;
+    const focus = [...available, ...ordered].find(({ id }) => id === focusId)?.control;
+    if (focus) focus.focus();
+  }
   const battlefieldPreset = ui["battlefield-preset"];
   battlefieldPreset.replaceChildren(new Option("Custom battlefield condition", ""), ...battlefieldPresets.map((preset, index) =>
     new Option(preset.name, String(index))));
@@ -649,15 +702,16 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     ui["initiative-create-location"].textContent = tile ? `Add to ${tile.name}` : "Select an explored location.";
     ui["initiative-create-submit"].disabled = !tile;
     const active = view.rows.find(row => row.id === view.activeId);
-    const needsRoll = view.cadence === "round" && view.rows.length > 0 && view.rows.every(row => row.total === null);
-    const turn = active ? `${active.name}’s turn` : needsRoll ? "Roll or set initiative" : "No active turn";
+    const needsRoll = view.cadence === "round" && view.rows.length > 0 && view.rows.every(row => !row.ready);
+    const turn = active ? `${active.name}’s turn` : needsRoll ? "Roll, set, or pick initiative" : "No active turn";
     ui["initiative-turn"].textContent = `Round ${view.round} · ${turn}`;
     ui["initiative-roll-all"].disabled = !view.rows.length;
     ui["initiative-clear"].disabled = !view.hasEntries;
     ui["initiative-sort"].disabled = !view.manuallyOrdered;
-    ui["initiative-next"].disabled = !view.rows.some(row => row.total !== null);
+    ui["initiative-open-picker"].disabled = view.rows.length === 0;
+    ui["initiative-next"].disabled = !view.rows.some(row => row.ready);
     ui["initiative-previous"].disabled = !view.activeId ||
-      ((view.round === 1 || view.cadence === "round") && view.rows.find(row => row.total !== null)?.id === view.activeId);
+      ((view.round === 1 || view.cadence === "round") && view.rows.find(row => row.ready)?.id === view.activeId);
     ui["initiative-empty"].hidden = view.rows.length > 0;
     renderBattlefield(view.battlefield);
     const { combatant, control } = document.activeElement?.dataset ?? {};
@@ -705,7 +759,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     const tools = document.createElement("div");
     tools.className = "tools";
     const turn = button("Take turn", row, () => run(tracker => tracker.takeTurn(row.id)));
-    turn.disabled = active || row.total === null;
+    turn.disabled = active || !row.ready;
     tools.append(button("Roll", row, () => run(tracker => tracker.roll(row.id), "The total is out of range.")),
       turn, button("Remove", row, () => run(tracker => tracker.remove(row.id))));
     item.append(heading);
@@ -717,7 +771,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       }
       item.append(...individual.conditions.map(conditionIcon));
     }
-    item.append(` · ${row.total ?? "Pending"} (${bonus} bonus)`);
+    item.append(` · ${row.total ?? (row.ready ? "Picked" : "Pending")} (${bonus} bonus)`);
     if (individual) {
       if (individual.hitPoints !== undefined) {
         const hp = document.createElement("p");
@@ -772,6 +826,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   function close() {
     panel.hidden = true;
     if (actorDialog.open) actorDialog.close();
+    if (pickerDialog.open) pickerDialog.close();
     toggle.setAttribute("aria-expanded", "false");
     ui["initiative-feedback"].textContent = "";
     lastView = undefined;
@@ -841,6 +896,16 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   ui["initiative-roll-all"].addEventListener("click", () => run(tracker => tracker.roll(), "The totals are out of range."));
   ui["initiative-previous"].addEventListener("click", () => run(tracker => tracker.previous()));
   ui["initiative-next"].addEventListener("click", () => run(tracker => tracker.next()));
+  ui["initiative-open-picker"].addEventListener("click", () => {
+    chosen = [];
+    renderOrderPicker();
+    if (getTracker()?.view.rows.length && !pickerDialog.open) pickerDialog.showModal();
+  });
+  ui["initiative-picker-apply"].addEventListener("click", () => {
+    if (!getTracker()?.pickOrder(chosen)) return;
+    pickerDialog.close();
+    onChange();
+  });
   ui["initiative-sort"].addEventListener("click", () => run(tracker => tracker.sortByInitiative()));
   ui["initiative-clear"].addEventListener("click", () => run(tracker => tracker.clear()));
   ui["initiative-hp-form"].addEventListener("submit", event => {

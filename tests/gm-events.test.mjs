@@ -1078,3 +1078,53 @@ test("roll cadence works with shared Party Initiative and survives ending a batt
   assert.equal(tracker.view.cadence, "round");
   assert.equal(tracker.view.round, 1);
 });
+
+test("the initiative picker orders combatants with no scores and keeps unpicked numeric turns", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  for (const id of ["guard", "scout", "mage", "porter"]) {
+    session.addMarker({ id, name: id, type: "npc", description: "", image: null }, "entry");
+    tracker.add(id);
+  }
+  tracker.setTotal("guard", 17);
+  assert.equal(tracker.pickOrder(["mage", "mage"]), false);
+  assert.equal(tracker.pickOrder(["missing"]), false);
+  assert.equal(tracker.pickOrder(["mage", "scout"]), true);
+  assert.deepEqual(tracker.view.rows.map(({ id, total, ready }) => [id, total, ready]),
+    [["mage", null, true], ["scout", null, true], ["guard", 17, true], ["porter", null, false]]);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "mage");
+  assert.equal(tracker.takeTurn("porter"), false);
+  assert.equal(tracker.moveRow("mage", 1), true);
+  assert.equal(tracker.view.activeId, "scout");
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "mage");
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.initiative.view.activeId, "mage");
+  assert.equal(restored.initiative.sortByInitiative(), true);
+  assert.equal(restored.initiative.view.activeId, null);
+  assert.equal(restored.initiative.view.rows.find(({ id }) => id === "mage").ready, false);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.initiative.view.activeId, "mage");
+});
+
+test("manual initiative works for party turns and clears at per-round rollover", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  session.tile("entry").startCombat();
+  session.createCombatant({ id: "ogre", name: "Ogre", type: "monster", description: "", image: null }, "entry");
+  tracker.configure("d10", "low", "party", "round");
+  assert.equal(tracker.pickOrder(["ogre", "party"]), true);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "ogre");
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "party");
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.round, 2);
+  assert.equal(tracker.view.activeId, null);
+  assert.ok(tracker.view.rows.every(({ ready }) => !ready));
+  assert.equal(tracker.pickOrder(["party", "ogre"]), true);
+  assert.equal(tracker.next(), true);
+  assert.equal(tracker.view.activeId, "party");
+});
