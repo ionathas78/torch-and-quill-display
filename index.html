@@ -6,7 +6,7 @@
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=combat-entry">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=character-stats","./rules.js":"./rules.js?v=connector-endpoints","./connection.js":"./connection.js?v=connector-endpoints","./location.js":"./location.js?v=combat-entry","./actor.js":"./actor.js?v=combat-entry","./initiative.js":"./initiative.js?v=combat-entry"}}</script>
-<script type="module" src="./engine.js?v=combat-entry"></script>
+<script type="module" src="./engine.js?v=combat-confirm"></script>
 </head>
 <body>
 <header class="masthead">
@@ -261,6 +261,16 @@
       <label><input id="reveal-egress" type="checkbox"> Reveal unexplored exit and stair markers through fog of war</label>
       <label><input id="gold-box-character-creation" type="checkbox"> Gold Box Character Creation</label>
       <div class="tools"><button>Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirm-combat" data-gm-only aria-labelledby="confirm-combat-title" aria-describedby="confirm-combat-description">
+    <form method="dialog">
+      <h2 id="confirm-combat-title">Replace the current battle?</h2>
+      <p id="confirm-combat-description">Starting a new battle replaces the current combatants, initiative totals, and turn. Undo restores the previous battle.</p>
+      <div class="tools">
+        <button value="cancel" autofocus>Keep current battle</button>
+        <button value="replace">Start new battle</button>
+      </div>
     </form>
   </dialog>
   <dialog id="roll-dialog" aria-labelledby="roll-title">

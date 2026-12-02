@@ -38,6 +38,7 @@ let activeFloor;
 let playerView = false;
 let movingId;
 let pendingLoad;
+let pendingCombatStart;
 const settingsKey = "torch-and-quill:settings";
 const settingControls = {
   revealEgress: ui["reveal-egress"],
@@ -685,10 +686,29 @@ function connectorCommands(source, connector, travelerCount) {
 }
 
 function startCombat(subject) {
-  if (playerView || !subject?.startCombat()) return;
-  initiativePanel.open(true);
-  saveState("Combat started");
+  if (playerView || !subject) return;
+  const currentSession = session;
+  const begin = () => {
+    if (playerView || session !== currentSession || !subject.startCombat()) return;
+    initiativePanel.open(true);
+    saveState("Combat started");
+  };
+  if (!session.initiative.view.rows.length) {
+    begin();
+    return;
+  }
+  const dialog = ui["confirm-combat"];
+  if (dialog.open) return;
+  pendingCombatStart = begin;
+  dialog.returnValue = "";
+  dialog.showModal();
 }
+
+ui["confirm-combat"].addEventListener("close", event => {
+  const begin = pendingCombatStart;
+  pendingCombatStart = undefined;
+  if (event.currentTarget.returnValue === "replace") begin?.();
+});
 
 function showTileActions(id, clickedEntity, connectorId) {
   const dialog = ui["tile-actions"];
@@ -847,7 +867,8 @@ function saveMarker(tile, markerId, details) {
 
 function closeAdventureDialogs() {
   initiativePanel.close();
-  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "character-roller", "settings", "roll-dialog", "event-dialog"]) {
+  pendingCombatStart = undefined;
+  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "character-roller", "settings", "roll-dialog", "event-dialog", "confirm-combat"]) {
     if (ui[id].open) ui[id].close();
   }
   wanderingTile = undefined;
