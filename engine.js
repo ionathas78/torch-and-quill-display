@@ -3,7 +3,7 @@ import { connectionKey } from "./connection.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=connector-inspector";
+import { Session } from "./session.js?v=tile-visibility";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=see-through";
@@ -259,7 +259,8 @@ function selectFloor(id) {
 }
 
 function changeExploration(id, reveal) {
-  if (session.changeExploration(id, reveal)) saveState();
+  const tile = session.tile(id);
+  if (reveal ? tile.reveal() : tile.conceal()) saveState();
   selectLocation(id, undefined);
 }
 

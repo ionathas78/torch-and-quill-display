@@ -297,7 +297,7 @@ export class Session {
   tile(id) {
     if (!this.#adventure.tiles.has(id)) return undefined;
     if (!this.#tiles.has(id)) {
-      this.#tiles.set(id, new Tile(id, this, this.#adventure, (action, travel) => this.#commitTravel(action, travel)));
+      this.#tiles.set(id, new Tile(id, this, this.#adventure, (action, transaction) => this.#commitLocation(action, transaction)));
     }
     return this.#tiles.get(id);
   }
@@ -309,11 +309,9 @@ export class Session {
   }
 
   changeExploration(id, reveal) {
-    const current = this.#state.revealed;
-    if (!this.#adventure.tiles.has(id) || current.includes(id) === reveal) return false;
-    const tiles = reveal ? [...current, id] : current.filter(tile => tile !== id);
-    this.#recordChange({ type: reveal ? "reveal-tile" : "conceal-tile", tile: id }, [this.#change("revealed", tiles)]);
-    return true;
+    const tile = this.tile(id);
+    if (!tile) return false;
+    return reveal ? tile.reveal() : tile.conceal();
   }
 
   discoverSecret(id, tile) {
@@ -503,7 +501,7 @@ export class Session {
         if (!travel.ok) return travel;
         const party = actors.find(actor => actor.record.type === "party");
         Object.assign(action, { from: source, to: destination, name: party?.record.name });
-        this.#commitTravel(action, travel, changes);
+        this.#commitLocation(action, travel, changes);
         return travel;
       }
     }
@@ -511,14 +509,15 @@ export class Session {
     return { ok: true, events: [] };
   }
 
-  #commitTravel(action, { moves, events }, changes = []) {
+  #commitLocation(action, { moves = [], events = [], visibility }, changes = []) {
     changes.push(...moves.map(({ id, to }) => this.#change("positions", to, id)));
     if (action.type === "exit-dungeon") {
       changes.push(this.#change("departed", [...this.#state.departed, ...events[0].travelers]));
     }
-    const arrival = events.find(({ type }) => type === "arrive");
-    if (arrival?.reveal) {
-      changes.push(this.#change("revealed", [...this.#state.revealed, arrival.locationId]));
+    if (visibility) {
+      const { tile, explored } = visibility;
+      const revealed = this.#state.revealed;
+      changes.push(this.#change("revealed", explored ? [...revealed, tile] : revealed.filter(id => id !== tile)));
     }
     this.#recordChange(action, changes, events);
   }

@@ -25,6 +25,26 @@ export class Tile extends Location {
     this.#commit = commit;
   }
 
+  reveal() {
+    return this.#setExplored(true);
+  }
+
+  conceal() {
+    return this.#setExplored(false);
+  }
+
+  #visibilityChange(explored) {
+    if (this.session.isExplored(this.id) === explored) return undefined;
+    return { tile: this.id, explored };
+  }
+
+  #setExplored(explored) {
+    const visibility = this.#visibilityChange(explored);
+    if (!visibility) return false;
+    this.#commit({ type: explored ? "reveal-tile" : "conceal-tile", tile: this.id }, { visibility });
+    return true;
+  }
+
   leave(travelers, { mode } = {}) {
     const event = super.leave(travelers);
     const reason = this.#adventure.tiles.get(this.id).teleportBlockedReason;
@@ -100,8 +120,7 @@ export class Tile extends Location {
   move(actors, mode) {
     const travel = this.planTravel(actors, mode);
     if (!travel.ok) return travel;
-    const { moves, events } = travel;
-    const origins = events.filter(({ type }) => type === "leave").map(event => event.locationId);
+    const origins = travel.events.filter(({ type }) => type === "leave").map(event => event.locationId);
     const from = origins[0];
     const party = actors.map(actor => actor.record).find(({ type }) => type === "party");
     const action = { from, to: this.id, name: party?.name };
@@ -116,7 +135,7 @@ export class Tile extends Location {
     } else {
       Object.assign(action, { type: "teleport", tile: from });
     }
-    this.#commit(action, { moves, events });
+    this.#commit(action, travel);
     return travel;
   }
 
@@ -162,10 +181,9 @@ export class Tile extends Location {
         if (trap) traps.push(trap);
       }
     }
-    events.push(this.arrive(travelers, {
-      traps,
-      reveal: !explored
-    }));
-    return { ok: true, moves, events };
+    const visibility = this.#visibilityChange(true);
+    const arrival = this.arrive(travelers, { traps, reveal: Boolean(visibility) });
+    events.push(arrival);
+    return { ok: true, moves, events, visibility: arrival.reveal ? visibility : undefined };
   }
 }

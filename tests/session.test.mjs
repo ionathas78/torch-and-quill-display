@@ -143,3 +143,25 @@ test("a history snapshot cannot restore a marker whose saved position was remove
   assert.equal(session.marker("piper"), undefined);
   assert.equal(session.positionOf("scout"), "entry");
 });
+
+test("tiles own reveal and conceal and skip unchanged visibility", () => {
+  const session = new Session(adventure, manifestURL, emptyStorage);
+  const tile = session.tile("west-stairs");
+  assert.equal(tile.conceal(), false);
+  assert.equal(session.canUndo, false);
+  assert.equal(tile.reveal(), true);
+  assert.equal(tile.reveal(), false);
+  assert.equal(session.isExplored(tile.id), true);
+  assert.equal(session.shadowTiles().has("cross-hall"), true);
+  assert.equal(tile.conceal(), true);
+  assert.equal(tile.conceal(), false);
+
+  const restored = new Session(adventure, manifestURL, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.isExplored(tile.id), true);
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.isExplored(tile.id), false);
+  assert.equal(restored.canUndo, false);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.isExplored(tile.id), true);
+});
