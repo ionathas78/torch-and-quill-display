@@ -130,9 +130,9 @@ export class Session {
     this.#syncTileVisibility();
     this.initiative = new InitiativeTracker(() => this.#state.initiative, () => this.#initiativeCombatants(),
       (next, { rolls, events }) => {
+        if (this.#publishingEvents) return false;
         const rollEvents = this.#appendRolls(rolls);
-        this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)], [], [...rollEvents, ...events]);
-        return true;
+        return this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)], [], [...rollEvents, ...events]);
       });
   }
 
@@ -174,11 +174,13 @@ export class Session {
   }
 
   logRoll(label, result) {
-    this.logRolls([{ label, result }]);
+    return this.logRolls([{ label, result }]);
   }
 
   logRolls(rolls) {
+    if (this.#publishingEvents || !rolls.length) return false;
     this.#emitEvents(this.#appendRolls(rolls));
+    return true;
   }
 
   #appendRolls(rolls) {
@@ -247,11 +249,10 @@ export class Session {
     const connection = this.#knownConnection(source, reference);
     if (!connection) return false;
     return connection.transition(connectionState(this.#state, connection), next, bash, state => {
-      this.#recordChange({ type: bash ? "bash-connection" : "change-connection", from: source,
+      return this.#recordChange({ type: bash ? "bash-connection" : "change-connection", from: source,
         to: connection.destinationsFrom(source)[0], connector: connection.id }, [
         this.#change("connectionStates", state === connection.state ? null : state, connection.id)
       ]);
-      return true;
     });
   }
 
@@ -281,11 +282,10 @@ export class Session {
   }
 
   #recordConnectionTrap(source, connection, next) {
-    this.#recordChange({ type: "change-connection-trap", from: source,
+    return this.#recordChange({ type: "change-connection-trap", from: source,
       to: connection.destinationsFrom(source)[0], connector: connection.id }, [
       this.#change("connectionTraps", next, connection.id)
     ]);
-    return true;
   }
 
   isSecretDiscovered(id) {
@@ -380,9 +380,8 @@ export class Session {
   #characterActor(entity, readRecord) {
     const { id } = entity;
     const recordStats = (stats, event) => {
-      this.#recordChange({ type: "character-stats", marker: id }, [this.#change("characterStats", stats, id)],
+      return this.#recordChange({ type: "character-stats", marker: id }, [this.#change("characterStats", stats, id)],
         [], event ? [{ ...event, name: entity.name }] : []);
-      return true;
     };
     return entity.type === "monster"
       ? new Monster(id, this, recordStats, monster => this.#completeRewardEvent(monster))
@@ -469,8 +468,7 @@ export class Session {
     return connection?.discover(tile, (secret, from) => {
       const changes = [this.#change("secretEntrances", from, secret.id)];
       if (secret.flag !== undefined) changes.push(this.#change("flags", true, secret.flag));
-      this.#recordChange({ type: "discover-secret", secret: secret.id, tile: from, connector: id }, changes);
-      return true;
+      return this.#recordChange({ type: "discover-secret", secret: secret.id, tile: from, connector: id }, changes);
     }) ?? false;
   }
 
@@ -497,8 +495,7 @@ export class Session {
       changes.push(this.#change("partyMembership", partyId, entity.id));
     }
     if (initiative) changes.push(this.#change("initiative", initiative));
-    this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, changes, [], events);
-    return true;
+    return this.#recordChange({ type: "add-marker", marker: entity.id, category: entity.type, name: entity.name, tile }, changes, [], events);
   }
 
   editMarker(id, details) {
@@ -514,8 +511,7 @@ export class Session {
       changes.push(...this.rosterFor(id).flatMap(pc => this.#detachChanges(pc.id, id)));
     }
     if (Object.hasOwn(this.#state.trapResolutions, id)) changes.push(this.#change("trapResolutions", null, id));
-    this.#recordChange({ type: "edit-marker", marker: id }, changes);
-    return true;
+    return this.#recordChange({ type: "edit-marker", marker: id }, changes);
   }
 
   partiesToRejoin(id) {
@@ -541,10 +537,9 @@ export class Session {
   }
 
   #rejoinParty(pcId, partyId) {
-    this.#recordChange({ type: "rejoin-party", marker: pcId, party: partyId }, [
+    return this.#recordChange({ type: "rejoin-party", marker: pcId, party: partyId }, [
       this.#change("partyMembership", partyId, pcId)
     ]);
-    return true;
   }
 
   detachPC(partyId, pcId) {
@@ -552,8 +547,7 @@ export class Session {
   }
 
   #detachPC(partyId, pcId) {
-    this.#recordChange({ type: "detach-pc", marker: pcId, party: partyId }, this.#detachChanges(pcId, partyId));
-    return true;
+    return this.#recordChange({ type: "detach-pc", marker: pcId, party: partyId }, this.#detachChanges(pcId, partyId));
   }
 
   #detachChanges(pcId, partyId) {
@@ -579,8 +573,7 @@ export class Session {
     const entity = this.marker(id);
     if (!entity || entity.fixed) return false;
     const action = { type: "remove-marker", marker: id, tile: this.positionOf(id) };
-    this.#recordChange(action, this.#removalChanges(id));
-    return true;
+    return this.#recordChange(action, this.#removalChanges(id));
   }
 
   completeEvent(id) {
@@ -596,12 +589,11 @@ export class Session {
       const award = { name: entity.name, loot: entity.loot ?? "", xp: entity.xp };
       changes.push(this.#change("awards", [...this.#state.awards, award]));
     }
-    this.#recordChange({ type: "complete-event", marker: id, category: entity.type, tile: this.positionOf(id) }, changes);
-    return true;
+    return this.#recordChange({ type: "complete-event", marker: id, category: entity.type, tile: this.positionOf(id) }, changes);
   }
 
   beginOpening() {
-    if (!this.#adventure.opening || this.#state.openingSeen) return false;
+    if (this.#publishingEvents || !this.#adventure.opening || this.#state.openingSeen) return false;
     this.#state.openingSeen = true;
     this.#emitEvents([this.#openingEvent()]);
     return true;
@@ -673,11 +665,11 @@ export class Session {
       const revealed = this.#state.revealed;
       changes.push(this.#change("revealed", explored ? [...revealed, tile] : revealed.filter(id => id !== tile)));
     }
-    this.#recordChange(action, changes, events);
+    return this.#recordChange(action, changes, events);
   }
 
   editNote(id, text) {
-    if (!this.marker(id) || text === this.#state.notes[id]) return false;
+    if (this.#publishingEvents || !this.marker(id) || text === this.#state.notes[id]) return false;
     if (this.#editingNoteForMarkerId === id) {
       this.#changeLog[this.#historyCursor - 1].changes[0].after = text;
       this.#state.notes[id] = text;
@@ -689,7 +681,7 @@ export class Session {
   }
 
   finishEditingNote() {
-    this.#editingNoteForMarkerId = undefined;
+    if (!this.#publishingEvents) this.#editingNoteForMarkerId = undefined;
   }
 
   restoreFog() {
@@ -705,8 +697,7 @@ export class Session {
       changes.push(this.#change("revealed", [...revealed]));
     }
     if (!changes.length) return false;
-    this.#recordChange({ type: "restore-fog" }, changes);
-    return true;
+    return this.#recordChange({ type: "restore-fog" }, changes);
   }
 
   #previouslyFoldedPCs() {
@@ -781,8 +772,7 @@ export class Session {
       changes.push(this.#change("openingSeen", true));
       events.push(this.#openingEvent());
     }
-    this.#recordChange({ type: "restart-adventure" }, changes, [], events);
-    return true;
+    return this.#recordChange({ type: "restart-adventure" }, changes, [], events);
   }
 
   clearMarkers() {
@@ -790,18 +780,16 @@ export class Session {
     if (!movable.length) return false;
     const roster = movable.flatMap(entity => this.rosterFor(entity.id));
     const removed = [...this.#state.removedMarkers, ...movable.map(entity => entity.id), ...roster.map(pc => pc.id)];
-    this.#recordChange({ type: "clear-markers" }, [
+    return this.#recordChange({ type: "clear-markers" }, [
       this.#change("removedMarkers", removed),
       ...roster.map(pc => this.#change("partyMembership", null, pc.id))
     ]);
-    return true;
   }
 
   resetNotes() {
     const changes = Object.keys(this.#state.notes).filter(id => this.#state.notes[id]).map(id => this.#change("notes", "", id));
     if (!changes.length) return false;
-    this.#recordChange({ type: "reset-notes" }, changes);
-    return true;
+    return this.#recordChange({ type: "reset-notes" }, changes);
   }
 
   undo() {
@@ -1139,6 +1127,7 @@ export class Session {
   }
 
   #recordChange(action, changes, locationEvents = [], events = []) {
+    if (this.#publishingEvents) return false;
     if (this.#state.initiative.entries.length && !changes.some(({ field }) => field === "initiative") &&
         changes.some(({ field }) => ["addedMarkers", "removedMarkers", "markerEdits", "partyMembership",
           "departed", "positions"].includes(field))) {
@@ -1155,5 +1144,6 @@ export class Session {
     this.#applyChanges(changes, "after");
     this.#historyCursor += 1;
     this.#emitEvents([...committedEvents(action, changes, locationEvents), ...events]);
+    return true;
   }
 }

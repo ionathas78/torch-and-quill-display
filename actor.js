@@ -262,8 +262,8 @@ export class Trap extends Actor {
         Object.assign(action, { from: source.id, to: target.id, name: party?.record.name });
       }
     }
-    this.#commit(action, status, travel);
-    return travel;
+    return this.#commit(action, status, travel) ? travel :
+      { ok: false, reason: "Trap resolution cannot start while session events are being delivered." };
   }
 }
 

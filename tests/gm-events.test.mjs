@@ -1423,3 +1423,83 @@ test("an encounter or character roll batch publishes every result before a liste
   assert.equal(session.redo(), true);
   assert.equal(session.rolls.length, 2);
 });
+
+test("defeating the last actor in a round runs round effects in the defeat history entry", () => {
+  for (const cadence of ["once", "round"]) {
+    const session = freshSession();
+    const tracker = session.initiative;
+    const scout = { id: "scout", name: "Scout", type: "pc", description: "", image: null };
+    const monster = { id: "test-rat", name: "Test rat", type: "monster", description: "", image: null, loot: "A key" };
+    session.addMarker(scout, "entry");
+    session.addMarker(monster, "entry");
+    tracker.configure("d20", "high", "individual", cadence);
+    session.tile("entry").startCombat();
+    tracker.addCondition(scout.id, { id: "poison", name: "Poisoned", type: "damage", remaining: 2 });
+    tracker.addBattlefieldCondition({ ...battlefieldPresets[2], id: "smoke", rounds: 2 });
+    tracker.setTotal(scout.id, 15);
+    tracker.setTotal(monster.id, 10);
+    tracker.next();
+    tracker.next();
+    assert.equal(tracker.view.activeId, monster.id);
+
+    const lifecycle = [];
+    for (const type of ["turnEnd", "roundEnd", "roundBegin", "turnBegin"]) {
+      session.events.addEventListener(type, ({ detail }) => lifecycle.push([type, detail.round, detail.completed]));
+    }
+    assert.equal(session.actor(monster.id).defeat(), true);
+    const expected = [
+      ["turnEnd", 1, false], ["roundEnd", 1, undefined], ["roundBegin", 2, undefined]
+    ];
+    if (cadence === "once") expected.push(["turnBegin", 2, undefined]);
+    assert.deepEqual(lifecycle, expected);
+    assert.equal(tracker.view.round, 2);
+    assert.equal(tracker.view.activeId, cadence === "round" ? null : scout.id);
+    assert.equal(tracker.view.rows[0].total, cadence === "round" ? null : 15);
+    assert.equal(tracker.view.rows[0].characters[0].conditions[0].remaining, 1);
+    assert.equal(tracker.view.battlefield[0].remaining, 1);
+    assert.equal(session.awards[0].loot, "A key");
+
+    const restored = new Session(adventure, url, () => session.serialize());
+    assert.equal(restored.undo(), true);
+    assert.equal(restored.initiative.view.activeId, monster.id);
+    assert.equal(restored.initiative.view.round, 1);
+    assert.equal(restored.initiative.view.battlefield[0].remaining, 2);
+    assert.deepEqual(restored.awards, []);
+    assert.equal(restored.redo(), true);
+    assert.equal(restored.marker(monster.id), undefined);
+    assert.equal(restored.initiative.view.round, 2);
+    assert.equal(restored.initiative.view.battlefield[0].remaining, 1);
+    assert.equal(restored.awards[0].loot, "A key");
+  }
+});
+
+test("session listeners cannot interrupt a committed event batch with a second mutation", () => {
+  const session = freshSession();
+  const destination = session.tile("west-stairs");
+  destination.reveal();
+  session.tile("entry").startCombat();
+  session.editNote("party", "Original note");
+  const party = session.actor("party");
+  const results = [];
+  session.events.addEventListener("locationLeave", () => {
+    results.push(
+      party.moveTo(session.tile("entry")).ok,
+      destination.conceal(),
+      session.editNote("party", "Nested edit"),
+      session.logRoll("Nested roll", "1"),
+      session.initiative.roll("party", () => 0.5)
+    );
+  }, { once: true });
+  const arrivals = [];
+  session.events.addEventListener("locationArrive", ({ detail }) => {
+    arrivals.push([detail.locationId, session.positionOf("party")]);
+  });
+  assert.equal(party.moveTo(destination).ok, true);
+  assert.deepEqual(results, [false, false, false, false, false]);
+  assert.deepEqual(arrivals, [["west-stairs", "west-stairs"]]);
+  assert.equal(session.noteFor("party"), "Original note");
+  assert.deepEqual(session.rolls, []);
+  assert.equal(session.initiative.view.rows[0].total, null);
+  assert.equal(party.moveTo(session.tile("entry")).ok, true);
+  assert.deepEqual(arrivals.at(-1), ["entry", "entry"]);
+});

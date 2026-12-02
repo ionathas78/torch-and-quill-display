@@ -21,6 +21,8 @@ Start with [index.html](index.html), which loads [engine.js](engine.js). The eng
 | Responsibility | Files |
 | --- | --- |
 | Load and validate an adventure | [adventure-loader.js](adventure-loader.js) fetches the manifest. [adventure.js](adventure.js) validates it and resolves asset URLs. |
+| Track initiative | [initiative.js](initiative.js) controls turns, rounds, and condition timing. [initiative-view.js](initiative-view.js) binds the tracker, order picker, and condition dialogs. |
+| Present encounter and story events | [event-dialog.js](event-dialog.js) renders event messages, dice controls, teleport destinations, and cutscene slides. |
 | Run and save a session | [session.js](session.js) owns state and Undo/Redo. [rules.js](rules.js) handles exploration and encounter rules. [session-storage.js](session-storage.js) queues browser saves and handles recovery. |
 | Draw the map and work with markers | [map-view.js](map-view.js) renders the map. [inspector.js](inspector.js) shows details. [marker-editor.js](marker-editor.js) handles marker edits. |
 | Roll a Gold Box character | [character-roller.js](character-roller.js) loads when the GM chooses **Roll a character**. [character-rules.js](character-rules.js) handles eligibility and stats. [character-buildout.js](character-buildout.js) handles gear, spellbooks, and secondary items. |
@@ -143,7 +145,7 @@ A combatant is automatically **Bloodied** when current HP falls below half of ma
 
 ### Session events
 
-Subscribe with `session.events.addEventListener(name, listener)` and read `event.detail`. `session.combatEvents` is an alias for existing integrations. Notifications run synchronously after the session commits the change and advances its Undo cursor. Their payloads are snapshots. Saving to browser storage happens separately.
+Subscribe with `session.events.addEventListener(name, listener)` and read `event.detail`. `session.combatEvents` is an alias for existing integrations. Notifications run synchronously after the session commits the change and advances its Undo cursor. Their payloads are snapshots. Saving to browser storage happens separately. During delivery, a synchronous command that would change session state reports failure. To initiate a follow-up command from a listener, schedule it with `queueMicrotask` so it runs after delivery. Undo and Redo keep their existing deferred behavior.
 
 Each session command records its state changes together. Travel can include fog, trap resolution, or a change to the current initiative turn. A marker edit, defeat, removal, or dungeon exit also records any resulting changes to initiative in the same entry. Undo and Redo restore the recorded state without rolling dice again or replaying a cutscene. The dice log keeps actual rolls as an audit trail, including when the GM undoes the initiative totals those rolls produced.
 

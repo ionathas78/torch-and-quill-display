@@ -58,8 +58,7 @@ export class Tile extends Location {
   activateFeature(flag) {
     const feature = this.featureActions().find(action => action.flag === flag);
     if (!feature) return false;
-    this.#commit({ type: "toggle-flag", flag, tile: this.id, label: feature.label }, { flagValue: feature.value });
-    return true;
+    return this.#commit({ type: "toggle-flag", flag, tile: this.id, label: feature.label }, { flagValue: feature.value });
   }
 
   reveal() {
@@ -78,8 +77,7 @@ export class Tile extends Location {
   #setExplored(explored) {
     const visibility = this.#visibilityChange(explored);
     if (!visibility) return false;
-    this.#commit({ type: explored ? "reveal-tile" : "conceal-tile", tile: this.id }, { visibility });
-    return true;
+    return this.#commit({ type: explored ? "reveal-tile" : "conceal-tile", tile: this.id }, { visibility });
   }
 
   leave(travelers, { mode } = {}) {
@@ -112,9 +110,8 @@ export class Tile extends Location {
     const travelers = this.session.travelersAt(this.id);
     const departure = this.leave(travelers, { mode: "exit" });
     if (departure.blocked) return false;
-    this.#commit({ type: "exit-dungeon", tile: this.id, name: travelers.find(({ type }) => type === "party")?.name },
+    return this.#commit({ type: "exit-dungeon", tile: this.id, name: travelers.find(({ type }) => type === "party")?.name },
       { moves: [], events: [departure] });
-    return true;
   }
 
   connections() {
@@ -178,8 +175,8 @@ export class Tile extends Location {
     } else {
       Object.assign(action, { type: "teleport", tile: from });
     }
-    this.#commit(action, travel);
-    return travel;
+    return this.#commit(action, travel) ? travel :
+      { ok: false, reason: "Travel cannot start while session events are being delivered." };
   }
 
   planTravel(actors, mode, connectorId) {

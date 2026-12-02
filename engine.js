@@ -2,21 +2,27 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=semantic-names";
+import { Session } from "./session.js?v=command-flow";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=semantic-names";
-import { bindInitiative } from "./initiative.js";
+import { bindInitiative } from "./initiative-view.js?v=command-flow";
 import { MarkerEditor } from "./marker-editor.js?v=semantic-names";
+import { bindEventDialog } from "./event-dialog.js?v=command-flow";
 import { Inspector } from "./inspector.js?v=semantic-names";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
+const eventDialog = bindEventDialog(ui, {
+  actionButton,
+  getDestinations: source => destinationOptions(source, true),
+  onRoll: performDiceRoll
+});
 const initiativePanel = bindInitiative(ui, () => !playerView && session ? session.initiative : undefined,
   healthChanged => {
     if (healthChanged) updateInspector();
-    saveState(healthChanged ? "Character HP updated" : "Initiative updated");
+    finishSessionCommand(healthChanged ? "Character HP updated" : "Initiative updated");
   },
   tile => {
     const location = adventure?.tiles.get(tile ?? selectedTile);
@@ -28,7 +34,7 @@ const initiativePanel = bindInitiative(ui, () => !playerView && session ? sessio
     }, tile)) return false;
     updateInspector();
     updateMap();
-    saveState("Combatant created");
+    finishSessionCommand("Combatant created");
     return true;
   }, id => !playerView && session?.combatActor(id));
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
@@ -89,8 +95,8 @@ const inspector = new Inspector(ui.inspector, {
     const trap = session.connectionTrapAt(selectedTile, selectedConnectorId);
     if (playerView || !trap || !session.setConnectionTrapState(selectedTile, selectedConnectorId, state)) return;
     updateInspector();
-    saveState(`Connector trap ${state}`);
-    if (state === "sprung") showEvent(trap.name, { text: trap.effect || "Resolve the effect at the table." });
+    finishSessionCommand(`Connector trap ${state}`);
+    if (state === "sprung") eventDialog.showEvent(trap.name, { text: trap.effect || "Resolve the effect at the table." });
   },
   onEdit() {
     const entity = session.marker(selectedMarkerId);
@@ -100,11 +106,11 @@ const inspector = new Inspector(ui.inspector, {
     const actor = !playerView && session.actor(selectedMarkerId);
     if (!actor?.stats || !actor[action]?.(amount)) return false;
     updateInspector();
-    saveState("Character stats saved");
+    finishSessionCommand("Character stats saved");
     return true;
   },
   onNoteInput(note) {
-    if (session.editNote(selectedMarkerId, note)) saveState();
+    if (session.editNote(selectedMarkerId, note)) finishSessionCommand();
   },
   onNoteBlur() {
     session?.finishEditingNote();
@@ -120,7 +126,7 @@ async function getCharacterRoller() {
   return characterRoller ??= new CharacterRoller(ui["character-roller"], {
     onRolls(logs, message) {
       session.logRolls(logs);
-      saveState(message);
+      finishSessionCommand(message);
     },
     onJoin(partyId, details) {
       const party = session.actor(partyId);
@@ -128,7 +134,7 @@ async function getCharacterRoller() {
       if (playerView || !party?.addMember?.(pc)) return false;
       setMoving(undefined);
       selectLocation(party.location.id, partyId);
-      saveState(`${pc.name} joined ${party.record.name}`);
+      finishSessionCommand(`${pc.name} joined ${party.record.name}`);
       return true;
     }
   });
@@ -159,12 +165,16 @@ function updateHistoryControls() {
   ui.redo.disabled = !session.canRedo;
 }
 
-async function saveState(message = "Saved on this device") {
+function finishSessionCommand(message) {
   initiativePanel.update();
+  updateHistoryControls();
+  saveSession(message);
+}
+
+async function saveSession(message = "Saved on this device") {
   const store = sessionStore;
   const saving = store.save(session.storageKey, session.serialize(), message);
   ui.status.textContent = "Saving…";
-  updateHistoryControls();
   const status = await saving;
   if (store === sessionStore && !store.pending) ui.status.textContent = status;
 }
@@ -219,7 +229,6 @@ function updateInspector() {
   const connectors = playerView ? [] : groupConnectors(exits);
   const connector = connectors.find(group => group.id === selectedConnectorId);
   const fog = visibility === "shadow";
-  renderEntryTrapAlert();
   const commands = playerView ? [] : markerCommands(entity);
   if (["party", "pc", "npc", "monster"].includes(entity?.type)) {
     commands.unshift({ label: "Start combat with actor", run: () => startCombat(session.actor(entity.id)) });
@@ -252,7 +261,7 @@ function updateInspector() {
 function updateConnectorTrap(details, message) {
   if (playerView || !selectedConnectorId || !session.setConnectionTrap(selectedTile, selectedConnectorId, details)) return false;
   updateInspector();
-  saveState(message);
+  finishSessionCommand(message);
   return true;
 }
 
@@ -273,6 +282,7 @@ function setMoving(id) {
 }
 
 function selectLocation(id, entityId) {
+  if (id !== selectedTile) renderEntryTrapAlert();
   selectedTile = id;
   selectedMarkerId = entityId;
   selectedConnectorId = undefined;
@@ -295,7 +305,7 @@ function selectFloor(id) {
 
 function changeExploration(id, reveal) {
   const tile = session.tile(id);
-  if (reveal ? tile.reveal() : tile.conceal()) saveState();
+  if (reveal ? tile.reveal() : tile.conceal()) finishSessionCommand();
   selectLocation(id, undefined);
 }
 
@@ -315,7 +325,7 @@ function actOnTile(id, clickedMarkerId) {
     selectLocation(id, markerToMoveId);
     if (travel?.ok) {
       showEntryTrapAlert(travel.events.at(-1).traps);
-      saveState();
+      finishSessionCommand();
     } else if (travel?.reason) ui.status.textContent = travel.reason;
   } else if (explored) {
     if (clickedMarkerId) inspectMarker(id, clickedMarkerId);
@@ -350,7 +360,7 @@ function moveHere(id, tile) {
   setMoving(undefined);
   selectLocation(tile, id);
   showEntryTrapAlert(travel.events.at(-1).traps);
-  saveState("Marker moved");
+  finishSessionCommand("Marker moved");
 }
 
 function actionButton(label, run) {
@@ -361,43 +371,20 @@ function actionButton(label, run) {
   return button;
 }
 
-function showEvent(title, { text = "", image, alt, dice, actions = [], destination } = {}) {
-  const dialog = ui["event-dialog"];
-  ui["event-title"].textContent = title;
-  ui["event-text"].textContent = text;
-  ui["event-roll"].textContent = "";
-  const img = ui["event-image"];
-  img.hidden = !image;
-  if (image) img.src = image;
-  else img.removeAttribute("src");
-  img.alt = alt ?? "";
-  ui["event-destination-fields"].hidden = !destination;
-  if (destination) {
-    ui["event-destination"].replaceChildren(...destinationOptions(destination.source, true));
-    if (destination.tile) ui["event-destination"].value = destination.tile;
-  }
-  const buttons = actions.map(({ label, run }) => actionButton(label, run));
-  if (dice) buttons.push(actionButton(`Roll ${dice}`, () => {
-    ui["event-roll"].textContent = performDiceRoll(dice, title);
-  }));
-  buttons.push(actionButton("Close", () => dialog.close()));
-  ui["event-actions"].replaceChildren(...buttons);
-  if (!dialog.open) dialog.showModal();
-}
 
 function bashDoor(source, connector, label) {
-  showEvent(`Bash ${label}`, {
+  eventDialog.showEvent(`Bash ${label}`, {
     text: "Choose the result of the attempt.",
     actions: connector.bashOutcomes.map(({ next, label: result }) => ({
       label: result[0].toUpperCase() + result.slice(1),
       run() {
         if (!session.bashConnection(source, connector.id, next)) {
-          ui["event-roll"].textContent = "The door can no longer be bashed.";
+          eventDialog.setFeedback("The door can no longer be bashed.");
           return;
         }
-        ui["event-dialog"].close();
+        eventDialog.close();
         refreshConnection(source, connector.id);
-        saveState("Door bashed");
+        finishSessionCommand("Door bashed");
       }
     }))
   });
@@ -409,7 +396,7 @@ function performDiceRoll(code, label = "GM roll") {
   const modifier = result.modifier ? ` ${result.modifier > 0 ? "+" : "−"} ${Math.abs(result.modifier)}` : "";
   const text = `${code.trim()}: [${result.rolls.join(", ")}]${modifier} = ${result.total}`;
   session.logRoll(label, text);
-  saveState("Dice roll recorded");
+  finishSessionCommand("Dice roll recorded");
   return text;
 }
 
@@ -440,22 +427,22 @@ function showArrival(events) {
 }
 
 function openTeleport(source, marker) {
-  showEvent(marker?.name ?? "Teleport party and PCs", {
+  eventDialog.showEvent(marker?.name ?? "Teleport party and PCs", {
     text: marker?.description || "Move every Party and PC marker on this tile directly to the destination.",
     dice: marker?.dice,
     destination: { source, tile: marker?.destination },
     actions: [{ label: "Teleport", run() {
-      const tile = ui["event-destination"].value;
+      const tile = eventDialog.destination();
       const travel = marker
         ? session.actor(marker.id)?.activate?.(tile)
         : session.tile(tile)?.teleport(session.travelActorsAt(source));
       if (!travel?.ok) {
-        ui["event-roll"].textContent = travel?.reason ?? "Choose a destination.";
+        eventDialog.setFeedback(travel?.reason ?? "Choose a destination.");
         return;
       }
-      ui["event-dialog"].close();
+      eventDialog.close();
       showArrival(travel.events);
-      saveState("Party and PCs teleported");
+      finishSessionCommand("Party and PCs teleported");
     } }]
   });
 }
@@ -464,15 +451,15 @@ function openTrap(entity, disarm) {
   const trigger = () => openTrap(entity, false);
   const tile = session.positionOf(entity.id);
   if (disarm) {
-    showEvent(`Disarm ${entity.name}`, {
+    eventDialog.showEvent(`Disarm ${entity.name}`, {
       text: `Disarm difficulty: ${entity.disarmDC ?? "GM decides"}`,
       dice: entity.dice,
       actions: [
         { label: "Mark disarmed", run() {
           if (!session.actor(entity.id)?.disarm?.().ok) return;
-          ui["event-dialog"].close();
+          eventDialog.close();
           inspectMarker(tile, entity.id);
-          saveState("Trap disarmed");
+          finishSessionCommand("Trap disarmed");
         } },
         { label: "Trigger Trap", run: trigger }
       ]
@@ -480,18 +467,18 @@ function openTrap(entity, disarm) {
     return;
   }
 
-  showEvent(`Trigger ${entity.name}`, {
+  eventDialog.showEvent(`Trigger ${entity.name}`, {
     text: [entity.trigger, `Resolution difficulty: ${entity.resolutionDC ?? "GM decides"}`].filter(Boolean).join("\n\n"),
     dice: entity.dice,
     actions: [{ label: "Show Effect", run() {
       const resolution = session.actor(entity.id)?.trigger?.();
       if (!resolution?.ok) {
-        ui["event-roll"].textContent = resolution?.reason ?? "The trap is no longer available.";
+        eventDialog.setFeedback(resolution?.reason ?? "The trap is no longer available.");
         return;
       }
       if (!showArrival(resolution.events)) inspectMarker(tile, entity.id);
-      saveState("Trap triggered");
-      showEvent(entity.name, {
+      finishSessionCommand("Trap triggered");
+      eventDialog.showEvent(entity.name, {
         text: entity.effect || entity.description || "Resolve the effect at the table.",
         ...(entity.destination ? { actions: [] } : {
           actions: [{ label: "Teleport party and PCs", run: () => openTeleport(tile) }]
@@ -503,7 +490,7 @@ function openTrap(entity, disarm) {
 
 function openRewardEvent(entity) {
   if (entity.type === "monster") {
-    showEvent(`Defeat ${entity.name}`, {
+    eventDialog.showEvent(`Defeat ${entity.name}`, {
       text: rewardText(entity) || "No loot or XP is listed.",
       dice: entity.dice,
       actions: [{ label: "Confirm defeat", run: () => completeRewardEvent(entity) }]
@@ -511,28 +498,11 @@ function openRewardEvent(entity) {
     return;
   }
   const slides = entity.slides?.length ? entity.slides : [{ text: entity.description, image: entity.image }];
-  showSlides(entity.name, slides, {
+  eventDialog.showSlides(entity.name, slides, {
     dice: entity.dice, finishLabel: "Finish cutscene", finish: () => completeRewardEvent(entity)
   });
 }
 
-function showSlides(title, slides, { dice, finishLabel, finish }) {
-  function showSlide(index) {
-    const slide = slides[index];
-    const actions = [];
-    if (index > 0) actions.push({ label: "Previous", run: () => showSlide(index - 1) });
-    if (index + 1 < slides.length) actions.push({ label: "Next", run: () => showSlide(index + 1) });
-    else actions.push({ label: finishLabel, run: finish });
-    showEvent(slides.length > 1 ? `${title} · ${index + 1}/${slides.length}` : title, {
-      text: slide.text, image: slide.image, alt: slide.imageAlt, dice, actions
-    });
-  }
-  showSlide(0);
-}
-
-function showAdventureSequence(sequence, finishLabel) {
-  showSlides(sequence.title, sequence.slides, { finishLabel, finish: () => ui["event-dialog"].close() });
-}
 
 function useStairs(source, destination, connector) {
   const travel = session.tile(destination)?.takeStairs(session.travelActorsAt(source), connector);
@@ -541,7 +511,7 @@ function useStairs(source, destination, connector) {
     return;
   }
   showArrival(travel.events);
-  saveState("Party took the stairs");
+  finishSessionCommand("Party took the stairs");
 }
 
 function exitDungeon(tile) {
@@ -550,8 +520,8 @@ function exitDungeon(tile) {
   if (!location.exit()) return;
   setMoving(undefined);
   selectLocation(tile, undefined);
-  saveState("Party exited the dungeon");
-  if (closing) showAdventureSequence(closing, "Finish");
+  finishSessionCommand("Party exited the dungeon");
+  if (closing) eventDialog.showAdventureSequence(closing, "Finish");
 }
 
 function completeRewardEvent(entity) {
@@ -561,11 +531,11 @@ function completeRewardEvent(entity) {
   if (!completed) return;
   if (movingMarkerId === entity.id) setMoving(undefined);
   selectLocation(tile, undefined);
-  saveState(entity.type === "monster" ? "Monster defeated" : "Cutscene completed");
+  finishSessionCommand(entity.type === "monster" ? "Monster defeated" : "Cutscene completed");
   const followUpMarker = session.marker(entity.next);
   const canContinueToMarker = followUpMarker && ["monster", "cutscene"].includes(followUpMarker.type) && !followUpMarker.fixed;
   if (canContinueToMarker) {
-    showEvent(entity.name, {
+    eventDialog.showEvent(entity.name, {
       text: rewardText(entity),
       actions: [{ label: `Continue to ${followUpMarker.name}`, run: () => {
         const destination = session.positionOf(followUpMarker.id);
@@ -574,7 +544,7 @@ function completeRewardEvent(entity) {
         if (followUpMarker.type === "cutscene") openRewardEvent(followUpMarker);
         else {
           const portrait = markerPortrait(followUpMarker, adventure.markerImages);
-          showEvent(followUpMarker.name, {
+          eventDialog.showEvent(followUpMarker.name, {
             text: followUpMarker.description, image: portrait.image, alt: portrait.imageAlt, dice: followUpMarker.dice,
             actions: [{ label: "Defeat Monster", run: () => openRewardEvent(followUpMarker) }]
           });
@@ -582,7 +552,7 @@ function completeRewardEvent(entity) {
       } }]
     });
   } else {
-    showEvent(entity.name, { text: rewardText(entity) || "No loot or XP awarded." });
+    eventDialog.showEvent(entity.name, { text: rewardText(entity) || "No loot or XP awarded." });
   }
 }
 
@@ -596,7 +566,7 @@ function markerCommands(entity) {
         if (!session.actor(party.id)?.rejoinMember?.(session.actor(entity.id))) return;
         if (movingMarkerId === entity.id) setMoving(undefined);
         selectLocation(session.positionOf(party.id), party.id);
-        saveState(`${entity.name} rejoined ${party.name}`);
+        finishSessionCommand(`${entity.name} rejoined ${party.name}`);
       }
     }));
   }
@@ -608,7 +578,7 @@ function markerCommands(entity) {
         if (!party.detachMember(pc.id)) return;
         setMoving(undefined);
         selectLocation(session.positionOf(pc.id), pc.id);
-        saveState(`${pc.name} detached from ${entity.name}`);
+        finishSessionCommand(`${pc.name} detached from ${entity.name}`);
       }
     }));
     if (settingControls.goldBoxCharacterCreation.checked) {
@@ -635,7 +605,7 @@ function markerCommands(entity) {
       ];
     }
     if (state === "sprung" && entity.effect) {
-      return [{ label: "Show Effect", run: () => showEvent(entity.name, { text: entity.effect }) }];
+      return [{ label: "Show Effect", run: () => eventDialog.showEvent(entity.name, { text: entity.effect }) }];
     }
   }
   return [];
@@ -675,7 +645,7 @@ function connectorCommands(source, connector, travelerCount) {
         return;
       }
       showArrival(travel.events);
-      saveState("Party and PCs traveled");
+      finishSessionCommand("Party and PCs traveled");
     } });
   }
   if (connector.bashOutcomes.length) {
@@ -685,7 +655,7 @@ function connectorCommands(source, connector, travelerCount) {
     commands.push({ label: `${action} ${label}`, run() {
       if (!session.changeConnection(source, connector.id, next)) return;
       refreshConnection(source, connector.id);
-      saveState("Connection updated");
+      finishSessionCommand("Connection updated");
     } });
   }
   return commands;
@@ -697,7 +667,7 @@ function startCombat(subject) {
   const begin = () => {
     if (playerView || session !== currentSession || !subject.startCombat()) return;
     initiativePanel.open(true);
-    saveState("Combat started");
+    finishSessionCommand("Combat started");
     if (session.initiative.view.method === "manual") initiativePanel.openPicker();
   };
   const { rows, battlefield, tile } = session.initiative.view;
@@ -775,7 +745,7 @@ function showTileActions(id, clickedMarkerId, connectorId) {
     const location = session.tile(id);
     for (const { flag, label } of location.featureActions()) {
       addAction(label, () => {
-        if (location.activateFeature(flag)) saveState(`${label} · Saved on this device`);
+        if (location.activateFeature(flag)) finishSessionCommand(`${label} · Saved on this device`);
         selectLocation(id, undefined);
       });
     }
@@ -783,7 +753,7 @@ function showTileActions(id, clickedMarkerId, connectorId) {
       const { secret } = connector;
       const kind = secret.path.length === 2 ? connector.kind : "passage";
       addAction(`Reveal secret ${kind} · ${secret.name}`, () => {
-        if (session.discoverConnection(id, connector.id)) saveState(`Secret ${kind} revealed`);
+        if (session.discoverConnection(id, connector.id)) finishSessionCommand(`Secret ${kind} revealed`);
         selectLocation(id, undefined);
       });
     }
@@ -827,7 +797,7 @@ function showWandering(chance) {
   if (suggestionRoll !== undefined) rolls.push({ label: "Encounter suggestion",
     result: `d10 = ${suggestionRoll} · ${suggestion.name}` });
   session.logRolls(rolls);
-  saveState("Encounter roll recorded");
+  finishSessionCommand("Encounter roll recorded");
   wanderingEncounter = result && !result.noEncounter ? result : undefined;
   ui["wandering-outcome"].textContent = wanderingEncounter?.name ?? suggestion?.name ?? "No encounter";
   let rollText = "";
@@ -862,18 +832,18 @@ ui["place-wandering"].addEventListener("click", () => {
 function removeMarker(id, tile) {
   if (!session.removeMarker(id)) return;
   if (movingMarkerId === id) setMoving(undefined);
-  saveState("Marker removed");
+  finishSessionCommand("Marker removed");
   selectLocation(tile, undefined);
 }
 
 function saveMarker(tile, markerId, details) {
   if (markerId) {
-    if (session.editMarker(markerId, details)) saveState("Marker updated");
+    if (session.editMarker(markerId, details)) finishSessionCommand("Marker updated");
     selectLocation(tile, markerId);
     return;
   }
   const id = `session-${crypto.randomUUID()}`;
-  if (session.addMarker({ id, ...details }, tile)) saveState("Marker added");
+  if (session.addMarker({ id, ...details }, tile)) finishSessionCommand("Marker added");
   selectLocation(tile, id);
 }
 
@@ -901,6 +871,7 @@ async function loadAdventure(input, remember = false) {
     const loadedSessionStore = new SessionStorage();
     const loadedSession = new Session(loadedAdventure, manifestURL.href, key => loadedSessionStore.read(key));
     closeAdventureDialogs();
+    renderEntryTrapAlert();
     characterRoller?.clearDrafts();
     adventure = loadedAdventure;
     session = loadedSession;
@@ -944,9 +915,9 @@ async function loadAdventure(input, remember = false) {
     }
     ui.status.textContent = "Adventure ready";
     if (session.beginOpening()) {
-      showAdventureSequence(adventure.opening, "Begin adventure");
-      saveState("Adventure ready");
-    } else if (loadedSessionStore.recovered) saveState();
+      eventDialog.showAdventureSequence(adventure.opening, "Begin adventure");
+      finishSessionCommand("Adventure ready");
+    } else if (loadedSessionStore.recovered) saveSession();
   } catch (error) {
     if (loadController.signal.aborted) return;
     if (!adventure) ui.title.textContent = "Open an adventure";
@@ -1000,6 +971,7 @@ ui.view.addEventListener("click", () => {
   document.body.classList.toggle("player-view", playerView);
   ui.view.textContent = playerView ? "Back to GM view" : "Show players";
   if (playerView) {
+    renderEntryTrapAlert();
     initiativePanel.close();
     selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
   } else {
@@ -1009,6 +981,7 @@ ui.view.addEventListener("click", () => {
   setMoving(undefined);
 });
 function refreshSelection() {
+  renderEntryTrapAlert();
   if (selectedMarkerId && !session.marker(selectedMarkerId)) selectedMarkerId = undefined;
   if (selectedMarkerId) {
     selectedTile = session.positionOf(selectedMarkerId);
@@ -1027,7 +1000,7 @@ function stepHistory(action, success) {
   if (applied) messages.push(success);
   if (skipped) messages.push(`Skipped ${skipped} incompatible history ${skipped === 1 ? "entry" : "entries"}`);
   refreshSelection();
-  saveState(messages.join(" · "));
+  finishSessionCommand(messages.join(" · "));
 }
 
 ui.undo.addEventListener("click", () => stepHistory("undo", "Change undone"));
@@ -1035,32 +1008,33 @@ ui.redo.addEventListener("click", () => stepHistory("redo", "Change redone"));
 
 ui["restart-adventure"].addEventListener("click", () => {
   const changed = session.restartAdventure();
+  renderEntryTrapAlert();
   const firstFloor = adventure.floors.values().next().value;
   setMoving(undefined);
   selectFloor(firstFloor.id);
   selectLocation(firstFloor.ingress, undefined);
-  if (changed) saveState("Adventure restarted");
+  if (changed) finishSessionCommand("Adventure restarted");
   else ui.status.textContent = "Adventure restarted";
-  if (adventure.opening) showAdventureSequence(adventure.opening, "Begin adventure");
+  if (adventure.opening) eventDialog.showAdventureSequence(adventure.opening, "Begin adventure");
 });
 
 ui["restore-fog"].addEventListener("click", () => {
   if (!session.restoreFog()) return;
-  saveState("Fog restored");
+  finishSessionCommand("Fog restored");
   refreshSelection();
 });
 
 ui["clear-markers"].addEventListener("click", () => {
   if (!session.markers().some(entity => !entity.fixed) ||
       !confirm("Clear all movable tokens, flags, pins, and stickers?") || !session.clearMarkers()) return;
-  saveState("Tokens and flags cleared");
+  finishSessionCommand("Tokens and flags cleared");
   refreshSelection();
 });
 
 ui["reset-notes"].addEventListener("click", () => {
   if (!session.hasNotes ||
       !confirm("Erase all GM notes for this adventure?") || !session.resetNotes()) return;
-  saveState("GM notes reset");
+  finishSessionCommand("GM notes reset");
   refreshSelection();
 });
 
