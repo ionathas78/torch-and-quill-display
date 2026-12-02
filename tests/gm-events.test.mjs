@@ -1165,3 +1165,22 @@ test("dice can be opted into and picker totals on shared turns stay separate", (
   session.tile("entry").startCombat();
   assert.equal(tracker.view.method, "dice");
 });
+
+test("editing a picked combatant's total moves that actor into numeric initiative order", () => {
+  const session = freshSession();
+  const tracker = session.initiative;
+  for (const id of ["scout", "guard", "mage"]) {
+    session.addMarker({ id, name: id, type: "npc", description: "", image: null }, "entry");
+    tracker.add(id);
+  }
+  tracker.pickOrder(["scout", "guard"], [["mage", 15]]);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["scout", "guard", "mage"]);
+  assert.equal(tracker.setTotal("scout", 10), true);
+  assert.deepEqual(tracker.view.pickedIds, ["guard"]);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["guard", "mage", "scout"]);
+  assert.equal(tracker.setTotal("scout", 20), true);
+  assert.deepEqual(tracker.view.rows.map(({ id }) => id), ["guard", "scout", "mage"]);
+  assert.equal(session.undo(), true);
+  assert.equal(session.undo(), true);
+  assert.deepEqual(tracker.view.pickedIds, ["scout", "guard"]);
+});

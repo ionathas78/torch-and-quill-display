@@ -350,8 +350,14 @@ export class InitiativeTracker {
   setTotal(id, total) {
     const state = this.#state();
     const row = this.view.rows.find(row => row.id === id);
-    return Boolean(row && Number.isSafeInteger(total) && row.total !== total &&
-      this.#save(this.#setRow(state, row, total)));
+    if (!row || !Number.isSafeInteger(total) || row.total === total) return false;
+    const next = this.#setRow(state, row, total);
+    const { mode, manuallyPicked, manualOrder } = state;
+    if (manuallyPicked[mode]?.includes(id)) {
+      next.manuallyPicked = { ...manuallyPicked, [mode]: manuallyPicked[mode].filter(picked => picked !== id) };
+      next.manualOrder = { ...manualOrder, [mode]: (manualOrder[mode] ?? []).filter(picked => picked !== id) };
+    }
+    return this.#save(next);
   }
 
   roll(id, random = Math.random) {
@@ -502,7 +508,10 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       total.addEventListener("input", () => {
         const score = total.validity.valid ? (total.value === "" ? null : total.valueAsNumber) : NaN;
         if (score === row.total) pickerScores.delete(row.id);
-        else pickerScores.set(row.id, score);
+        else {
+          pickerScores.set(row.id, score);
+          if (Number.isSafeInteger(score)) chosen = chosen.filter(id => id !== row.id);
+        }
         renderPickerPreview();
       });
       pickerButtons.set(row.id, control);
