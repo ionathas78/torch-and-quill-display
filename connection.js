@@ -2,17 +2,23 @@ const bashResults = ["bashed", "broken", "shattered"];
 const bashableStates = new Set(["closed", "locked", "spiked"]);
 const passableStates = new Set(["open", "bashed", "broken", "shattered", "removed"]);
 
+const seeThroughKinds = new Set(["half-door", "portcullis", "gate"]);
+const doorActions = {
+  open: { closed: "Close", removed: "Remove" },
+  closed: { open: "Open", locked: "Lock", spiked: "Spike", removed: "Remove" },
+  locked: { closed: "Unlock", removed: "Remove" },
+  spiked: { closed: "Remove spike from", removed: "Remove" },
+  bashed: { closed: "Close", removed: "Remove" },
+  broken: { removed: "Remove" },
+  shattered: { removed: "Remove" },
+  removed: {}
+};
+
 const actions = {
-  door: {
-    open: { closed: "Close", removed: "Remove" },
-    closed: { open: "Open", locked: "Lock", spiked: "Spike", removed: "Remove" },
-    locked: { closed: "Unlock", removed: "Remove" },
-    spiked: { closed: "Remove spike from", removed: "Remove" },
-    bashed: { closed: "Close", removed: "Remove" },
-    broken: { removed: "Remove" },
-    shattered: { removed: "Remove" },
-    removed: {}
-  },
+  door: doorActions,
+  "half-door": doorActions,
+  portcullis: doorActions,
+  gate: doorActions,
   passage: {
     open: { obstructed: "Obstruct" },
     obstructed: { open: "Clear obstruction from" }
@@ -42,6 +48,14 @@ export class Connection {
     this.blockedReason = blockedReason;
   }
 
+  get label() {
+    return this.name ?? this.kind.replace("-", " ");
+  }
+
+  get seeThrough() {
+    return seeThroughKinds.has(this.kind);
+  }
+
   supports(state) {
     return Object.hasOwn(actions[this.kind], state);
   }
@@ -51,7 +65,7 @@ export class Connection {
   }
 
   bashOutcomes(state) {
-    return this.kind === "door" && bashableStates.has(state) ? bashResults.map(next => ({
+    return this.kind !== "passage" && bashableStates.has(state) ? bashResults.map(next => ({
       next, label: connectionStateLabel(next)
     })) : [];
   }
@@ -59,7 +73,7 @@ export class Connection {
   denial(state, conditionOpen = true) {
     const passable = isPassableConnectionState(state);
     if (passable && conditionOpen) return undefined;
-    const name = this.name ?? (this.kind === "door" ? "The door" : "The passage");
+    const name = this.name ?? `The ${this.label}`;
     return this.blockedReason ?? `${name} is ${passable ? "blocked" : connectionStateLabel(state)}.`;
   }
 }

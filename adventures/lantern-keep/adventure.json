@@ -69,6 +69,12 @@
       "between": ["cross-hall", "watch-room"],
       "kind": "door",
       "name": "East Watch Door"
+    },
+    {
+      "between": ["cross-hall", "west-room"],
+      "kind": "portcullis",
+      "name": "West Guard Portcullis",
+      "state": "open"
     }
   ],
   "secrets": [

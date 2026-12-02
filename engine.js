@@ -3,12 +3,12 @@ import { connectionKey } from "./connection.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=bash-outcomes";
+import { Session } from "./session.js?v=see-through";
 import { SessionStorage } from "./session-storage.js";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
-import { MapView } from "./map-view.js";
+import { MapView } from "./map-view.js?v=see-through";
 import { MarkerEditor } from "./marker-editor.js";
-import { Inspector } from "./inspector.js?v=door-damage";
+import { Inspector } from "./inspector.js?v=see-through";
 
 const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
@@ -137,7 +137,7 @@ function updateMap() {
     }
   }
   mapView.render({
-    revealed, shadows, markersByTile, selectedTile, playerView,
+    revealed, shadows, sighted: session.sightedTiles(), markersByTile, selectedTile, playerView,
     revealEgress: ui["reveal-egress"].checked
   });
 }
@@ -164,25 +164,28 @@ function showEntryTrapAlert(traps) {
 }
 
 function updateInspector() {
-  const tile = session.isExplored(selectedTile) ? session.tilePresentation(selectedTile) : undefined;
+  const explored = session.isExplored(selectedTile);
+  const sighted = !explored && session.sightedTiles().has(selectedTile);
+  const tile = explored || sighted ? session.tilePresentation(selectedTile) : undefined;
   const entity = !playerView && session.isExplored(session.positionOf(selectedId)) ? session.marker(selectedId) : undefined;
   const entities = session.markers();
   const visibleEntities = playerView ? [] : entities.filter(marker => session.isExplored(session.positionOf(marker.id)));
-  const showTileMarkers = tile && !playerView;
+  const showTileMarkers = explored && !playerView;
   renderEntryTrapAlert();
   ui["marker-commands"].replaceChildren(...(!playerView ? markerCommands(entity) : [])
     .map(({ label, run }) => actionButton(label, run)));
   inspector.render({
     tile,
     fog: !tile && selectedTile && session.shadowTiles().has(selectedTile),
-    exits: tile ? session.connectionsAt(tile.id) : [],
+    sighted,
+    exits: explored ? session.connectionsAt(tile.id) : [],
     entity,
     entities: visibleEntities,
     occupants: showTileMarkers ? entities.filter(entity =>
       entity.type !== "trap" && session.positionOf(entity.id) === tile.id
     ) : [],
     traps: showTileMarkers ? session.trapsAt(tile.id, entities) : [],
-    adventureNotes: playerView ? [] : [tile, entity].filter(record => record?.gmNotes?.trim()),
+    adventureNotes: playerView ? [] : [explored ? tile : undefined, entity].filter(record => record?.gmNotes?.trim()),
     note: entity ? session.noteFor(entity.id) : "",
     portrait: markerPortrait(entity, adventure.markerImages)
   });
@@ -193,7 +196,7 @@ function setMoving(id) {
   movingId = id;
   ui["cancel-move"].hidden = !id;
   if (playerView) {
-    ui.hint.textContent = "Select an explored location.";
+    ui.hint.textContent = "Select a visible location.";
   } else if (id) {
     ui.hint.textContent = `Moving ${session.marker(id).name}. Choose an explored destination.`;
   } else {
@@ -227,8 +230,9 @@ function changeExploration(id, reveal) {
 
 function actOnTile(id, clickedEntity) {
   const explored = session.isExplored(id);
+  const sighted = !explored && session.sightedTiles().has(id);
   if (playerView) {
-    if (explored) selectLocation(id, undefined);
+    if (explored || sighted) selectLocation(id, undefined);
     return;
   }
   if (movingId && explored) {
@@ -243,6 +247,8 @@ function actOnTile(id, clickedEntity) {
   } else if (explored) {
     if (clickedEntity) inspectMarker(id, clickedEntity);
     else selectLocation(id, undefined);
+  } else if (sighted) {
+    selectLocation(id, undefined);
   } else {
     changeExploration(id, true);
   }
@@ -561,7 +567,8 @@ function showTileActions(id, clickedEntity) {
   const dialog = ui["tile-actions"];
   if (playerView || dialog.open) return;
   const explored = session.isExplored(id);
-  ui["action-title"].textContent = explored ? adventure.tiles.get(id).name : "Fog";
+  const visible = explored || session.sightedTiles().has(id);
+  ui["action-title"].textContent = visible ? adventure.tiles.get(id).name : "Fog";
   const buttons = ui["action-buttons"];
   buttons.replaceChildren();
 

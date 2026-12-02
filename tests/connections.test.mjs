@@ -125,3 +125,42 @@ test("bash is one door action with three outcomes, separate from removal", () =>
   assert.equal(session.undo(), true);
   assert.equal(session.connectionsAt("hall")[0].state, "locked");
 });
+
+test("half doors, portcullises, and gates give sight while closed or locked without exploring the room", () => {
+  for (const kind of ["half-door", "portcullis", "gate"]) {
+    const data = fixture();
+    data.connections[0] = { ...data.connections[0], kind };
+    const session = makeSession(data);
+    const [exit] = session.connectionsAt("hall");
+    assert.equal(exit.destinationName, "vault");
+    assert.equal(exit.denied, "Iron door is locked.");
+    assert.deepEqual([...session.sightedTiles()], ["vault"]);
+    assert.deepEqual(session.connectionsAt("vault"), []);
+    assert.equal(session.isExplored("vault"), false);
+    const travel = () => session.tile("vault").travelThrough(session.travelActorsAt("hall"));
+    assert.equal(travel().ok, false);
+    assert.equal(session.changeConnection("hall", "vault", "closed"), true);
+    assert.equal(session.sightedTiles().has("vault"), true);
+    assert.equal(travel().ok, false);
+    assert.equal(session.changeConnection("hall", "vault", "open"), true);
+    assert.equal(travel().ok, true);
+    assert.equal(session.isExplored("vault"), true);
+    assert.equal(session.sightedTiles().has("vault"), false);
+    assert.equal(session.undo(), true);
+    assert.equal(session.isExplored("vault"), false);
+    assert.equal(session.sightedTiles().has("vault"), true);
+  }
+});
+
+test("sight does not disclose an undiscovered secret connection or extend past the viewed tile", () => {
+  const data = fixture();
+  data.connections.push({ between: ["vault", "secret"], kind: "gate", state: "closed" });
+  data.connections.push({ between: ["secret", "passage"], kind: "half-door", state: "closed" });
+  const session = makeSession(data);
+  session.changeExploration("vault", true);
+  assert.equal(session.sightedTiles().has("secret"), false);
+  assert.equal(session.discoverSecret("panel", "vault"), true);
+  assert.equal(session.sightedTiles().has("secret"), true);
+  assert.equal(session.isExplored("secret"), false);
+  assert.equal(session.sightedTiles().has("passage"), false);
+});

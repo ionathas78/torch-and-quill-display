@@ -58,13 +58,14 @@ export class MapView {
     this.#element.replaceChildren(fragment);
   }
 
-  render({ revealed, shadows, markersByTile, selectedTile, playerView, revealEgress }) {
+  render({ revealed, shadows, sighted, markersByTile, selectedTile, playerView, revealEgress }) {
     this.#playerView = playerView;
     for (const { button, tile } of this.#tileButtons) {
       const explored = revealed.has(tile.id);
-      button.hidden = !explored && !shadows.has(tile.id);
-      button.disabled = !explored && playerView;
-      button.className = `tile ${explored ? tile.kind : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
+      const inSight = sighted.has(tile.id);
+      button.hidden = !explored && !inSight && !shadows.has(tile.id);
+      button.disabled = !explored && !inSight && playerView;
+      button.className = `tile ${explored ? tile.kind : inSight ? "sighted" : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
       if (button.hidden) {
         button.textContent = "";
         button.setAttribute("aria-label", "Fog");
@@ -72,8 +73,8 @@ export class MapView {
       }
       const markers = markersByTile.get(tile.id) ?? [];
       const entities = explored ? markers : revealEgress ? markers.filter(entity => isEgressMarker(entity.type)) : [];
-      const label = explored ? tile.name : "Fog";
-      button.setAttribute("aria-label", [label, ...entities.map(entity => entity.name)].join(" · "));
+      const label = explored || inSight ? tile.name : "Fog";
+      button.setAttribute("aria-label", [label, ...(inSight ? ["visible, unexplored"] : []), ...entities.map(entity => entity.name)].join(" · "));
       const name = document.createElement("span");
       name.className = "tile-name";
       name.title = label;

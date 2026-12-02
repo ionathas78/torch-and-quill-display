@@ -41,8 +41,8 @@ export class Inspector {
     this.#ui["detail-title"].focus();
   }
 
-  render({ tile, fog, exits, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
-    this.#renderLocation(tile, fog, occupants);
+  render({ tile, fog, sighted, exits, entity, entities, occupants, traps, adventureNotes, note, portrait }) {
+    this.#renderLocation(tile, fog, sighted, occupants);
     this.#renderExits(exits);
     this.#renderTrapNotice(traps);
     this.#renderAdventureNotes(adventureNotes);
@@ -51,12 +51,12 @@ export class Inspector {
     this.#renderMarker(entity, entities, note, portrait);
   }
 
-  #renderLocation(tile, fog, occupants) {
+  #renderLocation(tile, fog, sighted, occupants) {
     const ui = this.#ui;
     const art = ui["location-art"];
     ui.location.hidden = !tile && !fog;
     ui.location.textContent = tile?.name ?? (fog ? "Fog" : "");
-    ui["location-description"].textContent = tile?.description ??
+    ui["location-description"].textContent = sighted ? "Visible from a nearby tile. This location has not been explored." : tile?.description ??
       (fog ? "This location has not been explored." : "Select a location on the map.");
     const present = occupants.filter(({ type }) => ["token", "party", "pc", "npc", "monster"].includes(type));
     ui["location-contents"].textContent = present.length ? `Present: ${present.map(({ name }) => name).join(", ")}.` : "";

@@ -82,7 +82,7 @@ export class Tile extends Location {
 
   allowsTeleport() {
     return !this.#adventure.secretTiles.has(this.id) ||
-      this.session.isExplored(this.id) || this.session.shadowTiles().has(this.id);
+      this.session.isExplored(this.id) || this.session.shadowTiles().has(this.id) || this.session.sightedTiles().has(this.id);
   }
 
   teleport(actors) {

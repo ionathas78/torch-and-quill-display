@@ -44,6 +44,20 @@ export function connectionDestinations(adventure, state, source) {
   return destinations;
 }
 
+export function sightedTiles(adventure, state) {
+  const explored = new Set(state.revealed);
+  const sighted = new Set();
+  for (const source of explored) {
+    for (const destination of connectionDestinations(adventure, state, source)) {
+      if (explored.has(destination) || adventure.tiles.get(source).floorId !== adventure.tiles.get(destination).floorId) continue;
+      const connection = adventure.connections.get(connectionKey(source, destination));
+      const condition = adventure.conditionalLinks.get(source)?.get(destination);
+      if (connection?.seeThrough && (!condition || matchesFlag(state.flags, condition))) sighted.add(destination);
+    }
+  }
+  return sighted;
+}
+
 export function shadowTiles(adventure, state) {
   const revealed = new Set(state.revealed);
   const shadows = new Set([...adventure.floors.values()].map(floor => floor.ingress));

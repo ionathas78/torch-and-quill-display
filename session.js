@@ -1,7 +1,7 @@
 import { eventFields, validEventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validId, validMarkerDetails, validTrapFields, webURL } from "./adventure.js";
 import { connectionKey } from "./connection.js";
-import { connectionDestinations, discoveredRoutes, shadowTiles, tilePresentation, trapsAt } from "./rules.js";
+import { connectionDestinations, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Party } from "./actor.js";
 
@@ -152,15 +152,17 @@ export class Session {
 
   connectionsAt(tile) {
     if (!this.isExplored(tile)) return [];
+    const sighted = this.sightedTiles();
     return [...connectionDestinations(this.#adventure, this.#state, tile)].map((destination, index) => {
       const id = connectionKey(tile, destination);
       const connection = this.#adventure.connections.get(id);
       const state = this.#state.connectionStates[id] ?? connection.state;
       const condition = this.#adventure.conditionalLinks.get(tile)?.get(destination);
       const conditionOpen = !condition || this.#state.flags[condition.flag] === condition.value;
-      const destinationName = this.isExplored(destination) ? this.tilePresentation(destination).name : `an unexplored area (exit ${index + 1})`;
+      const destinationName = this.isExplored(destination) || sighted.has(destination)
+        ? this.tilePresentation(destination).name : `an unexplored area (exit ${index + 1})`;
       return {
-        destination, destinationName, kind: connection.kind, name: connection.name ?? connection.kind,
+        destination, destinationName, kind: connection.kind, name: connection.label,
         state, denied: connection.denial(state, conditionOpen), actions: connection.actions(state),
         bashOutcomes: connection.bashOutcomes(state)
       };
@@ -197,6 +199,10 @@ export class Session {
 
   discoveredRoutes() {
     return discoveredRoutes(this.#adventure, this.#state);
+  }
+
+  sightedTiles() {
+    return sightedTiles(this.#adventure, this.#state);
   }
 
   shadowTiles() {
