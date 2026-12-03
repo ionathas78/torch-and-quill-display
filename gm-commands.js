@@ -15,6 +15,18 @@ export function groupConnectors(exits) {
 // Build commands from the active session. The view opens dialogs and refreshes the interface.
 export function createGmCommands(getContext, view) {
   function markerActions(session, entity) {
+    const commands = actionsForMarker(session, entity);
+    if (!["feature", "monster", "cutscene"].includes(entity.type) && entity.next) {
+      const scene = view.linkedCutscene(entity);
+      if (scene) commands.push({ label: `Play ${scene.name}`, run: () => view.playLinkedCutscene(entity.id) });
+    }
+    return commands;
+  }
+
+  function actionsForMarker(session, entity) {
+    if (entity.type === "feature") {
+      return [{ label: "Investigate", run: () => view.openInvestigation(entity.id) }];
+    }
     if (entity.type === "pc") {
       const parties = session.partiesToRejoin(entity.id);
       return parties.map(party => ({

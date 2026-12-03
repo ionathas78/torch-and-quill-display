@@ -60,6 +60,8 @@ export function committedEvents(action, changes, locationEvents) {
   }
   if (action.type === "complete-event") {
     emit(action.category === "monster" ? "monsterDefeated" : "cutsceneFinished");
+  }
+  if (["complete-event", "claim-feature-loot"].includes(action.type)) {
     const award = change("awards")?.after.at(-1);
     if (award) emit("rewardGranted", { award });
   }

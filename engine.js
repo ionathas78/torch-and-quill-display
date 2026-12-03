@@ -1,15 +1,15 @@
 import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
-import { eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=playtest-fixes";
+import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
+import { Session } from "./session.js?v=investigation";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=actor-travel";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=command-flow";
-import { MarkerEditor } from "./marker-editor.js?v=semantic-names";
+import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
-import { createGmCommands, groupConnectors } from "./gm-commands.js?v=gm-actions";
+import { createGmCommands, groupConnectors } from "./gm-commands.js?v=investigation";
 import { Inspector } from "./inspector.js?v=semantic-names";
 
 // Connect the page controls and feature views to the active session.
@@ -77,7 +77,7 @@ const markerEditor = new MarkerEditor(
 );
 const gmCommands = createGmCommands(() => ({ session, adventure, playerView }), {
   bashDoor, changeExploration, exitDungeon, finishSessionCommand, inspectMarker, moveHere, openCharacterRoller,
-  openRewardEvent, openTeleport, openTrap, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
+  openRewardEvent, openTeleport, openTrap, openInvestigation, linkedCutscene, playLinkedCutscene, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
   setMoving, showArrival, startCombat, useStairs,
   cancelMoveFor(id) {
     if (movingMarkerId === id) setMoving(undefined);
@@ -362,7 +362,11 @@ function markerEventOptions(tile, markerId) {
   return {
     destinations: destinationOptions(tile),
     events: session.markers().filter(entity => entity.id !== markerId && !entity.fixed &&
-      ["monster", "cutscene"].includes(entity.type)).map(entity => new Option(entity.name, entity.id))
+      ["monster", "cutscene"].includes(entity.type)).map(entity => {
+        const option = new Option(entity.name, entity.id);
+        option.dataset.eventType = entity.type;
+        return option;
+      })
   };
 }
 
@@ -503,7 +507,61 @@ function openTrap(entity, disarm) {
   });
 }
 
-function openRewardEvent(entity) {
+function linkedCutscene(entity) {
+  const target = session.marker(entity?.next);
+  return target?.type === "cutscene" && !target.fixed && target.id !== entity.id ? target : undefined;
+}
+
+function playLinkedCutscene(id) {
+  const target = linkedCutscene(session.marker(id));
+  if (playerView || !target) return;
+  openRewardEvent(target, { keepSelection: true });
+}
+
+function openInvestigation(id) {
+  const feature = session.marker(id);
+  if (playerView || feature?.type !== "feature" || !session.isExplored(session.positionOf(id))) return;
+
+  const checks = feature.investigation ?? [];
+  const actions = checks.filter(check => check.finding).map(check => ({
+    label: `Show ${check.skill} finding`,
+    run: () => eventDialog.showEvent(`${feature.name} · ${check.skill}`, {
+      text: check.finding,
+      actions: [{ label: "Back to investigation", run: () => openInvestigation(id) }]
+    })
+  }));
+  if (feature.discovery) actions.push({
+    label: "Show discovery",
+    run: () => eventDialog.showEvent(feature.name, {
+      text: feature.discovery,
+      actions: [{ label: "Back to investigation", run: () => openInvestigation(id) }]
+    })
+  });
+  const reward = rewardText(feature);
+  if (reward && !feature.lootClaimed) actions.push({
+    label: "Claim loot",
+    run() {
+      if (!session.claimFeatureLoot(id)) return;
+      updateInspector();
+      finishSessionCommand("Feature loot recorded");
+      openInvestigation(id);
+    }
+  });
+  const scene = linkedCutscene(feature);
+  if (scene) actions.push({ label: `Play ${scene.name}`, run: () => playLinkedCutscene(id) });
+
+  const portrait = markerPortrait(feature, adventure.markerImages);
+  eventDialog.showEvent(`Investigate ${feature.name}`, {
+    text: [
+      feature.description,
+      ...checks.map(check => `${check.skill} · ${check.difficulty ?? "GM decides"}`),
+      reward && (feature.lootClaimed ? "Loot already claimed." : reward)
+    ].filter(Boolean).join("\n\n"),
+    image: portrait.image, alt: portrait.imageAlt, dice: feature.dice, actions
+  });
+}
+
+function openRewardEvent(entity, { keepSelection = false } = {}) {
   if (entity.type === "monster") {
     eventDialog.showEvent(`Defeat ${entity.name}`, {
       text: rewardText(entity) || "No loot or XP is listed.",
@@ -514,7 +572,7 @@ function openRewardEvent(entity) {
   }
   const slides = entity.slides?.length ? entity.slides : [{ text: entity.description, image: entity.image }];
   eventDialog.showSlides(entity.name, slides, {
-    dice: entity.dice, finishLabel: "Finish cutscene", finish: () => completeRewardEvent(entity)
+    dice: entity.dice, finishLabel: "Finish cutscene", finish: () => completeRewardEvent(entity, { keepSelection })
   });
 }
 
@@ -539,16 +597,21 @@ function exitDungeon(tile) {
   if (closing) eventDialog.showAdventureSequence(closing, "Finish");
 }
 
-function completeRewardEvent(entity) {
+function completeRewardEvent(entity, { keepSelection = false } = {}) {
   const tile = session.positionOf(entity.id);
   const actor = session.actor(entity.id);
   const completed = entity.type === "monster" ? actor?.defeat?.() : actor?.finish?.();
   if (!completed) return;
   if (movingMarkerId === entity.id) setMoving(undefined);
-  selectLocation(tile, undefined);
+  if (keepSelection) {
+    updateInspector();
+    updateMap();
+  } else {
+    selectLocation(tile, undefined);
+  }
   finishSessionCommand(entity.type === "monster" ? "Monster defeated" : "Cutscene completed");
   const followUpMarker = session.marker(entity.next);
-  const canContinueToMarker = followUpMarker && ["monster", "cutscene"].includes(followUpMarker.type) && !followUpMarker.fixed;
+  const canContinueToMarker = followUpMarker && allowsEventTarget(entity.type, followUpMarker.type) && !followUpMarker.fixed;
   if (canContinueToMarker) {
     eventDialog.showEvent(entity.name, {
       text: rewardText(entity),

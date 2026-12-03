@@ -9,6 +9,7 @@ export const marker = {
   sticker: { label: "Sticker", icon: "★" },
   trap: { label: "Trap", icon: "⚠" },
   teleport: { label: "Teleport", icon: "↯" },
+  feature: { label: "Feature", icon: "✧" },
   cutscene: { label: "Cutscene", icon: "▤" },
   room: { label: "Room", icon: "▣" },
   stairway: { label: "Stairway", icon: "⇅" },

@@ -1,4 +1,4 @@
-import { eventFields, validEventFields } from "./event-data.js";
+import { allowsEventTarget, eventFields, validEventFields } from "./event-data.js";
 import { marker, markerTypes, trapFields, webURL } from "./adventure.js";
 
 export class MarkerEditor {
@@ -26,6 +26,7 @@ export class MarkerEditor {
       this.#updateTrapFields();
       this.#checkDefaultImage();
     });
+    fields["marker-add-investigation"].addEventListener("click", () => this.#addInvestigationCheck().focus());
     fields["cancel-marker"].addEventListener("click", () => dialog.close());
     for (const field of [fields["marker-name"], fields["marker-image"], fields["marker-slides"], fields["marker-dice"]]) {
       field.addEventListener("input", () => field.setCustomValidity(""));
@@ -50,6 +51,9 @@ export class MarkerEditor {
     fields["marker-image"].value = values.image ?? "";
     fields["marker-image-mode"].value = values.useDefaultImage ? "default" : values.image ? "custom" : "none";
     fields["trap-trigger"].value = values.trigger ?? "";
+    fields["marker-discovery"].value = values.discovery ?? "";
+    fields["marker-investigation-checks"].replaceChildren();
+    for (const check of values.investigation ?? []) this.#addInvestigationCheck(check);
     for (const key of ["loot", "xp", "dice", "disarmDC", "resolutionDC", "effect"]) {
       fields[`marker-${key}`].value = values[key] ?? "";
     }
@@ -73,17 +77,56 @@ export class MarkerEditor {
     const fields = this.#fields;
     const type = fields["marker-type"].value;
     fields["marker-destination"].required = type === "teleport";
+    const link = fields["marker-next"];
+    for (const option of link.options) {
+      option.disabled = Boolean(option.value) && !allowsEventTarget(type, option.dataset.eventType);
+    }
+    if (link.selectedOptions[0]?.disabled) link.value = "";
     for (const [id, visible] of Object.entries({
       "trap-fields": type === "trap",
       "trap-resolution-fields": type === "trap",
       "marker-teleport-fields": ["trap", "teleport"].includes(type),
-      "marker-reward-fields": ["monster", "cutscene"].includes(type),
+      "marker-reward-fields": ["monster", "cutscene", "feature"].includes(type),
+      "marker-investigation-fields": type === "feature",
       "marker-slides-fields": type === "cutscene",
-      "marker-dice-fields": ["trap", "teleport", "monster", "cutscene"].includes(type)
+      "marker-dice-fields": ["trap", "teleport", "monster", "cutscene", "feature"].includes(type)
     })) {
       fields[id].hidden = !visible;
       for (const input of fields[id].querySelectorAll("input, textarea, select")) input.disabled = !visible;
     }
+  }
+
+  #addInvestigationCheck(check = {}) {
+    const group = document.createElement("fieldset");
+    group.dataset.investigationCheck = "";
+    const heading = document.createElement("legend");
+    heading.textContent = "Skill check";
+    group.append(heading);
+
+    for (const [key, title, tag] of [
+      ["skill", "Skill", "input"], ["difficulty", "Difficulty (optional)", "input"],
+      ["finding", "Finding on success (optional)", "textarea"]
+    ]) {
+      const label = document.createElement("label");
+      label.textContent = title;
+      const field = document.createElement(tag);
+      field.name = key;
+      field.value = check[key] ?? "";
+      field.required = key === "skill";
+      if (key === "skill") field.placeholder = "Spot, Listen, Empathy…";
+      if (key === "difficulty") field.placeholder = "15, Hard, Opposed…";
+      if (tag === "textarea") field.rows = 2;
+      label.append(field);
+      group.append(label);
+    }
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove skill check";
+    remove.addEventListener("click", () => group.remove());
+    group.append(remove);
+    this.#fields["marker-investigation-checks"].append(group);
+    return group.querySelector('[name="skill"]');
   }
 
   async #checkDefaultImage() {
@@ -154,6 +197,23 @@ export class MarkerEditor {
       if (!input.disabled && input.value.trim()) markerEventDetails[key] = input.value.trim();
     }
     if (!fields["marker-xp"].disabled && fields["marker-xp"].value) markerEventDetails.xp = fields["marker-xp"].valueAsNumber;
+    if (type === "feature") {
+      const discovery = fields["marker-discovery"].value.trim();
+      if (discovery) markerEventDetails.discovery = discovery;
+      markerEventDetails.investigation = [...fields["marker-investigation-checks"].children].map(group => {
+        const read = key => group.querySelector(`[name="${key}"]`).value.trim();
+        const difficulty = read("difficulty");
+        const finding = read("finding");
+        return { skill: read("skill"), ...(difficulty ? { difficulty } : {}), ...(finding ? { finding } : {}) };
+      });
+      const blankSkill = [...fields["marker-investigation-checks"].querySelectorAll('[name="skill"]')]
+        .find(input => !input.value.trim());
+      if (blankSkill) {
+        blankSkill.value = "";
+        blankSkill.reportValidity();
+        return;
+      }
+    }
     const slides = fields["marker-slides"];
     if (!slides.disabled && slides.value.trim()) {
       try {

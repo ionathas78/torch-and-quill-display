@@ -119,6 +119,31 @@
       "imageAlt": "Lantern light falls across a mossy stone arch."
     },
     {
+      "id": "guardroom-cabinet",
+      "name": "Guardroom Cabinet",
+      "type": "feature",
+      "tile": "west-room",
+      "fixed": true,
+      "description": "An oak cabinet leans against the wall. Its shelves are bare, and a lantern has been scratched into one door.",
+      "investigation": [
+        { "skill": "Spot", "difficulty": "Moderate", "finding": "The lantern’s flame is a thumb latch. Press it to release a false back." },
+        { "skill": "Listen", "difficulty": "Easy if the cabinet is tapped", "finding": "The back sounds hollow, unlike the shelves." }
+      ],
+      "discovery": "Behind the false back is a linen pouch and an old watch tally.",
+      "loot": "Three silver pennies in a linen pouch.",
+      "next": "watch-tally"
+    },
+    {
+      "id": "watch-tally",
+      "name": "The Watch Tally",
+      "type": "cutscene",
+      "tile": "west-room",
+      "description": "Read the tally recovered from the cabinet.",
+      "slides": [
+        { "text": "Six names line the tally. Beneath them, in smaller letters: ‘When the gate is barred, leave one lantern burning.’" }
+      ]
+    },
+    {
       "id": "lantern-rat",
       "name": "Lantern Rat",
       "type": "monster",

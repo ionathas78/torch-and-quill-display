@@ -1,11 +1,11 @@
-import { committedEvents } from "./session-events.js?v=session-history";
+import { committedEvents } from "./session-events.js?v=investigation";
 import { eventFields } from "./event-data.js";
 import { markerTypes, namedRecord, trapFields, validMarkerDetails } from "./adventure.js";
 import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRoutes, shadowTiles, sightedTiles, tilePresentation, trapsAt } from "./rules.js";
 import { initialInitiative, InitiativeTracker } from "./initiative.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
-import { readSessionSave, serializeSessionSave } from "./session-save.js?v=playtest-fixes";
+import { readSessionSave, serializeSessionSave } from "./session-save.js?v=investigation";
 
 // Owns live adventure state and the reversible changes produced by GM commands.
 export class Session {
@@ -411,6 +411,9 @@ export class Session {
     keys.delete("eventFieldsEdited");
     if (![...keys].some(key => JSON.stringify(updatedMarker[key]) !== JSON.stringify(previous[key]))) return false;
     const changes = [this.#change("markerEdits", updatedMarker, id)];
+    if (updatedMarker.type !== "feature" && Object.hasOwn(this.#state.claimedFeatures, id)) {
+      changes.push(this.#change("claimedFeatures", null, id));
+    }
     if (entity.type === "party" && updatedMarker.type !== "party") {
       changes.push(...this.rosterFor(id).flatMap(pc => this.#detachChanges(pc.id, id)));
     }
@@ -470,6 +473,7 @@ export class Session {
     if (Object.hasOwn(this.#state.markerEdits, id)) changes.push(this.#change("markerEdits", null, id));
     if (Object.hasOwn(this.#state.characterStats, id)) changes.push(this.#change("characterStats", null, id));
     if (Object.hasOwn(this.#state.trapResolutions, id)) changes.push(this.#change("trapResolutions", null, id));
+    if (Object.hasOwn(this.#state.claimedFeatures, id)) changes.push(this.#change("claimedFeatures", null, id));
     return changes;
   }
 
@@ -486,13 +490,25 @@ export class Session {
     return actor instanceof Cutscene && actor.finish();
   }
 
+  claimFeatureLoot(id) {
+    const feature = this.marker(id);
+    if (feature?.type !== "feature" || !this.isExplored(this.positionOf(id)) ||
+        this.#state.claimedFeatures[id] || (!feature.loot?.trim() && feature.xp === undefined)) return false;
+    return this.#recordChange({ type: "claim-feature-loot", marker: id, tile: this.positionOf(id) }, [
+      this.#change("claimedFeatures", true, id),
+      this.#rewardChange(feature)
+    ]);
+  }
+
+  #rewardChange(entity) {
+    const award = { name: entity.name, loot: entity.loot ?? "", xp: entity.xp };
+    return this.#change("awards", [...this.#state.awards, award]);
+  }
+
   #completeRewardEvent(entity) {
     const { id } = entity;
     const changes = this.#removalChanges(id);
-    if (entity.loot || entity.xp !== undefined) {
-      const award = { name: entity.name, loot: entity.loot ?? "", xp: entity.xp };
-      changes.push(this.#change("awards", [...this.#state.awards, award]));
-    }
+    if (entity.loot || entity.xp !== undefined) changes.push(this.#rewardChange(entity));
     return this.#recordChange({ type: "complete-event", marker: id, category: entity.type, tile: this.positionOf(id) }, changes);
   }
 
@@ -663,7 +679,7 @@ export class Session {
       if (!parties.has(id) && !entity.fixed && this.positionOf(id) !== entity.tile) {
         changes.push(this.#change("positions", entity.tile, id));
       }
-      for (const field of ["markerEdits", "trapResolutions", "characterStats"]) {
+      for (const field of ["markerEdits", "trapResolutions", "characterStats", "claimedFeatures"]) {
         if (Object.hasOwn(this.#state[field], id)) changes.push(this.#change(field, null, id));
       }
     }
@@ -754,7 +770,7 @@ export class Session {
       ...[...(additions?.[direction] ?? this.#state.addedMarkers), ...(additions?.[opposite] ?? [])].map(({ id }) => id)
     ]);
     for (const change of entry.changes) {
-      if (["positions", "trapResolutions", "partyMembership", "markerEdits", "characterStats"].includes(change.field) &&
+      if (["positions", "trapResolutions", "partyMembership", "markerEdits", "characterStats", "claimedFeatures"].includes(change.field) &&
           !markerIds.has(change.id)) return undefined;
       if (["departed", "removedMarkers"].includes(change.field)) {
         const before = new Set(change.before);
@@ -796,6 +812,7 @@ export class Session {
     if (isCharacter(edited) && Object.hasOwn(state.characterStats, edited.id)) {
       return { ...edited, ...state.characterStats[edited.id] };
     }
+    if (edited?.type === "feature" && state.claimedFeatures[edited.id]) return { ...edited, lootClaimed: true };
     if (edited?.type !== "trap" || !Object.hasOwn(state.trapResolutions, edited.id)) return edited;
     return { ...edited, trapState: state.trapResolutions[edited.id] };
   }

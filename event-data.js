@@ -1,11 +1,22 @@
-const rewardTypes = ["monster", "cutscene"];
+const rewardTypes = ["monster", "cutscene", "feature"];
+
+export function allowsEventTarget(sourceType, targetType) {
+  return targetType === "cutscene" ||
+    (targetType === "monster" && ["monster", "cutscene"].includes(sourceType));
+}
 const teleportTypes = ["trap", "teleport"];
 
 export function eventFields(entity) {
   const fields = {};
   const { type } = entity;
-  for (const key of ["loot", "xp", "next"]) {
+  for (const key of ["loot", "xp"]) {
     if (rewardTypes.includes(type) && entity[key] !== undefined) fields[key] = entity[key];
+  }
+  if (entity.next !== undefined) fields.next = entity.next;
+  if (type === "feature") {
+    for (const key of ["investigation", "discovery"]) {
+      if (entity[key] !== undefined) fields[key] = entity[key];
+    }
   }
   if (type === "cutscene" && entity.slides !== undefined) fields.slides = entity.slides;
   if (teleportTypes.includes(type) && entity.destination !== undefined) fields.destination = entity.destination;
@@ -36,13 +47,16 @@ export function rollDice(code, random = Math.random) {
 }
 
 export function validEventFields(entity) {
-  const { loot, xp, next, slides, destination, disarmDC, resolutionDC, effect, dice } = eventFields(entity);
+  const { loot, xp, next, slides, destination, disarmDC, resolutionDC, effect, dice, investigation, discovery } = eventFields(entity);
   const optionalText = value => value === undefined || typeof value === "string";
   const difficulty = value => optionalText(value) || Number.isSafeInteger(value) && value >= 0;
-  return [loot, next, destination, effect].every(optionalText) &&
+  return [loot, next, destination, effect, discovery].every(optionalText) &&
     (xp === undefined || Number.isSafeInteger(xp) && xp >= 0) &&
     difficulty(disarmDC) && difficulty(resolutionDC) &&
     (dice === undefined || typeof dice === "string" && Boolean(parseDice(dice))) &&
+    (investigation === undefined || Array.isArray(investigation) && investigation.every(check =>
+      typeof check?.skill === "string" && Boolean(check.skill.trim()) &&
+      difficulty(check.difficulty) && optionalText(check.finding))) &&
     (slides === undefined || Array.isArray(slides) && slides.every(slide =>
       slide && optionalText(slide.text) && optionalText(slide.image) && optionalText(slide.imageAlt) &&
       Boolean(slide.text?.trim() || slide.image?.trim())));

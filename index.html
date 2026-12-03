@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=picker-polish">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=semantic-names","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=command-flow","./actor.js":"./actor.js?v=command-flow","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=playtest-fixes"></script>
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=command-flow","./actor.js":"./actor.js?v=investigation","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
+<script type="module" src="./engine.js?v=investigation"></script>
 </head>
 <body>
 <header class="masthead">
@@ -490,9 +490,18 @@
         <textarea id="marker-loot" rows="2"></textarea>
         <label for="marker-xp">XP (optional)</label>
         <input id="marker-xp" type="number" min="0" max="9007199254740991" step="1">
-        <label for="marker-next">Next event</label>
+      </div>
+      <div>
+        <label for="marker-next">Linked event</label>
         <select id="marker-next"></select>
       </div>
+      <fieldset id="marker-investigation-fields" hidden>
+        <legend>Investigation</legend>
+        <label for="marker-discovery">General finding (optional)</label>
+        <textarea id="marker-discovery" rows="2"></textarea>
+        <div id="marker-investigation-checks"></div>
+        <button id="marker-add-investigation" type="button">Add skill check</button>
+      </fieldset>
       <div id="marker-slides-fields" hidden>
         <label for="marker-slides">Slides (JSON array of text and optional image URLs)</label>
         <textarea id="marker-slides" rows="4" placeholder='[{"text":"The gates open."}]'></textarea>

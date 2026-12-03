@@ -1535,3 +1535,41 @@ test("emptying combat started from the tracker clears the round and battlefield 
   assert.equal(restored.initiative.view.round, 1);
   assert.deepEqual(restored.initiative.view.battlefield, []);
 });
+
+test("feature loot is claimed once, survives reload, and can be undone without removing the feature", () => {
+  const session = freshSession();
+  const id = "guardroom-cabinet";
+  const tile = "west-room";
+  assert.equal(session.claimFeatureLoot(id), false);
+  session.tile(tile).reveal();
+  const cabinet = session.marker(id);
+  assert.equal(cabinet.investigation[1].skill, "Listen");
+  assert.equal(cabinet.next, "watch-tally");
+  assert.equal(session.removeMarker(id), false);
+  assert.equal(session.claimFeatureLoot(id), true);
+  assert.equal(session.claimFeatureLoot(id), false);
+  const saved = new Session(adventure, url, () => session.serialize());
+  assert.equal(saved.marker(id).lootClaimed, true);
+  assert.equal(saved.awards[0].loot, cabinet.loot);
+  assert.equal(saved.undo(), true);
+  assert.notEqual(saved.marker(id).lootClaimed, true);
+  assert.deepEqual(saved.awards, []);
+  assert.equal(saved.redo(), true);
+  assert.equal(saved.awards.length, 1);
+  assert.equal(saved.completeEvent(cabinet.next), true);
+  assert.ok(saved.marker(id));
+  assert.equal(saved.restartAdventure(), true);
+  assert.notEqual(saved.marker(id).lootClaimed, true);
+});
+
+test("features validate skill checks and ordinary markers can link to a cutscene", () => {
+  const manifest = structuredClone(data);
+  const watch = manifest.entities.find(entity => entity.id === "watch");
+  watch.next = "watch-tally";
+  assert.equal(readAdventure(manifest, url).entities.get("watch").next, "watch-tally");
+  watch.next = "lantern-rat";
+  assert.throws(() => readAdventure(manifest, url), /Invalid transition/);
+  watch.next = "watch-tally";
+  manifest.entities.find(entity => entity.id === "guardroom-cabinet").investigation[0].difficulty = -1;
+  assert.throws(() => readAdventure(manifest, url), /Invalid map entity/);
+});

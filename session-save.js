@@ -58,6 +58,7 @@ function initialState(adventure) {
     departed: [],
     rolls: [],
     awards: [],
+    claimedFeatures: {},
     trapResolutions: {},
     flags: Object.fromEntries(adventure.flags),
     connectionStates: {},
@@ -148,6 +149,7 @@ function restoreMarkers(fresh, adventure, saved, manifestURL, legacy) {
     const tile = savedTileId(adventure, saved.positions?.[id], legacy);
     if (adventure.tiles.has(tile) && !adventure.entities.get(id)?.fixed) fresh.positions[id] = tile;
     fresh.notes[id] = typeof saved.notes?.[id] === "string" ? saved.notes[id] : "";
+    if (saved.claimedFeatures?.[id] === true) fresh.claimedFeatures[id] = true;
     const resolution = saved.trapResolutions?.[id];
     if (resolution === "disarmed" || resolution === "sprung") fresh.trapResolutions[id] = resolution;
     const stats = saved.characterStats?.[id];
@@ -251,6 +253,9 @@ function validHistoryChange(adventure, change) {
   if (field === "connectionStates") {
     const connection = adventure.connections.get(id);
     return Boolean(connection) && values.every(value => value === null || connection.supports(value));
+  }
+  if (field === "claimedFeatures") {
+    return validId(id) && values.every(value => value === null || value === true);
   }
   if (field === "trapResolutions") {
     return validId(id) && values.every(value => value === null || value === "disarmed" || value === "sprung");

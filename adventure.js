@@ -1,6 +1,6 @@
 import { isCharacter, marker, validCharacterStats } from "./actor.js";
 import { readConnections } from "./connection.js";
-import { eventFields, validEventFields } from "./event-data.js";
+import { allowsEventTarget, eventFields, validEventFields } from "./event-data.js";
 
 export { marker };
 export const trapStates = { armed: "Armed", disarmed: "Disarmed", sprung: "Sprung" };
@@ -371,7 +371,7 @@ export function readAdventure(manifest, url) {
     }
     const { destination, next } = eventFields(entity);
     if (destination && !tiles.has(destination)) throw new Error(`Unknown teleport destination for "${entity.name}".`);
-    if (next && (next === entity.id || !["monster", "cutscene"].includes(entities.get(next)?.type))) {
+    if (next && (next === entity.id || !allowsEventTarget(entity.type, entities.get(next)?.type))) {
       throw new Error(`Invalid transition target for "${entity.name}".`);
     }
   }

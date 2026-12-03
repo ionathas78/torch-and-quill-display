@@ -285,6 +285,16 @@ In a manifest, use a marker with `type: "trap"`, an optional `trigger` string, a
 
 Lantern Keep demonstrates the False Tread chute to the cellar and the Cellar Rat Pack’s transition to **When the Cellar Falls Quiet**.
 
+### Investigable features
+
+Use a `feature` marker for furniture, landmarks, inscriptions, or other things the party might examine. Give it an ordinary `description`. The GM can choose **Investigate** in the Inspector or marker menu. **Add marker** and **Edit marker** support as many skill checks as the feature needs.
+
+- `investigation` is a list of checks. Each has a `skill` such as Spot, Listen, or Empathy, an optional `difficulty` as a number or text, and an optional `finding` for success. The GM adjudicates checks and chooses what to show.
+- `discovery` is an optional general finding. `loot` and `xp` are optional. **Claim loot** records the award once without removing the feature. Undo reverses both the award and the claim. Restart clears claims on authored features.
+- `next` can link a marker to a Cutscene by ID. Features offer it from **Investigate**. Other ordinary markers offer it as a GM command. Monsters and Cutscenes keep their existing completion chains and can also link to a Monster.
+
+The fixed **Guardroom Cabinet** in Lantern Keep demonstrates two checks, a discovery, claimable loot, and a linked cutscene.
+
 ### Wandering monsters
 
 Right-click or hold an explored tile and choose **Check for wandering monsters**. Enter a percentage from 0 to 100, then roll. Use **Generate Encounter** to roll directly on the table or the suggestion list. The display rolls 1–100 and an encounter is indicated when the roll is at or below the chance. If the floor has a table, a successful check automatically picks a weighted result. You can prepare a Monster marker from that result and confirm placement on the selected tile.
