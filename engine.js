@@ -11,7 +11,7 @@ import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
 import { createGmCommands, groupConnectors } from "./gm-commands.js?v=investigation";
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
-import { bindDiceAwards } from "./dice-view.js?v=dice-checks";
+import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
 import { Inspector } from "./inspector.js?v=semantic-names";
 

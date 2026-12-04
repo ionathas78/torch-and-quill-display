@@ -5,8 +5,9 @@ function summarize(roll) {
   if (roll.outcome) {
     const margin = roll.margin === 0 ? "met exactly" :
       `${roll.margin > 0 ? "succeeded" : "fell short"} by ${Math.abs(roll.margin)}`;
-    details.push(`${roll.ruling ?? roll.outcome} · Difficulty ${roll.difficulty}, ${margin}`);
-    if (roll.ruling) details.push(`Rolled outcome: ${roll.outcome}`);
+    const outcome = roll.ruling ? `${roll.ruling}*` : roll.outcome;
+    details.push(`${outcome} · Difficulty ${roll.difficulty}, ${margin}`);
+    if (roll.ruling) details.push(`Rolled outcome: ${roll.outcome}`, "* modified by GM");
   }
   return [`${roll.label}: ${roll.result}`, ...details].filter(Boolean).join(" · ");
 }
