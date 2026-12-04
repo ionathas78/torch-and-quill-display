@@ -3,7 +3,6 @@ import { parseDice } from "./event-data.js";
 
 export function bindInitiative(ui, getTracker, onChange, getCreationTile, createActor, getActor) {
   const panel = ui["initiative-panel"];
-  const toggle = ui["open-initiative"];
   const roster = ui["initiative-roster"];
   const actorDialog = ui["initiative-actor-dialog"];
   const pickerDialog = ui["initiative-order-picker"];
@@ -448,22 +447,12 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
   }
 
   function close() {
-    panel.hidden = true;
     if (actorDialog.open) actorDialog.close();
     if (pickerDialog.open) pickerDialog.close();
-    toggle.setAttribute("aria-expanded", "false");
     ui["initiative-feedback"].textContent = "";
     lastView = undefined;
   }
 
-  function open(focus = false) {
-    panel.hidden = false;
-    toggle.setAttribute("aria-expanded", "true");
-    update();
-    if (focus) ui["initiative-title"].focus();
-  }
-
-  toggle.addEventListener("click", () => panel.hidden ? open() : close());
   ui["initiative-party-mode"].addEventListener("change", event => {
     run(tracker => {
       const { dice, order } = tracker.view;
@@ -617,7 +606,7 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       : template ? `${name} applied and saved to My saved conditions.` : `${name} applied.`;
   });
   actorDialog.addEventListener("close", () => { inspectedActor = undefined; });
-  return { update, open, openPicker, close, announce, clearAnnouncements,
+  return { update, openPicker, close, announce, clearAnnouncements,
     showRoundReminders: groups => renderConditionsNotice("initiative-round-reminders", groups, true),
     showTurnSummary: groups => renderConditionsNotice("initiative-turn-summary", groups)
   };

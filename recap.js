@@ -26,11 +26,11 @@ export function formatSessionRecap(adventure, actions) {
 }
 
 export function bindSessionRecap(ui, getRecap) {
-  const dialog = ui["session-recap"];
+  const panel = ui["session-recap"];
   const text = ui["recap-text"];
   const status = ui["recap-status"];
 
-  ui["open-recap"].addEventListener("click", () => {
+  function update() {
     const recap = getRecap();
     if (!recap) return;
     text.value = formatSessionRecap(recap.adventure, recap.actions);
@@ -38,19 +38,20 @@ export function bindSessionRecap(ui, getRecap) {
     ui["recap-empty"].hidden = Boolean(text.value);
     ui["copy-recap"].hidden = !text.value;
     status.textContent = "";
-    dialog.showModal();
-  });
+  }
 
   ui["copy-recap"].addEventListener("click", async () => {
     const recap = text.value;
     try {
       await navigator.clipboard.writeText(recap);
-      if (dialog.open && text.value === recap) status.textContent = "Session log copied.";
+      if (!panel.hidden && text.value === recap) status.textContent = "Session log copied.";
     } catch {
-      if (!dialog.open || text.value !== recap) return;
+      if (panel.hidden || text.value !== recap) return;
       text.focus();
       text.select();
       status.textContent = "Session log selected. Use your device’s Copy command.";
     }
   });
+
+  return { update };
 }

@@ -25,8 +25,8 @@ body { margin: 0; }
 .brand { font-size: 1.65rem; }
 .brand i { color: var(--gold); }
 #loader { width: min(100%, 30rem); }
-.load-controls, .title-row, .toolbar, .tools { display: flex; gap: .5rem; }
-.title-row, .toolbar { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.load-controls, .title-row, .tools { display: flex; gap: .5rem; }
+.title-row { justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .title-row { padding-block: 1.5rem 1rem; }
 h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.75rem); }
 h2 { margin: 0 0 1.25rem; font-size: 1.65rem; }
@@ -34,6 +34,11 @@ h2 { margin: 0 0 1.25rem; font-size: 1.65rem; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 23rem); gap: 1rem; padding-bottom: 2rem; }
 .table, aside { border: 1px solid var(--line); background: #20241d; padding: clamp(.65rem, 2vw, 1.25rem); border-radius: .6rem; }
 .tools { flex-wrap: wrap; }
+.workspace-tabs { margin-bottom: .85rem; }
+.workspace-tabs [aria-selected="true"] { background: var(--gold); color: #242015; border-color: var(--gold); }
+.view-panel { margin-bottom: 2rem; }
+.view-panel h2 { margin-bottom: 1rem; }
+#roll-form .tools { margin-top: .65rem; }
 label, .hint { color: var(--muted); font-size: .875rem; }
 label { display: block; margin-bottom: .35rem; }
 button, input, select, textarea {
@@ -104,7 +109,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 @media (max-width: 760px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
 
 .tile { user-select: none; -webkit-touch-callout: none; }
-#tile-actions, #marker-editor, #wandering-dialog, #session-recap {
+#tile-actions, #marker-editor, #wandering-dialog {
   width: min(24rem, calc(100% - 2rem));
   color: inherit;
   background: #20241d;
@@ -112,7 +117,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
   border-radius: .6rem;
   padding: 1.25rem;
 }
-#tile-actions::backdrop, #marker-editor::backdrop, #wandering-dialog::backdrop, #session-recap::backdrop, #character-roller::backdrop { background: #1118; }
+#tile-actions::backdrop, #marker-editor::backdrop, #wandering-dialog::backdrop, #character-roller::backdrop { background: #1118; }
 #action-buttons { display: grid; gap: .5rem; margin-bottom: .75rem; }
 #action-buttons button { text-align: left; }
 
@@ -167,7 +172,6 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #wandering-roll { color: var(--muted); }
 
 
-#session-recap { width: min(34rem, calc(100% - 2rem)); }
 #recap-text { margin-bottom: .7rem; }
 #recap-status:empty { margin: 0; }
 
@@ -177,7 +181,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 
 .marker.teleport { background: #463478; color: #f4eaff; }
 .marker.cutscene { background: #54422a; color: #fff0cb; }
-#event-dialog, #roll-dialog, #settings {
+#event-dialog {
   max-width: min(34rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow: auto;
@@ -328,7 +332,6 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #character-stats .load-controls button { flex-shrink: 0; }
 #character-stat-feedback { margin: 0; }
 
-#initiative-panel { margin-block: .75rem; padding: .85rem; border: 1px solid var(--line); border-radius: .5rem; }
 #initiative-title { margin-bottom: .5rem; }
 #initiative-turn { color: var(--gold); margin: 0 0 .65rem; }
 #initiative-roster { padding-inline-start: 1.5rem; }

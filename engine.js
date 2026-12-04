@@ -4,12 +4,13 @@ import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
 import { Session } from "./session.js?v=investigation";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
-import { bindSessionRecap } from "./recap.js?v=map-controls";
+import { bindSessionRecap } from "./recap.js?v=workspace-tabs";
 import { MapView } from "./map-view.js?v=semantic-names";
-import { bindInitiative } from "./initiative-view.js?v=command-flow";
+import { bindInitiative } from "./initiative-view.js?v=workspace-tabs";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
 import { createGmCommands, groupConnectors } from "./gm-commands.js?v=investigation";
+import { bindWorkspaceTabs } from "./workspace-tabs.js?v=workspace-tabs";
 import { Inspector } from "./inspector.js?v=semantic-names";
 
 // Connect the page controls and feature views to the active session.
@@ -648,7 +649,7 @@ function startCombat(subject) {
   const currentSession = session;
   const begin = () => {
     if (playerView || session !== currentSession || !subject.startCombat()) return;
-    initiativePanel.open(true);
+    workspaceTabs.select("open-initiative", true);
     finishSessionCommand("Combat started");
     if (session.initiative.view.method === "manual") initiativePanel.openPicker();
   };
@@ -762,7 +763,7 @@ function closeAdventureDialogs() {
   initiativePanel.close();
   initiativePanel.clearAnnouncements();
   pendingCombatStart = undefined;
-  for (const id of ["session-recap", "tile-actions", "wandering-dialog", "marker-editor", "character-roller", "settings", "roll-dialog", "event-dialog", "confirm-combat"]) {
+  for (const id of ["tile-actions", "wandering-dialog", "marker-editor", "character-roller", "event-dialog", "confirm-combat"]) {
     if (ui[id].open) ui[id].close();
   }
   wanderingTile = undefined;
@@ -820,7 +821,10 @@ async function loadAdventure(input, remember = false) {
     selectFloor(entryFloor.id);
     setMoving(undefined);
     updateInspector();
-    ui.workspace.hidden = false;
+    ui["dice-result"].textContent = "";
+    ui["dice-code"].value = "";
+    ui["adventure-workbench"].hidden = false;
+    workspaceTabs.select("open-map");
     ui.view.hidden = false;
     updateHistoryControls();
     if (remember) {
@@ -842,7 +846,6 @@ async function loadAdventure(input, remember = false) {
   }
 }
 
-ui["open-settings"].addEventListener("click", () => ui.settings.showModal());
 function saveSettings() {
   try {
     const settings = Object.fromEntries(Object.entries(settingControls).map(([key, control]) => [key, control.checked]));
@@ -860,12 +863,6 @@ settingControls.goldBoxCharacterCreation.addEventListener("change", () => {
   saveSettings();
   if (session) updateInspector();
 });
-ui["open-rolls"].addEventListener("click", () => {
-  updateRollLog();
-  ui["dice-result"].textContent = "";
-  ui["roll-dialog"].showModal();
-});
-ui["close-rolls"].addEventListener("click", () => ui["roll-dialog"].close());
 ui["roll-form"].addEventListener("submit", event => {
   event.preventDefault();
   ui["dice-result"].textContent = performDiceRoll(ui["dice-code"].value);
@@ -888,6 +885,7 @@ ui.view.addEventListener("click", () => {
   if (playerView) {
     renderEntryTrapAlert();
     initiativePanel.close();
+    workspaceTabs.select("open-map");
     selectLocation(adventure.tiles.get(selectedTile)?.floorId === activeFloor ? selectedTile : undefined, undefined);
   } else {
     updateInspector();
@@ -953,7 +951,16 @@ ui["reset-notes"].addEventListener("click", () => {
   refreshSelection();
 });
 
-bindSessionRecap(ui, () => !playerView && session ? { adventure, actions: session.explorationActions() } : undefined);
+const sessionLog = bindSessionRecap(ui, () => !playerView && session ? { adventure, actions: session.explorationActions() } : undefined);
+const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
+  findPanel: id => ui[id],
+  onSelect(id) {
+    if (id === "open-map") updateMap();
+    if (id === "open-initiative") initiativePanel.update();
+    if (id === "open-rolls") updateRollLog();
+    if (id === "open-recap") sessionLog.update();
+  }
+});
 
 const requestedManifest = new URLSearchParams(location.search).get("adventure")?.trim();
 ui.source.value = requestedManifest || defaultManifest;

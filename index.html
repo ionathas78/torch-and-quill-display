@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=map-controls">
+<link rel="stylesheet" href="./style.css?v=workspace-tabs">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=command-flow","./actor.js":"./actor.js?v=investigation","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=map-controls"></script>
+<script type="module" src="./engine.js?v=workspace-tabs"></script>
 </head>
 <body>
 <header class="masthead">
@@ -19,262 +19,274 @@
 </header>
 <main>
   <div class="title-row"><h1 id="title">Loading adventure…</h1><p id="status" role="status"></p></div>
-  <div id="workspace" class="workspace" hidden>
-    <section class="table" aria-label="Adventure map">
-      <div class="toolbar" data-gm-only>
-        <div class="tools">
-          <button id="open-initiative" type="button" aria-controls="initiative-panel" aria-expanded="false">Initiative tracker</button>
-          <button id="open-settings" type="button">Settings</button>
-          <button id="open-rolls" type="button">Dice and awards</button>
-          <button id="open-recap" type="button">Session Log</button>
+  <div id="adventure-workbench" hidden>
+    <div id="workspace-tabs" class="tools workspace-tabs" role="tablist" aria-label="Adventure views" data-gm-only>
+      <button id="open-map" role="tab" type="button" aria-controls="workspace" aria-selected="true">Map</button>
+      <button id="open-initiative" role="tab" type="button" aria-controls="initiative-panel" aria-selected="false" tabindex="-1">Initiative</button>
+      <button id="open-rolls" role="tab" type="button" aria-controls="dice-panel" aria-selected="false" tabindex="-1">Dice &amp; Awards</button>
+      <button id="open-recap" role="tab" type="button" aria-controls="session-recap" aria-selected="false" tabindex="-1">Session Log</button>
+      <button id="open-settings" role="tab" type="button" aria-controls="settings" aria-selected="false" tabindex="-1">Settings</button>
+    </div>
+    <div id="workspace" class="workspace" role="tabpanel" aria-labelledby="open-map">
+      <section class="table" aria-label="Adventure map">
+        <div class="map-controls" data-gm-only>
+          <label for="floor">Dungeon floor</label>
+          <select id="floor"></select>
         </div>
-      </div>
-      <div class="map-controls" data-gm-only>
-        <label for="floor">Dungeon floor</label>
-        <select id="floor"></select>
-      </div>
-      <section id="initiative-panel" data-gm-only aria-labelledby="initiative-title" hidden>
-        <h2 id="initiative-title" tabindex="-1">Initiative Tracker</h2>
-        <p id="initiative-turn" role="status"></p>
-        <section id="initiative-round-reminders" aria-labelledby="initiative-round-reminders-title" aria-live="polite" hidden>
-          <h3 id="initiative-round-reminders-title">Start of round reminders</h3>
-          <ul></ul>
-        </section>
-        <section id="initiative-turn-summary" aria-labelledby="initiative-turn-summary-title" aria-live="polite" hidden>
-          <h3 id="initiative-turn-summary-title">End of turn condition summary</h3>
-          <ul></ul>
-        </section>
-        <label class="initiative-mode"><input id="initiative-party-mode" type="checkbox"> Party Initiative</label>
-        <div class="tools">
-          <button id="initiative-previous" type="button">Previous turn</button>
-          <button id="initiative-next" type="button">Begin Turn</button>
-          <button id="initiative-roll-all" type="button">Roll all</button>
-          <button id="initiative-open-picker" type="button" aria-haspopup="dialog">Pick turn order</button>
-          <button id="initiative-sort" type="button">Sort by initiative</button>
-          <button id="initiative-clear" type="button">End Combat</button>
-        </div>
-        <section id="initiative-battlefield" aria-labelledby="battlefield-title">
-          <h3 id="battlefield-title">Battlefield conditions</h3>
-          <ul id="battlefield-list"></ul>
-          <p id="battlefield-empty" class="hint">No battlefield conditions.</p>
-          <details>
-            <summary>Add battlefield condition</summary>
-            <form id="battlefield-form">
-              <label for="battlefield-preset">Battlefield preset</label>
-              <select id="battlefield-preset"></select>
-              <label for="battlefield-name">Battlefield condition name</label>
-              <input id="battlefield-name" maxlength="80" required>
-              <label for="battlefield-effect">Effect</label>
-              <textarea id="battlefield-effect" maxlength="350" rows="2"></textarea>
-              <label for="battlefield-rounds">Rounds (optional)</label>
-              <input id="battlefield-rounds" type="number" min="1" step="1">
-              <label class="initiative-mode"><input id="battlefield-repeat" type="checkbox"> Repeat countdown</label>
-              <label for="battlefield-due">Reminder when the counter ends (optional)</label>
-              <input id="battlefield-due" maxlength="200">
-              <button type="submit">Add condition to battlefield</button>
-            </form>
-          </details>
-        </section>
-        <ol id="initiative-roster" aria-label="Turn order"></ol>
-        <p id="initiative-empty" class="hint">Add characters to start tracking initiative.</p>
-        <form id="initiative-add-form">
-          <label for="initiative-combatant">Combatant</label>
-          <div class="load-controls">
-            <select id="initiative-combatant" required></select>
-            <button id="initiative-add" type="submit">Add combatant</button>
+        <p id="hint" class="hint"></p>
+        <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
+        <div id="trap-entry-alert" data-gm-only hidden>
+          <div role="alert">
+            <strong>Check trap trigger</strong>
+            <ul id="trap-entry-list"></ul>
           </div>
-        </form>
-        <details>
-          <summary>Create Actor</summary>
-          <form id="initiative-create-form">
-            <p id="initiative-create-location" class="hint"></p>
-            <label for="initiative-create-type">Actor type</label>
-            <select id="initiative-create-type">
-              <option value="monster">Monster</option>
-              <option value="npc">NPC</option>
-              <option value="pc">PC</option>
-            </select>
-            <label for="initiative-create-name">Actor name</label>
-            <input id="initiative-create-name" maxlength="80" required>
-            <button id="initiative-create-submit" type="submit">Create actor</button>
-          </form>
-        </details>
-        <details>
-          <summary>Initiative rules</summary>
-          <form id="initiative-rules">
-            <label for="initiative-method">Initiative method</label>
-            <select id="initiative-method">
-              <option value="manual">Manual picker</option>
-              <option value="dice">Dice rolling</option>
-            </select>
-            <label for="initiative-dice">Initiative dice</label>
-            <input id="initiative-dice" required>
-            <label for="initiative-order">Roll order</label>
-            <select id="initiative-order">
-              <option value="high">Highest first</option>
-              <option value="low">Lowest first</option>
-            </select>
-            <label for="initiative-cadence">When to roll initiative</label>
-            <select id="initiative-cadence">
-              <option value="once">Roll once per combat</option>
-              <option value="round">Roll each round</option>
-            </select>
-            <button type="submit">Save initiative rules</button>
-          </form>
-        </details>
-        <ul id="initiative-alerts" aria-label="Condition alerts" aria-live="polite"></ul>
-        <p id="initiative-feedback" role="status"></p>
-      </section>
-      <p id="hint" class="hint"></p>
-      <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
-      <div id="trap-entry-alert" data-gm-only hidden>
-        <div role="alert">
-          <strong>Check trap trigger</strong>
-          <ul id="trap-entry-list"></ul>
+          <button id="dismiss-trap-alert" type="button" aria-label="Close trap warning">Close</button>
         </div>
-        <button id="dismiss-trap-alert" type="button" aria-label="Close trap warning">Close</button>
-      </div>
-      <div class="tools map-commands" role="group" aria-label="Session commands" data-gm-only>
-        <button id="undo" type="button" disabled>Undo</button>
-        <button id="redo" type="button" disabled>Redo</button>
-        <button id="restart-adventure" type="button">Restart Adventure</button>
-        <button id="restore-fog" type="button">Restore Fog</button>
-        <button id="clear-markers" type="button">Clear Tokens and Flags</button>
-        <button id="reset-notes" type="button">Reset GM Notes</button>
-        <button id="cancel-move" type="button" hidden>Cancel move</button>
-      </div>
-    </section>
-    <aside id="inspector" aria-labelledby="detail-title">
-      <h2 id="detail-title" tabindex="-1">Inspector</h2>
-      <h3 id="location" class="location" hidden></h3>
-      <button id="location-actions" type="button" aria-haspopup="dialog" data-gm-only hidden>Location actions</button>
-      <img id="location-art" hidden alt="">
-      <p id="location-description"></p>
-      <p id="location-contents" hidden></p>
-      <section id="location-exits" aria-labelledby="location-exits-title" hidden>
-        <h4 id="location-exits-title">Exits</h4>
-        <ul id="location-exit-list"></ul>
+        <div class="tools map-commands" role="group" aria-label="Session commands" data-gm-only>
+          <button id="undo" type="button" disabled>Undo</button>
+          <button id="redo" type="button" disabled>Redo</button>
+          <button id="restart-adventure" type="button">Restart Adventure</button>
+          <button id="restore-fog" type="button">Restore Fog</button>
+          <button id="clear-markers" type="button">Clear Tokens and Flags</button>
+          <button id="reset-notes" type="button">Reset GM Notes</button>
+          <button id="cancel-move" type="button" hidden>Cancel move</button>
+        </div>
       </section>
-      <section id="tile-markers" data-gm-only aria-labelledby="tile-markers-title" hidden>
-        <h4 id="tile-markers-title">In this location</h4>
-        <ul id="tile-marker-list"></ul>
-      </section>
-      <section id="connector-inspector" class="field-notes" data-gm-only hidden>
-        <label for="connector">Connector</label>
-        <select id="connector"></select>
-        <div id="connector-details" hidden>
-          <button id="connector-actions" type="button" aria-haspopup="dialog" hidden>Connector actions</button>
-          <dl>
-            <div><dt>Condition</dt><dd id="connector-state"></dd></div>
-            <div><dt>Trap state</dt><dd id="connector-trap-state"></dd></div>
+      <aside id="inspector" aria-labelledby="detail-title">
+        <h2 id="detail-title" tabindex="-1">Inspector</h2>
+        <h3 id="location" class="location" hidden></h3>
+        <button id="location-actions" type="button" aria-haspopup="dialog" data-gm-only hidden>Location actions</button>
+        <img id="location-art" hidden alt="">
+        <p id="location-description"></p>
+        <p id="location-contents" hidden></p>
+        <section id="location-exits" aria-labelledby="location-exits-title" hidden>
+          <h4 id="location-exits-title">Exits</h4>
+          <ul id="location-exit-list"></ul>
+        </section>
+        <section id="tile-markers" data-gm-only aria-labelledby="tile-markers-title" hidden>
+          <h4 id="tile-markers-title">In this location</h4>
+          <ul id="tile-marker-list"></ul>
+        </section>
+        <section id="connector-inspector" class="field-notes" data-gm-only hidden>
+          <label for="connector">Connector</label>
+          <select id="connector"></select>
+          <div id="connector-details" hidden>
+            <button id="connector-actions" type="button" aria-haspopup="dialog" hidden>Connector actions</button>
+            <dl>
+              <div><dt>Condition</dt><dd id="connector-state"></dd></div>
+              <div><dt>Trap state</dt><dd id="connector-trap-state"></dd></div>
+            </dl>
+            <form id="connector-trap-form">
+              <label for="connector-trap-name">Trap name</label>
+              <input id="connector-trap-name" maxlength="80" required pattern=".*\S.*">
+              <label for="connector-trap-trigger">Trigger</label>
+              <input id="connector-trap-trigger" maxlength="300">
+              <label for="connector-trap-effect">Effect</label>
+              <textarea id="connector-trap-effect" rows="2"></textarea>
+              <div class="tools">
+                <button type="submit">Save connector trap</button>
+                <button id="connector-trap-disarm" type="button" hidden>Disarm connector trap</button>
+                <button id="connector-trap-spring" type="button" hidden>Trigger connector trap</button>
+                <button id="connector-trap-rearm" type="button" hidden>Rearm connector trap</button>
+                <button id="connector-trap-remove" type="button" hidden>Remove connector trap</button>
+              </div>
+            </form>
+          </div>
+        </section>
+        <section data-gm-only class="field-notes" aria-label="GM field notes">
+          <label for="entity">Map entity</label>
+          <select id="entity"></select>
+          <img id="portrait" hidden alt="">
+          <p id="marker-category" class="hint" hidden></p>
+          <p id="description"></p>
+          <section id="character-stats" aria-label="Character stats" hidden>
+            <fieldset>
+              <legend>Hit Points</legend>
+              <form data-character-action>
+                <label for="character-max-hp">Maximum HP</label>
+                <div class="load-controls">
+                  <input id="character-max-hp" type="number" min="1" step="1" required>
+                  <button type="submit" value="setMaxHitPoints">Set max HP</button>
+                </div>
+              </form>
+              <form data-character-action>
+                <label for="character-current-hp">Current HP</label>
+                <div class="load-controls">
+                  <input id="character-current-hp" type="number" min="0" step="1" required>
+                  <button id="character-set-hp" type="submit" value="setHitPoints">Set HP</button>
+                </div>
+              </form>
+              <form data-character-action data-adjustment>
+                <label for="character-hp-amount">HP amount</label>
+                <input id="character-hp-amount" type="number" min="1" step="1" required>
+                <div class="tools">
+                  <button id="character-damage" type="submit" value="damage">Damage</button>
+                  <button id="character-heal" type="submit" value="heal">Heal</button>
+                </div>
+              </form>
+            </fieldset>
+            <fieldset>
+              <legend>Experience Points</legend>
+              <form data-character-action>
+                <label for="character-current-xp">Current XP</label>
+                <div class="load-controls">
+                  <input id="character-current-xp" type="number" min="0" step="1" required>
+                  <button type="submit" value="setExperiencePoints">Set XP</button>
+                </div>
+              </form>
+              <form data-character-action data-adjustment>
+                <label for="character-xp-amount">XP amount</label>
+                <input id="character-xp-amount" type="number" min="1" step="1" required>
+                <div class="tools">
+                  <button type="submit" value="addExperiencePoints">Add XP</button>
+                  <button type="submit" value="subtractExperiencePoints">Subtract XP</button>
+                </div>
+              </form>
+            </fieldset>
+            <form data-character-action>
+              <label for="character-initiative-bonus">Total initiative bonus</label>
+              <div class="load-controls">
+                <input id="character-initiative-bonus" type="number" step="1" required>
+                <button type="submit" value="setInitiativeBonus">Set bonus</button>
+              </div>
+            </form>
+            <p id="character-stat-feedback" role="status"></p>
+          </section>
+          <dl id="trap-details" hidden>
+            <div><dt>Trap state</dt><dd id="inspected-trap-state"></dd></div>
+            <div id="inspected-trigger-row"><dt>Trigger</dt><dd id="inspected-trap-trigger"></dd></div>
           </dl>
-          <form id="connector-trap-form">
-            <label for="connector-trap-name">Trap name</label>
-            <input id="connector-trap-name" maxlength="80" required pattern=".*\S.*">
-            <label for="connector-trap-trigger">Trigger</label>
-            <input id="connector-trap-trigger" maxlength="300">
-            <label for="connector-trap-effect">Effect</label>
-            <textarea id="connector-trap-effect" rows="2"></textarea>
-            <div class="tools">
-              <button type="submit">Save connector trap</button>
-              <button id="connector-trap-disarm" type="button" hidden>Disarm connector trap</button>
-              <button id="connector-trap-spring" type="button" hidden>Trigger connector trap</button>
-              <button id="connector-trap-rearm" type="button" hidden>Rearm connector trap</button>
-              <button id="connector-trap-remove" type="button" hidden>Remove connector trap</button>
-            </div>
+          <button id="edit-marker" type="button" hidden>Edit marker</button>
+          <div id="marker-commands" class="tools"></div>
+          <section id="adventure-notes" aria-labelledby="adventure-notes-title" hidden>
+            <h4 id="adventure-notes-title">Adventure GM notes</h4>
+            <div id="adventure-note-entries"></div>
+          </section>
+          <section id="tile-traps" aria-labelledby="tile-traps-title" hidden>
+            <h4 id="tile-traps-title">Trap present</h4>
+            <ul id="tile-trap-list"></ul>
+          </section>
+          <label for="notes">Session GM notes</label>
+          <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
+        </section>
+      </aside>
+    </div>
+    <section id="initiative-panel" class="table view-panel" role="tabpanel" data-gm-only aria-labelledby="open-initiative" tabindex="0" hidden>
+      <h2 id="initiative-title" tabindex="-1">Initiative Tracker</h2>
+      <p id="initiative-turn" role="status"></p>
+      <section id="initiative-round-reminders" aria-labelledby="initiative-round-reminders-title" aria-live="polite" hidden>
+        <h3 id="initiative-round-reminders-title">Start of round reminders</h3>
+        <ul></ul>
+      </section>
+      <section id="initiative-turn-summary" aria-labelledby="initiative-turn-summary-title" aria-live="polite" hidden>
+        <h3 id="initiative-turn-summary-title">End of turn condition summary</h3>
+        <ul></ul>
+      </section>
+      <label class="initiative-mode"><input id="initiative-party-mode" type="checkbox"> Party Initiative</label>
+      <div class="tools">
+        <button id="initiative-previous" type="button">Previous turn</button>
+        <button id="initiative-next" type="button">Begin Turn</button>
+        <button id="initiative-roll-all" type="button">Roll all</button>
+        <button id="initiative-open-picker" type="button" aria-haspopup="dialog">Pick turn order</button>
+        <button id="initiative-sort" type="button">Sort by initiative</button>
+        <button id="initiative-clear" type="button">End Combat</button>
+      </div>
+      <section id="initiative-battlefield" aria-labelledby="battlefield-title">
+        <h3 id="battlefield-title">Battlefield conditions</h3>
+        <ul id="battlefield-list"></ul>
+        <p id="battlefield-empty" class="hint">No battlefield conditions.</p>
+        <details>
+          <summary>Add battlefield condition</summary>
+          <form id="battlefield-form">
+            <label for="battlefield-preset">Battlefield preset</label>
+            <select id="battlefield-preset"></select>
+            <label for="battlefield-name">Battlefield condition name</label>
+            <input id="battlefield-name" maxlength="80" required>
+            <label for="battlefield-effect">Effect</label>
+            <textarea id="battlefield-effect" maxlength="350" rows="2"></textarea>
+            <label for="battlefield-rounds">Rounds (optional)</label>
+            <input id="battlefield-rounds" type="number" min="1" step="1">
+            <label class="initiative-mode"><input id="battlefield-repeat" type="checkbox"> Repeat countdown</label>
+            <label for="battlefield-due">Reminder when the counter ends (optional)</label>
+            <input id="battlefield-due" maxlength="200">
+            <button type="submit">Add condition to battlefield</button>
           </form>
+        </details>
+      </section>
+      <ol id="initiative-roster" aria-label="Turn order"></ol>
+      <p id="initiative-empty" class="hint">Add characters to start tracking initiative.</p>
+      <form id="initiative-add-form">
+        <label for="initiative-combatant">Combatant</label>
+        <div class="load-controls">
+          <select id="initiative-combatant" required></select>
+          <button id="initiative-add" type="submit">Add combatant</button>
         </div>
-      </section>
-      <section data-gm-only class="field-notes" aria-label="GM field notes">
-        <label for="entity">Map entity</label>
-        <select id="entity"></select>
-        <img id="portrait" hidden alt="">
-        <p id="marker-category" class="hint" hidden></p>
-        <p id="description"></p>
-        <section id="character-stats" aria-label="Character stats" hidden>
-          <fieldset>
-            <legend>Hit Points</legend>
-            <form data-character-action>
-              <label for="character-max-hp">Maximum HP</label>
-              <div class="load-controls">
-                <input id="character-max-hp" type="number" min="1" step="1" required>
-                <button type="submit" value="setMaxHitPoints">Set max HP</button>
-              </div>
-            </form>
-            <form data-character-action>
-              <label for="character-current-hp">Current HP</label>
-              <div class="load-controls">
-                <input id="character-current-hp" type="number" min="0" step="1" required>
-                <button id="character-set-hp" type="submit" value="setHitPoints">Set HP</button>
-              </div>
-            </form>
-            <form data-character-action data-adjustment>
-              <label for="character-hp-amount">HP amount</label>
-              <input id="character-hp-amount" type="number" min="1" step="1" required>
-              <div class="tools">
-                <button id="character-damage" type="submit" value="damage">Damage</button>
-                <button id="character-heal" type="submit" value="heal">Heal</button>
-              </div>
-            </form>
-          </fieldset>
-          <fieldset>
-            <legend>Experience Points</legend>
-            <form data-character-action>
-              <label for="character-current-xp">Current XP</label>
-              <div class="load-controls">
-                <input id="character-current-xp" type="number" min="0" step="1" required>
-                <button type="submit" value="setExperiencePoints">Set XP</button>
-              </div>
-            </form>
-            <form data-character-action data-adjustment>
-              <label for="character-xp-amount">XP amount</label>
-              <input id="character-xp-amount" type="number" min="1" step="1" required>
-              <div class="tools">
-                <button type="submit" value="addExperiencePoints">Add XP</button>
-                <button type="submit" value="subtractExperiencePoints">Subtract XP</button>
-              </div>
-            </form>
-          </fieldset>
-          <form data-character-action>
-            <label for="character-initiative-bonus">Total initiative bonus</label>
-            <div class="load-controls">
-              <input id="character-initiative-bonus" type="number" step="1" required>
-              <button type="submit" value="setInitiativeBonus">Set bonus</button>
-            </div>
-          </form>
-          <p id="character-stat-feedback" role="status"></p>
-        </section>
-        <dl id="trap-details" hidden>
-          <div><dt>Trap state</dt><dd id="inspected-trap-state"></dd></div>
-          <div id="inspected-trigger-row"><dt>Trigger</dt><dd id="inspected-trap-trigger"></dd></div>
-        </dl>
-        <button id="edit-marker" type="button" hidden>Edit marker</button>
-        <div id="marker-commands" class="tools"></div>
-        <section id="adventure-notes" aria-labelledby="adventure-notes-title" hidden>
-          <h4 id="adventure-notes-title">Adventure GM notes</h4>
-          <div id="adventure-note-entries"></div>
-        </section>
-        <section id="tile-traps" aria-labelledby="tile-traps-title" hidden>
-          <h4 id="tile-traps-title">Trap present</h4>
-          <ul id="tile-trap-list"></ul>
-        </section>
-        <label for="notes">Session GM notes</label>
-        <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>
-      </section>
-    </aside>
-  </div>
-  <dialog id="session-recap" data-gm-only aria-labelledby="recap-title">
-    <form method="dialog">
+      </form>
+      <details>
+        <summary>Create Actor</summary>
+        <form id="initiative-create-form">
+          <p id="initiative-create-location" class="hint"></p>
+          <label for="initiative-create-type">Actor type</label>
+          <select id="initiative-create-type">
+            <option value="monster">Monster</option>
+            <option value="npc">NPC</option>
+            <option value="pc">PC</option>
+          </select>
+          <label for="initiative-create-name">Actor name</label>
+          <input id="initiative-create-name" maxlength="80" required>
+          <button id="initiative-create-submit" type="submit">Create actor</button>
+        </form>
+      </details>
+      <details>
+        <summary>Initiative rules</summary>
+        <form id="initiative-rules">
+          <label for="initiative-method">Initiative method</label>
+          <select id="initiative-method">
+            <option value="manual">Manual picker</option>
+            <option value="dice">Dice rolling</option>
+          </select>
+          <label for="initiative-dice">Initiative dice</label>
+          <input id="initiative-dice" required>
+          <label for="initiative-order">Roll order</label>
+          <select id="initiative-order">
+            <option value="high">Highest first</option>
+            <option value="low">Lowest first</option>
+          </select>
+          <label for="initiative-cadence">When to roll initiative</label>
+          <select id="initiative-cadence">
+            <option value="once">Roll once per combat</option>
+            <option value="round">Roll each round</option>
+          </select>
+          <button type="submit">Save initiative rules</button>
+        </form>
+      </details>
+      <ul id="initiative-alerts" aria-label="Condition alerts" aria-live="polite"></ul>
+      <p id="initiative-feedback" role="status"></p>
+    </section>
+    <section id="dice-panel" class="table view-panel" role="tabpanel" aria-labelledby="open-rolls" data-gm-only tabindex="0" hidden>
+      <form id="roll-form">
+        <h2 id="roll-title">Dice &amp; Awards</h2>
+        <label for="dice-code">Dice expression</label>
+        <input id="dice-code" placeholder="2d6+3" required>
+        <div class="tools"><button type="submit">Roll dice</button></div>
+        <p id="dice-result" role="status"></p>
+        <h3>Dice log</h3><ul id="dice-log"></ul>
+        <h3>Loot and XP</h3><ul id="award-log"></ul>
+      </form>
+    </section>
+    <section id="session-recap" class="table view-panel" role="tabpanel" aria-labelledby="open-recap" data-gm-only tabindex="0" hidden>
       <h2 id="recap-title">Session Log</h2>
       <p id="recap-empty" hidden>No Party moves or tile reveals recorded yet.</p>
       <textarea id="recap-text" aria-label="Exploration timeline" rows="10" readonly hidden></textarea>
-      <div class="tools">
-        <button id="copy-recap" type="button">Copy log</button>
-        <button autofocus>Close</button>
-      </div>
+      <button id="copy-recap" type="button">Copy log</button>
       <p id="recap-status" role="status"></p>
-    </form>
-  </dialog>
+    </section>
+    <section id="settings" class="table view-panel" role="tabpanel" aria-labelledby="open-settings" data-gm-only tabindex="0" hidden>
+      <h2 id="settings-title">Settings</h2>
+      <label><input id="reveal-egress" type="checkbox"> Reveal unexplored exit and stair markers through fog of war</label>
+      <label><input id="gold-box-character-creation" type="checkbox"> Gold Box Character Creation</label>
+    </section>
+  </div>
   <dialog id="tile-actions" aria-labelledby="action-title">
     <form method="dialog">
       <h2 id="action-title"></h2>
@@ -298,14 +310,6 @@
         <p id="wandering-description" hidden></p>
       </div>
       <button id="place-wandering" type="button" hidden>Prepare monster marker</button>
-    </form>
-  </dialog>
-  <dialog id="settings" aria-labelledby="settings-title">
-    <form method="dialog">
-      <h2 id="settings-title">Settings</h2>
-      <label><input id="reveal-egress" type="checkbox"> Reveal unexplored exit and stair markers through fog of war</label>
-      <label><input id="gold-box-character-creation" type="checkbox"> Gold Box Character Creation</label>
-      <div class="tools"><button>Close</button></div>
     </form>
   </dialog>
   <dialog id="initiative-order-picker" data-gm-only aria-labelledby="initiative-order-picker-title">
@@ -378,17 +382,6 @@
         <button value="cancel" autofocus>Keep current battle</button>
         <button value="replace">Start new battle</button>
       </div>
-    </form>
-  </dialog>
-  <dialog id="roll-dialog" aria-labelledby="roll-title">
-    <form id="roll-form">
-      <h2 id="roll-title">Dice and awards</h2>
-      <label for="dice-code">Dice expression</label>
-      <input id="dice-code" placeholder="2d6+3" required>
-      <div class="tools"><button type="submit">Roll dice</button><button id="close-rolls" type="button">Close</button></div>
-      <p id="dice-result" role="status"></p>
-      <h3>Dice log</h3><ul id="dice-log"></ul>
-      <h3>Loot and XP</h3><ul id="award-log"></ul>
     </form>
   </dialog>
   <dialog id="event-dialog" aria-labelledby="event-title">
