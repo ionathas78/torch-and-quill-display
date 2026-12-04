@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=monster-awards">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=exit-types","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=monster-awards"></script>
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=party-exploration","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
+<script type="module" src="./engine.js?v=party-exploration"></script>
 </head>
 <body>
 <header class="masthead">
@@ -320,6 +320,17 @@
       <h2 id="action-title"></h2>
       <div id="action-buttons"></div>
       <button autofocus>Close</button>
+    </form>
+  </dialog>
+  <dialog id="explore-party-dialog" aria-labelledby="explore-party-title">
+    <form method="dialog">
+      <h2 id="explore-party-title">Which party explores?</h2>
+      <label for="explore-party">Party</label>
+      <select id="explore-party" required autofocus></select>
+      <div class="tools">
+        <button value="explore">Explore</button>
+        <button value="cancel" formnovalidate>Cancel</button>
+      </div>
     </form>
   </dialog>
   <dialog id="wandering-dialog" aria-labelledby="wandering-title">

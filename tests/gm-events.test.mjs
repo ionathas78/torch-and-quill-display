@@ -12,6 +12,49 @@ const url = "https://example.test/adventure.json";
 const adventure = readAdventure(data, url);
 const freshSession = () => new Session(adventure, url, () => null);
 
+test("exploration chooses the closest party and moves its roster in one undoable step", () => {
+  const session = freshSession();
+  const room = session.tile("east-stairs");
+  assert.equal(session.actor("party").addMember({
+    id: "scout", type: "pc", name: "Scout", description: "", image: null
+  }), true);
+  session.tile("west-stairs").reveal();
+  session.tile("cross-hall").reveal();
+  assert.equal(session.addMarker({ id: "near-party", type: "party", name: "Vanguard", description: "", image: null }, "cross-hall"), true);
+  assert.equal(session.addMarker({ id: "other-floor", type: "party", name: "Downstairs", description: "", image: null }, "cellar-stairs"), true);
+  assert.deepEqual(room.explorationParties().map(({ id, distance }) => [id, distance]),
+    [["near-party", 1], ["party", 3]]);
+  assert.equal(session.addMarker({ id: "rat", type: "monster", name: "Rat", description: "", image: null }, room.id), true);
+
+  const travel = room.exploreWith(session.actor("party"));
+  assert.equal(travel.ok, true);
+  assert.ok(travel.events.at(-1).traps.some(trap => trap.id === "stair-trap"));
+  assert.equal(session.positionOf("scout"), room.id);
+  assert.equal(session.positionOf("near-party"), "cross-hall");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("scout"), "entry");
+  assert.equal(session.isExplored(room.id), false);
+  assert.equal(session.redo(), true);
+  assert.equal(session.positionOf("scout"), room.id);
+  assert.equal(room.startCombat(), true);
+  assert.deepEqual(new Set(session.initiative.view.rows.map(row => row.name)), new Set(["Scout", "Rat"]));
+});
+
+test("exploration keeps party order for equal routes and cannot cross a closed door", () => {
+  const session = freshSession();
+  const room = session.tile("watch-room");
+  session.tile("west-stairs").reveal();
+  session.tile("cross-hall").reveal();
+  session.moveMarker("party", "cross-hall");
+  assert.equal(session.addMarker({ id: "second", type: "party", name: "Second", description: "", image: null }, "cross-hall"), true);
+  assert.deepEqual(room.explorationParties().map(({ id }) => id), ["party", "second"]);
+  assert.equal(session.changeConnection("cross-hall", "watch-room", "closed"), true);
+  assert.equal(room.explorationParties()[0].distance, Infinity);
+  assert.equal(room.exploreWith(session.actor("party")).ok, false);
+  assert.equal(session.positionOf("party"), "cross-hall");
+  assert.equal(session.isExplored(room.id), false);
+});
+
 test("inspector exits identify stairs without travelers and preserve other connector types and fog", () => {
   const session = freshSession();
   assert.deepEqual(session.tile("west-stairs").exits(), []);

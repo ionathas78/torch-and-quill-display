@@ -157,6 +157,40 @@ export class Tile extends Location {
     });
   }
 
+  #explorationRouteFrom(source) {
+    const { tiles } = this.#adventure;
+    const floorId = tiles.get(this.id).floorId;
+    const queue = [{ tile: source, route: [] }];
+    const visited = new Set([source]);
+    for (const { tile, route } of queue) {
+      if (tile === this.id) return route;
+      for (const exit of this.session.connectionsAt(tile)) {
+        const next = exit.destination;
+        if (exit.denied || visited.has(next) || tiles.get(next).floorId !== floorId) continue;
+        visited.add(next);
+        queue.push({ tile: next, route: [...route, { source: tile, exit }] });
+      }
+    }
+    return undefined;
+  }
+
+  explorationParties() {
+    const { tiles } = this.#adventure;
+    const floorId = tiles.get(this.id).floorId;
+    return this.session.markers().flatMap(({ id, name, type, fixed }) => {
+      if (type !== "party" || fixed) return [];
+      const source = this.session.positionOf(id);
+      if (tiles.get(source)?.floorId !== floorId) return [];
+      return [{ id, name, source, distance: this.#explorationRouteFrom(source)?.length ?? Infinity }];
+    }).sort((a, b) => a.distance - b.distance);
+  }
+
+  exploreWith(party) {
+    if (party?.record?.type !== "party" || this.session.isExplored(this.id)) return undefined;
+    if (party.location === this) return this.reveal() ? { ok: true, events: [] } : undefined;
+    return this.move([party], "explore");
+  }
+
   allowsTeleport() {
     return !this.#adventure.secretTiles.has(this.id) ||
       this.session.isExplored(this.id) || this.session.shadowTiles().has(this.id) || this.session.sightedTiles().has(this.id);
@@ -185,7 +219,7 @@ export class Tile extends Location {
     if (mode === "walk") {
       const { id, name, type } = actors[0].record;
       Object.assign(action, { type: "move-marker", marker: id, category: type, name });
-    } else if (mode === "passage") {
+    } else if (mode === "passage" || mode === "explore") {
       action.type = "travel-connection";
       if (connectorId) action.connector = connectorId;
     } else if (mode === "stairs") {
@@ -201,17 +235,29 @@ export class Tile extends Location {
   planTravel(actors, mode, connectorId) {
     const invalid = { ok: false, reason: "Choose a different destination with eligible travelers at the source." };
     const explored = this.session.isExplored(this.id);
-    if (!["walk", "stairs", "teleport", "passage"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
+    if (!["walk", "stairs", "teleport", "passage", "explore"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
         (["stairs", "teleport"].includes(mode) && !this.allowsTeleport())) return invalid;
 
     const travelersById = new Map(actors.map(actor => [actor.id, actor]));
     const departuresByTile = new Map();
     const sourceTileByCrossedConnector = new Map();
+    const intermediateTiles = new Set();
     for (const actor of travelersById.values()) {
       const { record, location } = actor;
       if (!record || record.fixed || !location || location.session !== this.session || location.id === this.id ||
           (mode !== "walk" && !actor.travelsWithParty) ||
           (mode === "stairs" && !location.stairDestinations().some(route => route.tile === this.id))) return invalid;
+      if (mode === "explore") {
+        const source = location.id;
+        const route = this.#explorationRouteFrom(source);
+        if (!route || this.#adventure.tiles.get(source).floorId !== this.#adventure.tiles.get(this.id).floorId) {
+          return { ok: false, reason: "The party has no open route to this location." };
+        }
+        for (const step of route) {
+          sourceTileByCrossedConnector.set(step.exit.id, step.source);
+          if (step.exit.destination !== this.id) intermediateTiles.add(step.exit.destination);
+        }
+      }
       if (mode === "passage" || mode === "stairs") {
         const exits = location.connections().filter(exit =>
           exit.destination === this.id && (connectorId === undefined || exit.id === connectorId));
@@ -240,7 +286,8 @@ export class Tile extends Location {
 
     // Arrival combines the tile's traps with traps on the connectors actually crossed.
     const travelers = [...travelersById.values()].map(actor => actor.record);
-    const traps = this.session.trapsAt(this.id, this.session.markers());
+    const markers = this.session.markers();
+    const traps = [...intermediateTiles, this.id].flatMap(tile => this.session.trapsAt(tile, markers));
     for (const [id, source] of sourceTileByCrossedConnector) {
       const trap = this.session.connectionTrapAt(source, id);
       if (trap) traps.push(trap);

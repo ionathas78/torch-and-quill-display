@@ -48,6 +48,7 @@ let adventure;
 let session;
 let pendingLoad;
 let pendingCombatStart;
+let pendingExploration;
 const mapState = () => session.tabs().get("map").state;
 const isPlayerView = () => session?.tabs().playerView ?? false;
 const settings = () => session.tabs().get("settings").state;
@@ -300,10 +301,54 @@ function selectFloor(id) {
 }
 
 function changeExploration(id, reveal) {
+  if (isPlayerView()) return;
   const tile = session.tile(id);
-  if (reveal ? tile.reveal() : tile.conceal()) finishSessionCommand();
-  selectLocation(id, undefined);
+  if (!reveal) {
+    if (tile.conceal()) finishSessionCommand();
+    selectLocation(id, undefined);
+    return;
+  }
+
+  const parties = tile.explorationParties();
+  if (!Number.isFinite(parties[0]?.distance)) {
+    if (tile.reveal()) finishSessionCommand(parties.length ? "Tile revealed. No party has an open route." : undefined);
+    selectLocation(id, undefined);
+  } else if (parties.length === 1) {
+    exploreWithParty(id, parties[0].id);
+  } else {
+    const dialog = ui["explore-party-dialog"];
+    if (dialog.open) return;
+    ui["explore-party"].replaceChildren(...parties.map(({ id, name, source, distance }) => {
+      const reachable = Number.isFinite(distance);
+      const origin = session.isExplored(source) ? adventure.tiles.get(source).name : "unexplored location";
+      const option = new Option(`${name} · ${origin}${reachable ? "" : " (no open route)"}`, id);
+      option.disabled = !reachable;
+      return option;
+    }));
+    ui["explore-party"].value = parties[0].id;
+    pendingExploration = { id, session };
+    dialog.returnValue = "";
+    dialog.showModal();
+  }
 }
+
+function exploreWithParty(id, partyId) {
+  const travel = session.tile(id)?.exploreWith(session.actor(partyId));
+  if (!travel?.ok) {
+    ui.status.textContent = travel?.reason ?? "This party cannot explore that location.";
+    return;
+  }
+  if (!showArrival(travel.events)) selectLocation(id, partyId);
+  finishSessionCommand("Party explored a location");
+}
+
+ui["explore-party-dialog"].addEventListener("close", event => {
+  const pending = pendingExploration;
+  pendingExploration = undefined;
+  if (event.currentTarget.returnValue === "explore" && pending && pending.session === session && !isPlayerView()) {
+    exploreWithParty(pending.id, ui["explore-party"].value);
+  }
+});
 
 function actOnTile(id, clickedMarkerId) {
   const visibility = session.tile(id).visibility;
@@ -733,7 +778,8 @@ function saveMarker(tile, markerId, details) {
 function closeAdventureDialogs() {
   initiativePanel.close();
   pendingCombatStart = undefined;
-  for (const id of ["tile-actions", "wandering-dialog", "marker-editor", "character-roller", "event-dialog", "confirm-combat"]) {
+  pendingExploration = undefined;
+  for (const id of ["tile-actions", "wandering-dialog", "marker-editor", "character-roller", "event-dialog", "confirm-combat", "explore-party-dialog"]) {
     if (ui[id].open) ui[id].close();
   }
   wanderingTile = undefined;
