@@ -55,38 +55,6 @@ export function bindWorkspaceTabs(tabList, { findPanel, views }) {
   };
 }
 
-export function bindDiceAwards(ui, roll, formatAward) {
-  const code = ui["dice-code"];
-  const result = ui["dice-result"];
-  let tab;
-  const item = text => {
-    const li = document.createElement("li");
-    li.textContent = text;
-    return li;
-  };
-
-  code.addEventListener("input", () => { tab.state.code = code.value; });
-  ui["roll-form"].addEventListener("submit", event => {
-    event.preventDefault();
-    tab.state.code = code.value;
-    tab.state.result = roll(tab.state.code);
-    result.textContent = tab.state.result;
-  });
-
-  return {
-    connect(next) {
-      tab = next;
-      code.value = tab.state.code;
-      result.textContent = tab.state.result;
-    },
-    update(tab) {
-      const { rolls, awards } = tab.data;
-      ui["dice-log"].replaceChildren(...rolls.reverse().map(roll => item(`${roll.label}: ${roll.result}`)));
-      ui["award-log"].replaceChildren(...awards.reverse().map(award => item(`${award.name}: ${formatAward(award)}`)));
-    }
-  };
-}
-
 export function bindWorkspaceSettings(ui, { onChange }) {
   const storageKey = "torch-and-quill:settings";
   const controls = {

@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=session-tabs";
+import { Session } from "./session.js?v=dice-checks";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { MapView } from "./map-view.js?v=semantic-names";
@@ -10,7 +10,9 @@ import { bindInitiative } from "./initiative-view.js?v=session-tabs";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
 import { createGmCommands, groupConnectors } from "./gm-commands.js?v=investigation";
-import { bindDiceAwards, bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=session-tabs";
+import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
+import { bindDiceAwards } from "./dice-view.js?v=dice-checks";
+import { diceResultText } from "./dice-checks.js?v=dice-checks";
 import { Inspector } from "./inspector.js?v=semantic-names";
 
 // Connect the page controls and feature views to the active session.
@@ -388,8 +390,7 @@ function performDiceRoll(code, label = "GM roll") {
   if (!session || isPlayerView()) return "";
   const result = rollDice(code);
   if (!result) return "Use dice notation such as 2d6+3.";
-  const modifier = result.modifier ? ` ${result.modifier > 0 ? "+" : "−"} ${Math.abs(result.modifier)}` : "";
-  const text = `${code.trim()}: [${result.rolls.join(", ")}]${modifier} = ${result.total}`;
+  const text = diceResultText(code, result);
   session.logRoll(label, text);
   finishSessionCommand("Dice roll recorded");
   return text;
@@ -794,8 +795,9 @@ ui.floor.addEventListener("change", () => {
   selectLocation(adventure.floors.get(mapState().activeFloor).ingress, undefined);
 });
 ui.view.addEventListener("click", () => {
-  session.tabs().setPlayerView(!isPlayerView());
-  document.body.classList.toggle("player-view", isPlayerView());
+  const playerView = !isPlayerView();
+  document.body.classList.toggle("player-view", playerView);
+  session.tabs().setPlayerView(playerView);
   ui.view.textContent = isPlayerView() ? "Back to GM view" : "Show players";
   if (isPlayerView()) {
     renderEntryTrapAlert();
@@ -891,7 +893,13 @@ const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
       connect: (tab, signal) => initiativePanel.connect(session, signal),
       update: initiativePanel.update
     },
-    dice: bindDiceAwards(ui, performDiceRoll, rewardText),
+    dice: bindDiceAwards(ui, {
+      record: options => session.rollCheck(options),
+      editNote: (index, note) => session.editRollNote(index, note),
+      toggleRuling: index => session.toggleRollRuling(index),
+      save: finishSessionCommand,
+      formatAward: rewardText
+    }),
     log: bindSessionRecap(ui),
     settings: settingsView
   }

@@ -6,7 +6,7 @@ A browser-based GM map and session notebook. The engine lives in this repository
 
 From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). Lantern Keep opens automatically. The site can also be served from the root of a GitHub Pages project site.
 
-- Pick a **Dungeon floor** to see its tiles. Use the tabs to switch between Map, Initiative, Dice & Awards, Session Log, and Settings. The Map keeps its floor and selection while you use another tab. Use the Left and Right arrow keys, Home, or End from a tab header to switch views. A newly loaded adventure opens on Map. Player view shows Map only. Undo, Redo, Restart Adventure, and the reset commands are below it.
+- Pick a **Dungeon floor** to see its tiles. Use the tabs to switch between Map, Initiative, Dice & Awards, Session Log, and Settings. The Map keeps its floor and selection while you use another tab. Use the Left and Right arrow keys, Home, or End from a tab header to switch views. A newly loaded adventure opens on Map. Player view shows Map and Dice. Undo, Redo, Restart Adventure, and the reset commands are below it.
 - Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows show Fog. The browser-local **Settings** option **Reveal unexplored exit and stair markers through fog of war** is off initially. Turn it on to show navigation badges on shadowed tiles in GM view.
 - Tap or click an explored tile to see its description and illustration. The Inspector lists markers in the tile with their descriptions. Select a marker for its details and session notes. **Adventure GM notes** lists the authored notes for the explored tile and selected marker above **Session GM notes**. Editing or resetting session notes leaves the authored notes intact. **Edit marker** changes a movable marker’s name, type, description, or image for this session and supports Undo and Redo. The **Map entity** picker lists markers on explored tiles, including on other floors.
 - Click a tile to inspect the location, or click a marker to open its notes. Use **Show players** when sharing your screen. Players see the active floor and can inspect explored locations. The view hides GM controls, notes, and markers.
@@ -309,6 +309,14 @@ An optional floor-level `wanderingMonsters` object provides a default integer `c
 | 6–7 | Minor |
 | 8–9 | Moderate |
 | 10 | Serious |
+
+### Dice checks
+
+Choose a roller and optionally enter a description, target, and difficulty. With a difficulty, the log shows the margin and the rolled outcome. A tie is a partial success. The extremes start at a margin of 5 on d20, 3 on 2d6, and 4 on 3d6. Other dice use 5/19 of their possible spread, rounded to the nearest whole number with a minimum of one. Gold Box Character Creation makes new difficulty checks roll-under or equal.
+
+The GM can click a successful outcome to rule a partial success or a failed outcome to rule a success at a cost. Click again to restore the rolled outcome. Both the original roll and its margin are retained. Use **Add note** on any log entry to record what happened at the table.
+
+Player view allows public rolls and shows public log entries. **Hidden Roll** and awards are visible in GM view. Older and automatically logged rolls default to GM-only.
 
 ### Workspace state
 

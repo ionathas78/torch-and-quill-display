@@ -6,7 +6,8 @@ import { initialInitiative, InitiativeTracker } from "./initiative.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
 import { readSessionSave, serializeSessionSave } from "./session-save.js?v=investigation";
-import { createSessionWorkspace } from "./workspace.js?v=session-tabs";
+import { alternativeRuling, makeDiceCheck } from "./dice-checks.js?v=dice-checks";
+import { createSessionWorkspace } from "./workspace.js?v=dice-checks";
 
 // Owns live adventure state and the reversible changes produced by GM commands.
 export class Session {
@@ -88,6 +89,34 @@ export class Session {
     return this.#state.awards.map(award => ({ ...award }));
   }
 
+  rollCheck({ code, roller, hidden, description, target, difficulty }) {
+    const tabs = this.tabs();
+    const player = tabs.playerView;
+    if (difficulty !== undefined && !Number.isSafeInteger(difficulty)) return false;
+    const { choices } = tabs.get("dice").data;
+    const label = choices.find(choice => choice.id === roller)?.name ?? (player ? "Player" : "GM");
+    const rollUnder = Boolean(tabs.get("settings").state.goldBoxCharacterCreation);
+    const roll = makeDiceCheck({ code, label, hidden: !player && hidden === true,
+      description: description.trim(), target: target.trim(), difficulty, rollUnder });
+    return Boolean(roll && this.logRolls([roll]));
+  }
+
+  editRollNote(index, note) {
+    const roll = this.#state.rolls[index];
+    if (!roll || (this.tabs().playerView && roll.hidden !== false) || this.#publishingEvents) return false;
+    roll.note = note.trim();
+    return true;
+  }
+
+  toggleRollRuling(index) {
+    const roll = this.#state.rolls[index];
+    if (!roll || this.tabs().playerView || this.#publishingEvents) return false;
+    const ruling = alternativeRuling(roll);
+    if (!ruling) return false;
+    roll.ruling = roll.ruling ? undefined : ruling;
+    return true;
+  }
+
   logRoll(label, result) {
     return this.logRolls([{ label, result }]);
   }
@@ -101,7 +130,7 @@ export class Session {
   // The dice log records actual rolls even when their effects are undone.
   #appendRolls(rolls) {
     const time = new Date().toISOString();
-    const records = rolls.map(({ label, result }) => ({ label, result, time }));
+    const records = rolls.map(roll => ({ ...roll, time }));
     this.#state.rolls.push(...records);
     return records.map(roll => ({ type: "rollRecorded", roll }));
   }

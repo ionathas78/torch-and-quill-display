@@ -6,7 +6,7 @@
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=workspace-tabs">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=command-flow","./actor.js":"./actor.js?v=investigation","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=session-tabs"></script>
+<script type="module" src="./engine.js?v=dice-checks"></script>
 </head>
 <body>
 <header class="masthead">
@@ -20,12 +20,12 @@
 <main>
   <div class="title-row"><h1 id="title">Loading adventure…</h1><p id="status" role="status"></p></div>
   <div id="adventure-workbench" hidden>
-    <div id="workspace-tabs" class="tools workspace-tabs" role="tablist" aria-label="Adventure views" data-gm-only>
+    <div id="workspace-tabs" class="tools workspace-tabs" role="tablist" aria-label="Adventure views">
       <button id="open-map" data-workspace-tab="map" role="tab" type="button" aria-controls="workspace" aria-selected="true">Map</button>
-      <button id="open-initiative" data-workspace-tab="initiative" role="tab" type="button" aria-controls="initiative-panel" aria-selected="false" tabindex="-1">Initiative</button>
-      <button id="open-rolls" data-workspace-tab="dice" role="tab" type="button" aria-controls="dice-panel" aria-selected="false" tabindex="-1">Dice &amp; Awards</button>
-      <button id="open-recap" data-workspace-tab="log" role="tab" type="button" aria-controls="session-recap" aria-selected="false" tabindex="-1">Session Log</button>
-      <button id="open-settings" data-workspace-tab="settings" role="tab" type="button" aria-controls="settings" aria-selected="false" tabindex="-1">Settings</button>
+      <button id="open-initiative" data-gm-only data-workspace-tab="initiative" role="tab" type="button" aria-controls="initiative-panel" aria-selected="false" tabindex="-1">Initiative</button>
+      <button id="open-rolls" data-workspace-tab="dice" role="tab" type="button" aria-controls="dice-panel" aria-selected="false" tabindex="-1">Dice <span data-gm-only>&amp; Awards</span></button>
+      <button id="open-recap" data-gm-only data-workspace-tab="log" role="tab" type="button" aria-controls="session-recap" aria-selected="false" tabindex="-1">Session Log</button>
+      <button id="open-settings" data-gm-only data-workspace-tab="settings" role="tab" type="button" aria-controls="settings" aria-selected="false" tabindex="-1">Settings</button>
     </div>
     <div id="workspace" class="workspace" role="tabpanel" aria-labelledby="open-map" tabindex="0">
       <section class="table" aria-label="Adventure map">
@@ -263,16 +263,40 @@
       <ul id="initiative-alerts" aria-label="Condition alerts" aria-live="polite"></ul>
       <p id="initiative-feedback" role="status"></p>
     </section>
-    <section id="dice-panel" class="table view-panel" role="tabpanel" aria-labelledby="open-rolls" data-gm-only tabindex="0" hidden>
+    <section id="dice-panel" class="table view-panel" role="tabpanel" aria-labelledby="open-rolls" tabindex="0" hidden>
+      <h2 id="roll-title">Dice <span data-gm-only>&amp; Awards</span></h2>
       <form id="roll-form">
-        <h2 id="roll-title">Dice &amp; Awards</h2>
         <label for="dice-code">Dice expression</label>
         <input id="dice-code" placeholder="2d6+3" required>
+        <label for="dice-roller">Roller</label>
+        <select id="dice-roller"></select>
+        <label for="dice-description">Description (optional)</label>
+        <input id="dice-description" maxlength="240">
+        <label for="dice-target">Target (optional)</label>
+        <input id="dice-target" list="dice-targets" maxlength="160">
+        <datalist id="dice-targets"></datalist>
+        <label for="dice-difficulty">Difficulty (optional)</label>
+        <input id="dice-difficulty" type="number" step="1" aria-describedby="dice-rule">
+        <p id="dice-rule" class="hint"></p>
+        <label data-gm-only><input id="dice-hidden" type="checkbox"> Hidden Roll</label>
         <div class="tools"><button type="submit">Roll dice</button></div>
-        <p id="dice-result" role="status"></p>
-        <h3>Dice log</h3><ul id="dice-log"></ul>
-        <h3>Loot and XP</h3><ul id="award-log"></ul>
       </form>
+      <p id="dice-result" role="status"></p>
+      <button id="dice-latest-note" type="button" hidden>Add note to latest roll</button>
+      <h3>Dice log</h3>
+      <ul id="dice-log"></ul>
+      <div data-gm-only><h3>Loot and XP</h3><ul id="award-log"></ul></div>
+      <dialog id="dice-note-dialog" aria-labelledby="dice-note-title">
+        <h3 id="dice-note-title">Roll note</h3>
+        <form id="dice-note-form">
+          <label for="dice-note">Note</label>
+          <textarea id="dice-note" maxlength="1000" rows="4"></textarea>
+          <div class="tools">
+            <button type="submit">Save note</button>
+            <button id="dice-note-cancel" type="button">Cancel</button>
+          </div>
+        </form>
+      </dialog>
     </section>
     <section id="session-recap" class="table view-panel" role="tabpanel" aria-labelledby="open-recap" data-gm-only tabindex="0" hidden>
       <h2 id="recap-title">Session Log</h2>

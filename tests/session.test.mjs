@@ -270,7 +270,7 @@ test("workspace activation follows live combat and stays outside session saves a
   assert.equal(tabs.active.id, "map");
   const before = session.serialize();
   const dice = tabs.get("dice");
-  dice.state.code = "2d6+3";
+  dice.state.drafts.set(false, { code: "2d6+3" });
   assert.equal(tabs.activate("dice"), true);
   assert.equal(tabs.activate("unknown"), false);
   assert.equal(session.serialize(), before);
@@ -280,18 +280,54 @@ test("workspace activation follows live combat and stays outside session saves a
   assert.equal(tabs.active.id, "initiative");
   assert.equal(tabs.active.data, session.initiative);
   tabs.activate("dice");
-  assert.equal(tabs.active.state.code, "2d6+3");
+  assert.equal(tabs.active.state.drafts.get(false).code, "2d6+3");
   assert.equal(session.undo(), true);
   assert.equal(session.redo(), true);
   assert.equal(tabs.active.id, "dice");
 
   tabs.setPlayerView(true);
+  assert.equal(tabs.active.id, "dice");
+  tabs.activate("map");
   assert.equal(tabs.active.id, "map");
   assert.equal(tabs.active.data.markersByTile.size, 0);
   assert.equal(tabs.activate("initiative"), false);
 
   const reloaded = new Session(adventure, manifestURL, () => session.serialize());
   assert.equal(reloaded.tabs().active.id, "map");
-  assert.equal(reloaded.tabs().get("dice").state.code, "");
+  assert.equal(reloaded.tabs().get("dice").state.drafts.size, 0);
   assert.deepEqual(reloaded.initiative.view, session.initiative.view);
+});
+
+
+test("dice checks retain margins, GM rulings and notes without exposing private rolls", () => {
+  const session = new Session(adventure, manifestURL, emptyStorage);
+  const tabs = session.tabs();
+  const dice = tabs.get("dice");
+  const input = { code: "d2", roller: "gm", difficulty: 5, description: "Listen", target: "Door" };
+  session.logRoll("Legacy", "17");
+  assert.equal(session.rollCheck({ ...input, hidden: true }), true);
+  assert.equal(session.rollCheck(input), true);
+  assert.equal(session.rolls[2].outcome, "Terrible failure");
+  assert.equal(session.toggleRollRuling(2), true);
+  assert.equal(session.editRollNote(2, "The guard heard the lock."), true);
+  assert.equal(session.canUndo, false);
+
+  tabs.setPlayerView(true);
+  assert.deepEqual(dice.data.rolls.map(roll => roll.index), [2]);
+  assert.equal(dice.data.rolls[0].ruling, "Success at a cost");
+  assert.equal(session.editRollNote(1, "Private"), false);
+  assert.equal(session.toggleRollRuling(2), false);
+  tabs.get("settings").state.goldBoxCharacterCreation = true;
+  assert.equal(session.rollCheck({ ...input, hidden: true }), true);
+  const publicRoll = dice.data.rolls.at(-1);
+  assert.equal(publicRoll.label, "Player");
+  assert.equal(publicRoll.outcome, "Great success");
+  assert.equal(publicRoll.rollUnder, true);
+
+  const reloaded = new Session(adventure, manifestURL, () => session.serialize());
+  assert.equal(reloaded.rolls[2].note, "The guard heard the lock.");
+  assert.equal(reloaded.rolls[2].margin, session.rolls[2].margin);
+  assert.equal(reloaded.toggleRollRuling(2), true);
+  assert.equal(reloaded.rolls[2].outcome, "Terrible failure");
+  assert.equal(reloaded.rolls[2].ruling, undefined);
 });

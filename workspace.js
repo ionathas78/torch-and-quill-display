@@ -59,7 +59,8 @@ export class WorkspaceTabs extends EventTarget {
 
   setPlayerView(enabled) {
     this.#playerView = enabled;
-    if (enabled) this.activate("map");
+    if (enabled && this.active.gmOnly) this.activate("map", { focus: true });
+    else this.active.refresh();
   }
 }
 
@@ -87,8 +88,25 @@ export function createSessionWorkspace(session, adventure, settings) {
       };
     }, { gmOnly: false, state: { activeFloor: firstFloor.id, selectedTile: firstFloor.ingress } }),
     new WorkspaceTab("initiative", () => session.initiative),
-    new WorkspaceTab("dice", () => ({ rolls: session.rolls, awards: session.awards }),
-      { state: { code: "", result: "" } }),
+    new WorkspaceTab("dice", () => {
+      const playerView = workspace.playerView;
+      const choices = [{ id: "player", name: "Player" }];
+      if (!playerView) choices.push({ id: "gm", name: "GM" });
+      const actors = session.markers().flatMap(marker => marker.type === "party" ? session.rosterFor(marker.id) : [marker]);
+      for (const marker of actors) {
+        if (!["pc", "npc", "monster"].includes(marker.type)) continue;
+        if (playerView && (marker.type !== "pc" || !session.isExplored(session.positionOf(marker.id)))) continue;
+        choices.push({ id: `actor:${marker.id}`, name: marker.name });
+      }
+      return {
+        choices,
+        playerView,
+        rollUnder: workspace.get("settings").state.goldBoxCharacterCreation === true,
+        rolls: session.rolls.map((roll, index) => ({ ...roll, index }))
+          .filter(roll => !playerView || roll.hidden === false),
+        awards: playerView ? [] : session.awards
+      };
+    }, { gmOnly: false, state: { drafts: new Map(), latest: new Map() } }),
     new WorkspaceTab("log", () => ({ adventure, actions: session.explorationActions() })),
     new WorkspaceTab("settings", state => state, { state: { ...settings } })
   ]);
