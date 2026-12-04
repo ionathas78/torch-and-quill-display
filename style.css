@@ -330,6 +330,8 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #character-stats legend { color: var(--gold); }
 #character-stats form + form, #character-stats .tools { margin-top: .5rem; }
 #character-stats .load-controls button { flex-shrink: 0; }
+.hp-adjustment { border-top: 1px solid var(--line); padding-top: .5rem; }
+#monster-xp-award-row { margin-bottom: .65rem; }
 #character-stat-feedback { margin: 0; }
 
 #initiative-title { margin-bottom: .5rem; }

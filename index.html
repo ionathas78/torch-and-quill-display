@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=workspace-tabs">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=exit-types","./actor.js":"./actor.js?v=investigation","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=exit-types"></script>
+<link rel="stylesheet" href="./style.css?v=monster-awards">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=exit-types","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
+<script type="module" src="./engine.js?v=monster-awards"></script>
 </head>
 <body>
 <header class="masthead">
@@ -116,16 +116,20 @@
                   <button id="character-set-hp" type="submit" value="setHitPoints">Set HP</button>
                 </div>
               </form>
-              <form data-character-action data-adjustment>
-                <label for="character-hp-amount">HP amount</label>
-                <input id="character-hp-amount" type="number" min="1" step="1" required>
-                <div class="tools">
+              <form class="hp-adjustment" data-character-action data-adjustment>
+                <label for="character-hp-amount">HP adjustment</label>
+                <div class="load-controls">
+                  <input id="character-hp-amount" type="number" min="1" step="1" required>
                   <button id="character-damage" type="submit" value="damage">Damage</button>
                   <button id="character-heal" type="submit" value="heal">Heal</button>
                 </div>
               </form>
             </fieldset>
-            <fieldset>
+            <div id="monster-xp-award-row" hidden>
+              <label for="monster-xp-award">XP Award</label>
+              <input id="monster-xp-award" type="number" min="0" step="1">
+            </div>
+            <fieldset id="character-experience">
               <legend>Experience Points</legend>
               <form data-character-action>
                 <label for="character-current-xp">Current XP</label>

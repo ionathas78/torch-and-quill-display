@@ -1,3 +1,5 @@
+import { eventFields } from "./event-data.js";
+
 export const marker = {
   token: { label: "Token", icon: "●" },
   party: { label: "Party", icon: "⚔" },
@@ -187,6 +189,7 @@ export class Character extends Actor {
   }
 
   setExperiencePoints(experiencePoints) {
+    if (this.record?.type === "monster") return false;
     const stats = this.stats;
     return Boolean(stats && wholeNumber(experiencePoints) && this.#updateStats(stats, { experiencePoints }));
   }
@@ -216,10 +219,21 @@ export class Character extends Actor {
 
 export class Monster extends Character {
   #complete;
+  #edit;
 
-  constructor(id, session, recordStats, complete) {
+  constructor(id, session, recordStats, complete, edit) {
     super(id, session, recordStats);
     this.#complete = complete;
+    this.#edit = edit;
+  }
+
+  setExperienceAward(xp) {
+    const monster = this.record;
+    if (monster?.type !== "monster" || (xp !== undefined && !wholeNumber(xp))) return false;
+    const { name, type, description, image, useDefaultImage } = monster;
+    return this.#edit({
+      name, type, description, image, useDefaultImage, ...eventFields(monster), xp, eventFieldsEdited: true
+    });
   }
 
   defeat() {

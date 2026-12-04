@@ -55,6 +55,10 @@ export class Inspector {
         if (changed && form.hasAttribute("data-adjustment")) input.value = "";
       });
     }
+    const award = ui["monster-xp-award"];
+    award.addEventListener("change", () => {
+      if (award.reportValidity()) onCharacterAction("setExperienceAward", award.value === "" ? undefined : award.valueAsNumber);
+    });
     ui.notes.addEventListener("blur", onNoteBlur);
     ui.notes.addEventListener("input", () => onNoteInput(ui.notes.value));
     for (const image of [ui.portrait, ui["location-art"]]) {
@@ -78,7 +82,7 @@ export class Inspector {
     this.#renderTrapDetails(entity);
     this.#renderOccupants(occupants);
     this.#renderMarker(entity, entities, note, portrait);
-    this.#renderCharacterStats(entity?.id, characterStats);
+    this.#renderCharacterStats(entity, characterStats);
   }
 
   #renderLocation(tile, fog, sighted, occupants) {
@@ -207,7 +211,8 @@ export class Inspector {
     showInspectorImage(ui.portrait, portrait.image, portrait.imageAlt);
   }
 
-  #renderCharacterStats(id, stats) {
+  #renderCharacterStats(entity, stats) {
+    const id = entity?.id;
     const ui = this.#ui;
     ui["character-stats"].hidden = !stats;
     if (this.#characterId !== id) {
@@ -224,6 +229,11 @@ export class Inspector {
     for (const id of ["character-current-hp", "character-set-hp", "character-hp-amount", "character-damage", "character-heal"]) {
       ui[id].disabled = !hasHP;
     }
+    const monster = entity.type === "monster";
+    ui["character-experience"].hidden = monster;
+    ui["monster-xp-award-row"].hidden = !monster;
+    ui["monster-xp-award"].disabled = !monster || entity.fixed === true;
+    ui["monster-xp-award"].value = monster ? entity.xp ?? "" : "";
     ui["character-current-xp"].value = stats.experiencePoints;
     ui["character-initiative-bonus"].value = stats.initiativeBonus;
   }

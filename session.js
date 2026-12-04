@@ -327,7 +327,8 @@ export class Session {
         [], event ? [{ ...event, name: entity.name }] : []);
     };
     return entity.type === "monster"
-      ? new Monster(id, this, recordStats, monster => this.#completeRewardEvent(monster))
+      ? new Monster(id, this, recordStats, monster => this.#completeRewardEvent(monster),
+        details => this.editMarker(id, details))
       : new Character(id, this, recordStats, readRecord);
   }
 

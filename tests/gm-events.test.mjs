@@ -509,6 +509,26 @@ test("monster defeat removes the actor and awards rewards exactly once", () => {
   assert.equal(monster.record, undefined);
 });
 
+test("monster XP awards are editable, undoable and paid on defeat after reload", () => {
+  const session = freshSession();
+  const rat = session.actor("cellar-rat-pack");
+  const { xp, loot, next } = rat.record;
+  assert.equal(rat.setExperienceAward(75), true);
+  assert.equal(rat.setExperienceAward(undefined), true);
+  assert.equal(rat.record.xp, undefined);
+  assert.equal(session.undo(), true);
+  assert.equal(rat.record.xp, 75);
+  assert.equal(session.undo(), true);
+  assert.equal(rat.record.xp, xp);
+  assert.equal(session.redo(), true);
+  const restored = new Session(adventure, url, () => session.serialize());
+  const reloaded = restored.actor(rat.id);
+  assert.equal(reloaded.record.next, next);
+  assert.equal(reloaded.record.loot, loot);
+  assert.equal(reloaded.defeat(), true);
+  assert.equal(restored.awards.at(-1).xp, 75);
+});
+
 test("character HP and XP are actor commands with independent, undoable fields", () => {
   const session = freshSession();
   const rat = session.actor("lantern-rat");
@@ -525,20 +545,24 @@ test("character HP and XP are actor commands with independent, undoable fields",
   assert.equal(rat.stats.hitPoints, 3);
   assert.equal(rat.setMaxHitPoints(2), true);
   assert.equal(rat.stats.hitPoints, 2);
-  assert.equal(rat.addExperiencePoints(12), true);
-  assert.equal(rat.subtractExperiencePoints(20), true);
-  assert.equal(rat.stats.experiencePoints, 0);
-  assert.equal(rat.setExperiencePoints(-1), false);
-  assert.equal(rat.setExperiencePoints(16), true);
-  assert.equal(rat.addExperiencePoints(Number.MAX_SAFE_INTEGER), false);
+  assert.equal(rat.addExperiencePoints(12), false);
+  assert.equal(session.addMarker({ id: "guide", type: "npc", name: "Guide", description: "", image: null }, "entry"), true);
+  const guide = session.actor("guide");
+  assert.equal(guide.addExperiencePoints(12), true);
+  assert.equal(guide.subtractExperiencePoints(20), true);
+  assert.equal(guide.stats.experiencePoints, 0);
+  assert.equal(guide.setExperiencePoints(-1), false);
+  assert.equal(guide.setExperiencePoints(16), true);
+  assert.equal(guide.addExperiencePoints(Number.MAX_SAFE_INTEGER), false);
 
   const restored = new Session(adventure, url, () => session.serialize());
-  const reloadedRat = restored.actor(rat.id);
-  assert.deepEqual(reloadedRat.stats, { hitPoints: 2, maxHitPoints: 2, experiencePoints: 16, initiativeBonus: 0 });
+  assert.deepEqual(restored.actor(rat.id).stats, { hitPoints: 2, maxHitPoints: 2, experiencePoints: 0, initiativeBonus: 0 });
+  const reloadedGuide = restored.actor(guide.id);
+  assert.equal(reloadedGuide.stats.experiencePoints, 16);
   assert.equal(restored.undo(), true);
-  assert.equal(reloadedRat.stats.experiencePoints, 0);
+  assert.equal(reloadedGuide.stats.experiencePoints, 0);
   assert.equal(restored.redo(), true);
-  assert.equal(reloadedRat.stats.experiencePoints, 16);
+  assert.equal(reloadedGuide.stats.experiencePoints, 16);
 });
 
 test("rolled and legacy PCs retain their health after storage, roster changes and marker edits", () => {

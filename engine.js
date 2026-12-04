@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=dice-checks";
+import { Session } from "./session.js?v=monster-awards";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { MapView } from "./map-view.js?v=semantic-names";
@@ -13,7 +13,7 @@ import { createGmCommands, groupConnectors } from "./gm-commands.js?v=investigat
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
-import { Inspector } from "./inspector.js?v=exit-types";
+import { Inspector } from "./inspector.js?v=monster-awards";
 
 // Connect the page controls and feature views to the active session.
 const ui = Object.fromEntries(
@@ -110,8 +110,12 @@ const inspector = new Inspector(ui.inspector, {
   onCharacterAction(action, amount) {
     const actor = !isPlayerView() && session.actor(mapState().selectedMarkerId);
     if (!actor?.stats || !actor[action]?.(amount)) return false;
-    updateInspector();
-    finishSessionCommand("Character stats saved");
+    if (action === "setExperienceAward") {
+      finishSessionCommand("XP award saved");
+    } else {
+      updateInspector();
+      finishSessionCommand("Character stats saved");
+    }
     return true;
   },
   onNoteInput(note) {
@@ -530,10 +534,12 @@ function openInvestigation(id) {
 
 function openRewardEvent(entity, { keepSelection = false } = {}) {
   if (entity.type === "monster") {
-    eventDialog.showEvent(`Defeat ${entity.name}`, {
-      text: rewardText(entity) || "No loot or XP is listed.",
-      dice: entity.dice,
-      actions: [{ label: "Confirm defeat", run: () => completeRewardEvent(entity) }]
+    const monster = session.marker(entity.id);
+    if (monster?.type !== "monster") return;
+    eventDialog.showEvent(`Defeat ${monster.name}`, {
+      text: rewardText(monster) || "No loot or XP is listed.",
+      dice: monster.dice,
+      actions: [{ label: "Confirm defeat", run: () => completeRewardEvent(monster) }]
     });
     return;
   }
