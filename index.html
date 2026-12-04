@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=picker-polish">
+<link rel="stylesheet" href="./style.css?v=map-controls">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=command-flow","./actor.js":"./actor.js?v=investigation","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=investigation"></script>
+<script type="module" src="./engine.js?v=map-controls"></script>
 </head>
 <body>
 <header class="masthead">
@@ -24,16 +24,9 @@
       <div class="toolbar" data-gm-only>
         <div class="tools">
           <button id="open-initiative" type="button" aria-controls="initiative-panel" aria-expanded="false">Initiative tracker</button>
-          <button id="undo" type="button" disabled>Undo</button>
-          <button id="redo" type="button" disabled>Redo</button>
           <button id="open-settings" type="button">Settings</button>
           <button id="open-rolls" type="button">Dice and awards</button>
-          <button id="open-recap" type="button">Session recap</button>
-          <button id="restart-adventure" type="button">Restart Adventure</button>
-          <button id="restore-fog" type="button">Restore Fog</button>
-          <button id="clear-markers" type="button">Clear Tokens and Flags</button>
-          <button id="reset-notes" type="button">Reset GM Notes</button>
-          <button id="cancel-move" type="button" hidden>Cancel move</button>
+          <button id="open-recap" type="button">Session Log</button>
         </div>
       </div>
       <div class="map-controls" data-gm-only>
@@ -133,6 +126,7 @@
         <p id="initiative-feedback" role="status"></p>
       </section>
       <p id="hint" class="hint"></p>
+      <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
       <div id="trap-entry-alert" data-gm-only hidden>
         <div role="alert">
           <strong>Check trap trigger</strong>
@@ -140,7 +134,15 @@
         </div>
         <button id="dismiss-trap-alert" type="button" aria-label="Close trap warning">Close</button>
       </div>
-      <div class="map-scroll"><div id="map" aria-label="Dungeon tiles"></div></div>
+      <div class="tools map-commands" role="group" aria-label="Session commands" data-gm-only>
+        <button id="undo" type="button" disabled>Undo</button>
+        <button id="redo" type="button" disabled>Redo</button>
+        <button id="restart-adventure" type="button">Restart Adventure</button>
+        <button id="restore-fog" type="button">Restore Fog</button>
+        <button id="clear-markers" type="button">Clear Tokens and Flags</button>
+        <button id="reset-notes" type="button">Reset GM Notes</button>
+        <button id="cancel-move" type="button" hidden>Cancel move</button>
+      </div>
     </section>
     <aside id="inspector" aria-labelledby="detail-title">
       <h2 id="detail-title" tabindex="-1">Inspector</h2>
@@ -263,11 +265,11 @@
   </div>
   <dialog id="session-recap" data-gm-only aria-labelledby="recap-title">
     <form method="dialog">
-      <h2 id="recap-title">Session recap</h2>
+      <h2 id="recap-title">Session Log</h2>
       <p id="recap-empty" hidden>No Party moves or tile reveals recorded yet.</p>
       <textarea id="recap-text" aria-label="Exploration timeline" rows="10" readonly hidden></textarea>
       <div class="tools">
-        <button id="copy-recap" type="button">Copy recap</button>
+        <button id="copy-recap" type="button">Copy log</button>
         <button autofocus>Close</button>
       </div>
       <p id="recap-status" role="status"></p>

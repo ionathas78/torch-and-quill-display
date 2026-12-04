@@ -4,7 +4,7 @@ import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
 import { Session } from "./session.js?v=investigation";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
-import { bindSessionRecap } from "./recap.js?v=actor-travel";
+import { bindSessionRecap } from "./recap.js?v=map-controls";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=command-flow";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";

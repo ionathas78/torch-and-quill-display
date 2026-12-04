@@ -22,7 +22,7 @@ export function formatSessionRecap(adventure, actions) {
     }
     return `${index + 1}. ${text}`;
   });
-  return [`${adventure.title} — Session recap`, "", ...timeline].join("\n");
+  return [`${adventure.title} — Session Log`, "", ...timeline].join("\n");
 }
 
 export function bindSessionRecap(ui, getRecap) {
@@ -45,12 +45,12 @@ export function bindSessionRecap(ui, getRecap) {
     const recap = text.value;
     try {
       await navigator.clipboard.writeText(recap);
-      if (dialog.open && text.value === recap) status.textContent = "Recap copied.";
+      if (dialog.open && text.value === recap) status.textContent = "Session log copied.";
     } catch {
       if (!dialog.open || text.value !== recap) return;
       text.focus();
       text.select();
-      status.textContent = "Recap selected. Use your device’s Copy command.";
+      status.textContent = "Session log selected. Use your device’s Copy command.";
     }
   });
 }
