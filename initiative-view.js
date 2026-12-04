@@ -375,8 +375,18 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     total.required = true;
     total.value = row.total ?? "";
     total.setAttribute("aria-label", `Initiative total for ${row.name}`);
-    const set = button("Set total", row);
-    set.type = "submit";
+    const set = button("Set Initiative", row);
+    total.hidden = row.total == null;
+    if (total.hidden) {
+      set.addEventListener("click", event => {
+        event.preventDefault();
+        total.hidden = false;
+        set.type = "submit";
+        total.focus();
+      }, { once: true });
+    } else {
+      set.type = "submit";
+    }
     form.append(total, set);
     form.addEventListener("submit", event => {
       event.preventDefault();
