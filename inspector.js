@@ -101,7 +101,7 @@ export class Inspector {
       const state = connectionStateLabel(exit.state);
       const blocked = exit.denied && isPassableConnectionState(exit.state) ? " · blocked" : "";
       const facing = exit.facing ? ` · ${exit.facing}` : "";
-      item.textContent = `${exit.name} to ${exit.destinationName}${facing} · ${state}${blocked}`;
+      item.textContent = `${exit.kind.replaceAll("-", " ")} to ${exit.destinationName}${facing} · ${state}${blocked}`;
       return item;
     }));
     ui["location-exits"].hidden = !exits.length;

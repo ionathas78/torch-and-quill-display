@@ -13,7 +13,7 @@ import { createGmCommands, groupConnectors } from "./gm-commands.js?v=investigat
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
-import { Inspector } from "./inspector.js?v=semantic-names";
+import { Inspector } from "./inspector.js?v=exit-types";
 
 // Connect the page controls and feature views to the active session.
 const ui = Object.fromEntries(
@@ -234,7 +234,7 @@ function updateInspector() {
     sighted,
     locationActions: !isPlayerView() && Boolean(tile || fog),
     connectorActions: gmCommands.connectorMenu(selectedTile, connector).length > 0,
-    exits,
+    exits: explored ? session.tile(tile.id).exits(exits) : [],
     connectors,
     connector,
     connectorTrap: connector ? session.connectionTrapAt(tile.id, connector.id) : undefined,

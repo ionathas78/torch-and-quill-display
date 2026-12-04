@@ -12,6 +12,23 @@ const url = "https://example.test/adventure.json";
 const adventure = readAdventure(data, url);
 const freshSession = () => new Session(adventure, url, () => null);
 
+test("inspector exits identify stairs without travelers and preserve other connector types and fog", () => {
+  const session = freshSession();
+  assert.deepEqual(session.tile("west-stairs").exits(), []);
+  for (const tile of ["west-stairs", "east-stairs", "cross-hall"]) session.changeExploration(tile, true);
+  assert.deepEqual(session.stairDestinations("west-stairs"), []);
+  const westernExits = session.tile("west-stairs").exits();
+  const cellar = westernExits.find(exit => exit.destination === "cellar-stairs");
+  assert.equal(cellar.kind, "stairway");
+  assert.match(cellar.destinationName, /unexplored area/);
+  assert.equal(westernExits.find(exit => exit.destination === "entry").kind, "passage");
+  assert.equal(session.tile("east-stairs").exits().find(exit => exit.destination === "toll-room").kind, "stairway");
+  const hallExits = session.tile("cross-hall").exits();
+  assert.equal(hallExits.find(exit => exit.destination === "watch-room").kind, "door");
+  assert.equal(hallExits.find(exit => exit.destination === "west-room").kind, "portcullis");
+  assert.equal(session.connectionsAt("west-stairs").find(exit => exit.destination === "cellar-stairs").kind, "passage");
+});
+
 test("a sprung trap teleports every traveler on its tile atomically across floors", () => {
   const session = freshSession();
   const source = "east-stairs";

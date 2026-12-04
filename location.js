@@ -118,23 +118,41 @@ export class Tile extends Location {
     return this.session.connectionsAt(this.id);
   }
 
+  exits(connections = this.connections()) {
+    const stairDirection = this.#stairDirectionFromHere();
+    return connections.map(connection => {
+      if (connection.kind !== "passage" || !stairDirection(connection.destination)) return connection;
+      return { ...connection, kind: "stairway" };
+    });
+  }
+
+  #stairDirectionFromHere() {
+    const { floors, tiles } = this.#adventure;
+    const order = [...floors.keys()];
+    const origin = order.indexOf(tiles.get(this.id).floorId);
+    const stairways = this.session.markers().filter(entity =>
+      entity.type === "stairway" && this.session.positionOf(entity.id) === this.id);
+    return destination => {
+      if (!stairways.length) return undefined;
+      const explicit = stairways.find(stairway => stairway.destination === destination);
+      const level = order.indexOf(tiles.get(destination).floorId);
+      if (!explicit && level === origin) return undefined;
+      return explicit?.direction ?? (level > origin ? "down" : "up");
+    };
+  }
+
   stairDestinations() {
     const source = this.id;
     if (!this.session.isExplored(source) || !this.session.travelersAt(source).length) return [];
     const { floors, neighbors, tiles } = this.#adventure;
-    const order = [...floors.keys()];
-    const origin = order.indexOf(tiles.get(source).floorId);
-    const stairways = this.session.markers().filter(entity =>
-      entity.type === "stairway" && this.session.positionOf(entity.id) === source);
-    if (!stairways.length) return [];
+    const stairDirection = this.#stairDirectionFromHere();
     const connections = this.connections();
     return [...neighbors.get(source)].flatMap(tile => {
+      const direction = stairDirection(tile);
+      if (!direction) return [];
       const floor = floors.get(tiles.get(tile).floorId);
-      const explicit = stairways.find(stairway => stairway.destination === tile);
-      const level = order.indexOf(floor.id);
-      if (!explicit && level === origin) return [];
       const exits = connections.filter(connection => connection.destination === tile && !connection.denied);
-      const route = { tile, direction: explicit?.direction ?? (level > origin ? "down" : "up"), floor: floor.name };
+      const route = { tile, direction, floor: floor.name };
       return exits.length === 1 ? [route] : exits.map(({ id }) => ({ ...route, connector: id }));
     });
   }
