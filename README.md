@@ -6,7 +6,7 @@ A browser-based GM map and session notebook. The engine lives in this repository
 
 From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). Lantern Keep opens automatically. The site can also be served from the root of a GitHub Pages project site.
 
-- Pick a **Dungeon floor** to see its tiles. Use the tabs to switch between Map, Initiative, Dice & Awards, Session Log, and Settings. The Map keeps its floor and selection while you use another tab. Undo, Redo, Restart Adventure, and the reset commands are below it.
+- Pick a **Dungeon floor** to see its tiles. Use the tabs to switch between Map, Initiative, Dice & Awards, Session Log, and Settings. The Map keeps its floor and selection while you use another tab. Use the Left and Right arrow keys, Home, or End from a tab header to switch views. A newly loaded adventure opens on Map. Player view shows Map only. Undo, Redo, Restart Adventure, and the reset commands are below it.
 - Tap or click a shadow to reveal it. Right-click or hold an explored tile to conceal it. A tile starts invisible and appears as an unlabeled shadow when it borders an explored location. Shadows show Fog. The browser-local **Settings** option **Reveal unexplored exit and stair markers through fog of war** is off initially. Turn it on to show navigation badges on shadowed tiles in GM view.
 - Tap or click an explored tile to see its description and illustration. The Inspector lists markers in the tile with their descriptions. Select a marker for its details and session notes. **Adventure GM notes** lists the authored notes for the explored tile and selected marker above **Session GM notes**. Editing or resetting session notes leaves the authored notes intact. **Edit marker** changes a movable marker’s name, type, description, or image for this session and supports Undo and Redo. The **Map entity** picker lists markers on explored tiles, including on other floors.
 - Click a tile to inspect the location, or click a marker to open its notes. Use **Show players** when sharing your screen. Players see the active floor and can inspect explored locations. The view hides GM controls, notes, and markers.
@@ -309,3 +309,11 @@ An optional floor-level `wanderingMonsters` object provides a default integer `c
 | 6–7 | Minor |
 | 8–9 | Moderate |
 | 10 | Serious |
+
+### Workspace state
+
+`Session.tabs()` owns the five live tabs. Each `WorkspaceTab` holds its view state and reads current data from the Session. The page binds each tab to its controls and keeps the panel mounted, preserving form drafts during navigation. The workspace subscribes to committed combat starts to activate Initiative. History replay leaves the active tab alone.
+
+Loading an adventure creates a fresh workspace and detaches the old view subscriptions. Restarting the adventure uses the same Session and keeps workspace drafts. Tab selection and drafts stay outside adventure saves and Undo/Redo. Device settings continue to use the existing browser settings key.
+
+Run the automated suite with `node --test`.

@@ -25,15 +25,19 @@ export function formatSessionRecap(adventure, actions) {
   return [`${adventure.title} — Session Log`, "", ...timeline].join("\n");
 }
 
-export function bindSessionRecap(ui, getRecap) {
+export function bindSessionRecap(ui) {
   const panel = ui["session-recap"];
   const text = ui["recap-text"];
   const status = ui["recap-status"];
 
-  function update() {
-    const recap = getRecap();
-    if (!recap) return;
-    text.value = formatSessionRecap(recap.adventure, recap.actions);
+  let renderedTab;
+
+  function update(tab) {
+    const recap = tab.data;
+    const value = formatSessionRecap(recap.adventure, recap.actions);
+    if (renderedTab === tab && text.value === value) return;
+    renderedTab = tab;
+    text.value = value;
     text.hidden = !text.value;
     ui["recap-empty"].hidden = Boolean(text.value);
     ui["copy-recap"].hidden = !text.value;
@@ -42,16 +46,17 @@ export function bindSessionRecap(ui, getRecap) {
 
   ui["copy-recap"].addEventListener("click", async () => {
     const recap = text.value;
+    const tab = renderedTab;
     try {
       await navigator.clipboard.writeText(recap);
-      if (!panel.hidden && text.value === recap) status.textContent = "Session log copied.";
+      if (!panel.hidden && renderedTab === tab && text.value === recap) status.textContent = "Session log copied.";
     } catch {
-      if (panel.hidden || text.value !== recap) return;
+      if (panel.hidden || renderedTab !== tab || text.value !== recap) return;
       text.focus();
       text.select();
       status.textContent = "Session log selected. Use your device’s Copy command.";
     }
   });
 
-  return { update };
+  return { connect() { renderedTab = undefined; }, update };
 }

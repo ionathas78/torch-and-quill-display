@@ -6,10 +6,12 @@ import { initialInitiative, InitiativeTracker } from "./initiative.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
 import { readSessionSave, serializeSessionSave } from "./session-save.js?v=investigation";
+import { createSessionWorkspace } from "./workspace.js?v=session-tabs";
 
 // Owns live adventure state and the reversible changes produced by GM commands.
 export class Session {
   #adventure;
+  #workspaceTabs;
   #state;
   #changeLog;
   #historyCursor; // Index of the next entry to redo.
@@ -23,7 +25,7 @@ export class Session {
   events = new EventTarget();
   combatEvents = this.events;
 
-  constructor(adventure, manifestURL, readSave) {
+  constructor(adventure, manifestURL, readSave, { settings = {} } = {}) {
     this.#adventure = adventure;
     const { storageKey, state, history } = readSessionSave(adventure, manifestURL, readSave);
     this.storageKey = storageKey;
@@ -37,6 +39,15 @@ export class Session {
         const rollEvents = this.#appendRolls(rolls);
         return this.#recordChange({ type: "initiative" }, [this.#change("initiative", next)], [], [...rollEvents, ...events]);
       });
+
+    this.#workspaceTabs = createSessionWorkspace(this, adventure, settings);
+    this.events.addEventListener("combatBegin", () => {
+      if (this.#workspaceTabs.active.id !== "initiative") this.#workspaceTabs.activate("initiative", { focus: true });
+    });
+  }
+
+  tabs() {
+    return this.#workspaceTabs;
   }
 
   // Listeners see committed state. Undo and Redo requested during delivery wait for the whole batch.

@@ -299,6 +299,8 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
 
   const bloodiedIcon = () => conditionIcon({ name: "Bloodied", remaining: null, icon: "▼" });
 
+  let renderedRules;
+
   function update() {
     const tracker = getTracker();
     if (panel.hidden || !tracker) return;
@@ -314,10 +316,11 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       new Option(`${actor.name} (${["monster", "party"].includes(actor.type) ? actor.type : actor.type.toUpperCase()})`, actor.id)));
     picker.value = view.choices.some(actor => actor.id === selected) ? selected : "";
     ui["initiative-add"].disabled = view.choices.length === 0;
-    ui["initiative-dice"].value = view.dice;
-    ui["initiative-order"].value = view.order;
-    ui["initiative-cadence"].value = view.cadence;
-    ui["initiative-method"].value = view.method;
+    const rules = { dice: view.dice, order: view.order, cadence: view.cadence, method: view.method };
+    for (const [key, value] of Object.entries(rules)) {
+      if (renderedRules?.[key] !== value) ui[`initiative-${key}`].value = value;
+    }
+    renderedRules = rules;
     ui["initiative-party-mode"].checked = view.mode === "party";
     ui["initiative-create-location"].textContent = tile ? `Add to ${tile.name}` : "Select an explored location.";
     ui["initiative-create-submit"].disabled = !tile;
@@ -451,6 +454,34 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     if (pickerDialog.open) pickerDialog.close();
     ui["initiative-feedback"].textContent = "";
     lastView = undefined;
+  }
+
+  function connect(session, signal) {
+    close();
+    renderedRules = undefined;
+    clearAnnouncements();
+    for (const form of panel.querySelectorAll("form")) form.reset();
+    const on = (type, listener) => session.events.addEventListener(type, listener, { signal });
+    on("combatBegin", () => clearAnnouncements());
+    on("combatEnd", () => clearAnnouncements());
+    on("turnBegin", () => renderConditionsNotice("initiative-round-reminders", [], true));
+    for (const type of ["turnEnd", "turnSuspended"]) {
+      on(type, () => renderConditionsNotice("initiative-turn-summary"));
+    }
+    on("conditionRoundBegin", ({ detail }) =>
+      renderConditionsNotice("initiative-round-reminders", detail.groups, true));
+    on("conditionTurnEnd", ({ detail }) =>
+      renderConditionsNotice("initiative-turn-summary", detail.groups));
+    on("battlefieldConditionDue", ({ detail: { condition } }) =>
+      announce(condition.due || `${condition.name} countdown finished.`));
+    for (const type of ["conditionWarning", "conditionExpired"]) {
+      on(type, ({ detail: { condition } }) => {
+        const actor = session.combatActor(condition.actorId);
+        if (!actor) return;
+        const message = type === "conditionExpired" ? "expired" : condition.timing === "round" ? "has one round left" : "has one turn left";
+        announce(`${actor.record.name} · ${condition.name} ${message}.${condition.note ? ` ${condition.note}` : ""}`);
+      });
+    }
   }
 
   ui["initiative-party-mode"].addEventListener("change", event => {
@@ -606,8 +637,5 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
       : template ? `${name} applied and saved to My saved conditions.` : `${name} applied.`;
   });
   actorDialog.addEventListener("close", () => { inspectedActor = undefined; });
-  return { update, openPicker, close, announce, clearAnnouncements,
-    showRoundReminders: groups => renderConditionsNotice("initiative-round-reminders", groups, true),
-    showTurnSummary: groups => renderConditionsNotice("initiative-turn-summary", groups)
-  };
+  return { connect, update, openPicker, close, clearAnnouncements };
 }

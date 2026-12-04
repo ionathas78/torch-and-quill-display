@@ -261,3 +261,37 @@ test("history skips an entire group move when a revised adventure removes one tr
   assert.equal(restored.redo(), true);
   assert.deepEqual(restored.lastHistoryStep, { applied: false, skipped: 1 });
 });
+
+test("workspace activation follows live combat and stays outside session saves and history", () => {
+  const session = new Session(adventure, manifestURL, emptyStorage);
+  const tabs = session.tabs();
+  assert.equal(session.tabs(), tabs);
+  assert.deepEqual([...tabs].map(tab => tab.id), ["map", "initiative", "dice", "log", "settings"]);
+  assert.equal(tabs.active.id, "map");
+  const before = session.serialize();
+  const dice = tabs.get("dice");
+  dice.state.code = "2d6+3";
+  assert.equal(tabs.activate("dice"), true);
+  assert.equal(tabs.activate("unknown"), false);
+  assert.equal(session.serialize(), before);
+  assert.equal(session.canUndo, false);
+
+  assert.equal(session.actor("party").startCombat(), true);
+  assert.equal(tabs.active.id, "initiative");
+  assert.equal(tabs.active.data, session.initiative);
+  tabs.activate("dice");
+  assert.equal(tabs.active.state.code, "2d6+3");
+  assert.equal(session.undo(), true);
+  assert.equal(session.redo(), true);
+  assert.equal(tabs.active.id, "dice");
+
+  tabs.setPlayerView(true);
+  assert.equal(tabs.active.id, "map");
+  assert.equal(tabs.active.data.markersByTile.size, 0);
+  assert.equal(tabs.activate("initiative"), false);
+
+  const reloaded = new Session(adventure, manifestURL, () => session.serialize());
+  assert.equal(reloaded.tabs().active.id, "map");
+  assert.equal(reloaded.tabs().get("dice").state.code, "");
+  assert.deepEqual(reloaded.initiative.view, session.initiative.view);
+});

@@ -6,7 +6,7 @@
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=workspace-tabs">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=semantic-names","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=command-flow","./actor.js":"./actor.js?v=investigation","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=workspace-tabs"></script>
+<script type="module" src="./engine.js?v=session-tabs"></script>
 </head>
 <body>
 <header class="masthead">
@@ -21,13 +21,13 @@
   <div class="title-row"><h1 id="title">Loading adventure…</h1><p id="status" role="status"></p></div>
   <div id="adventure-workbench" hidden>
     <div id="workspace-tabs" class="tools workspace-tabs" role="tablist" aria-label="Adventure views" data-gm-only>
-      <button id="open-map" role="tab" type="button" aria-controls="workspace" aria-selected="true">Map</button>
-      <button id="open-initiative" role="tab" type="button" aria-controls="initiative-panel" aria-selected="false" tabindex="-1">Initiative</button>
-      <button id="open-rolls" role="tab" type="button" aria-controls="dice-panel" aria-selected="false" tabindex="-1">Dice &amp; Awards</button>
-      <button id="open-recap" role="tab" type="button" aria-controls="session-recap" aria-selected="false" tabindex="-1">Session Log</button>
-      <button id="open-settings" role="tab" type="button" aria-controls="settings" aria-selected="false" tabindex="-1">Settings</button>
+      <button id="open-map" data-workspace-tab="map" role="tab" type="button" aria-controls="workspace" aria-selected="true">Map</button>
+      <button id="open-initiative" data-workspace-tab="initiative" role="tab" type="button" aria-controls="initiative-panel" aria-selected="false" tabindex="-1">Initiative</button>
+      <button id="open-rolls" data-workspace-tab="dice" role="tab" type="button" aria-controls="dice-panel" aria-selected="false" tabindex="-1">Dice &amp; Awards</button>
+      <button id="open-recap" data-workspace-tab="log" role="tab" type="button" aria-controls="session-recap" aria-selected="false" tabindex="-1">Session Log</button>
+      <button id="open-settings" data-workspace-tab="settings" role="tab" type="button" aria-controls="settings" aria-selected="false" tabindex="-1">Settings</button>
     </div>
-    <div id="workspace" class="workspace" role="tabpanel" aria-labelledby="open-map">
+    <div id="workspace" class="workspace" role="tabpanel" aria-labelledby="open-map" tabindex="0">
       <section class="table" aria-label="Adventure map">
         <div class="map-controls" data-gm-only>
           <label for="floor">Dungeon floor</label>
