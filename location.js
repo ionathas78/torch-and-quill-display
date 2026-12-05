@@ -166,7 +166,10 @@ export class Tile extends Location {
       if (tile === this.id) return route;
       for (const exit of this.session.connectionsAt(tile)) {
         const next = exit.destination;
-        if (exit.denied || visited.has(next) || tiles.get(next).floorId !== floorId) continue;
+        if (exit.denied || visited.has(next)) continue;
+        const nextFloor = tiles.get(next).floorId;
+        if (nextFloor !== tiles.get(tile).floorId &&
+            (nextFloor !== floorId || !this.session.tile(tile).#stairDirectionFromHere()(next))) continue;
         visited.add(next);
         queue.push({ tile: next, route: [...route, { source: tile, exit }] });
       }
@@ -177,12 +180,16 @@ export class Tile extends Location {
   explorationParties() {
     const { tiles } = this.#adventure;
     const floorId = tiles.get(this.id).floorId;
-    return this.session.markers().flatMap(({ id, name, type, fixed }) => {
-      if (type !== "party" || fixed) return [];
-      const source = this.session.positionOf(id);
-      if (tiles.get(source)?.floorId !== floorId) return [];
-      return [{ id, name, source, distance: this.#explorationRouteFrom(source)?.length ?? Infinity }];
-    }).sort((a, b) => a.distance - b.distance);
+    const parties = this.session.markers().filter(({ type, fixed }) => type === "party" && !fixed)
+      .map(({ id, name }) => ({ id, name, source: this.session.positionOf(id) }));
+    const rank = candidates => candidates.map(party => ({
+      ...party, distance: this.#explorationRouteFrom(party.source)?.length ?? Infinity
+    })).sort((a, b) => a.distance - b.distance);
+    const local = rank(parties.filter(({ source }) => tiles.get(source)?.floorId === floorId));
+    if (Number.isFinite(local[0]?.distance)) return local;
+    const arriving = rank(parties.filter(({ source }) => tiles.get(source)?.floorId !== floorId))
+      .filter(({ distance }) => Number.isFinite(distance));
+    return arriving.length ? arriving : local;
   }
 
   exploreWith(party) {
@@ -220,7 +227,9 @@ export class Tile extends Location {
       const { id, name, type } = actors[0].record;
       Object.assign(action, { type: "move-marker", marker: id, category: type, name });
     } else if (mode === "passage" || mode === "explore") {
-      action.type = "travel-connection";
+      const tiles = this.#adventure.tiles;
+      action.type = mode === "explore" && tiles.get(from).floorId !== tiles.get(this.id).floorId ?
+        "traverse-stairs" : "travel-connection";
       if (connectorId) action.connector = connectorId;
     } else if (mode === "stairs") {
       action.type = "traverse-stairs";
@@ -250,7 +259,7 @@ export class Tile extends Location {
       if (mode === "explore") {
         const source = location.id;
         const route = this.#explorationRouteFrom(source);
-        if (!route || this.#adventure.tiles.get(source).floorId !== this.#adventure.tiles.get(this.id).floorId) {
+        if (!route) {
           return { ok: false, reason: "The party has no open route to this location." };
         }
         for (const step of route) {

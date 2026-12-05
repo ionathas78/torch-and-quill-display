@@ -174,6 +174,10 @@ export function createGmCommands(getContext, view) {
 
     const travelerCount = session.travelersAt(tileId).length;
     for (const connector of connectors) {
+      if (view.inspectConnector) commands.push({
+        label: `Inspect ${connector.name} to ${connector.exits.map(exit => exit.destinationName).join(", ")}`,
+        run: () => view.inspectConnector(tileId, connector.id)
+      });
       commands.push(...connectorActions(session, adventure, tileId, connector, travelerCount));
     }
     commands.push({ label: "Check for wandering monsters", run: () => view.openWanderingCheck(tileId) });

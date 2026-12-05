@@ -2,18 +2,18 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=monster-awards";
+import { Session } from "./session.js?v=party-sight";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=set-initiative";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
-import { createGmCommands, groupConnectors } from "./gm-commands.js?v=investigation";
+import { createGmCommands, groupConnectors } from "./gm-commands.js?v=party-sight";
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
-import { Inspector } from "./inspector.js?v=monster-awards";
+import { Inspector } from "./inspector.js?v=party-sight";
 
 // Connect the page controls and feature views to the active session.
 const ui = Object.fromEntries(
@@ -64,7 +64,7 @@ const markerEditor = new MarkerEditor(
   ui["marker-editor"], saveMarker, type => adventure.markerImages.get(type)?.image, markerEventOptions
 );
 const gmCommands = createGmCommands(() => ({ session, adventure, playerView: isPlayerView() }), {
-  bashDoor, changeExploration, exitDungeon, finishSessionCommand, inspectMarker, moveHere, openCharacterRoller,
+  bashDoor, changeExploration, exitDungeon, finishSessionCommand, inspectMarker, inspectConnector, moveHere, openCharacterRoller,
   openRewardEvent, openTeleport, openTrap, openInvestigation, linkedCutscene, playLinkedCutscene, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
   setMoving, showArrival, startCombat, useStairs,
   cancelMoveFor(id) {
@@ -228,7 +228,10 @@ function updateInspector() {
   const entity = visibleEntities.find(marker => marker.id === selectedMarkerId);
   const showTileMarkers = explored && !isPlayerView();
   const exits = explored ? session.connectionsAt(tile.id) : [];
-  const connectors = isPlayerView() ? [] : groupConnectors(exits);
+  const travelers = explored && session.travelersAt(tile.id).length;
+  const connectors = isPlayerView() ? [] : groupConnectors(exits).filter(group =>
+    group.id === selectedConnectorId || (travelers && (group.exits.some(exit => exit.denied) ||
+      session.connectionTrapAt(tile.id, group.id)?.trapState === "armed")));
   const connector = connectors.find(group => group.id === selectedConnectorId);
   const fog = visibility === "shadow";
   const commands = gmCommands.markerInspector(entity);
@@ -265,6 +268,15 @@ function updateConnectorTrap(details, message) {
 
 ui["location-actions"].addEventListener("click", () => showTileActions(mapState().selectedTile));
 ui["connector-actions"].addEventListener("click", () => showTileActions(mapState().selectedTile, undefined, mapState().selectedConnectorId));
+
+function inspectConnector(tile, id) {
+  if (isPlayerView()) return;
+  if (mapState().selectedTile !== tile) selectLocation(tile, undefined);
+  mapState().selectedConnectorId = id;
+  mapState().selectedMarkerId = undefined;
+  updateInspector();
+  ui.connector.focus();
+}
 
 function setMoving(id) {
   if (id && session.marker(id)?.fixed) return;
@@ -647,8 +659,10 @@ function completeRewardEvent(entity, { keepSelection = false } = {}) {
         }
       } }]
     });
-  } else {
+  } else if (entity.type !== "cutscene" || rewardText(entity)) {
     eventDialog.showEvent(entity.name, { text: rewardText(entity) || "No loot or XP awarded." });
+  } else {
+    eventDialog.close();
   }
 }
 

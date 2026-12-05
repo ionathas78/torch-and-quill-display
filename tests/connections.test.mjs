@@ -152,12 +152,27 @@ test("half doors, portcullises, and gates give sight while closed or locked with
   }
 });
 
+test("peeking through a connector follows the current party position and undo", () => {
+  const data = fixture();
+  data.secrets = [];
+  data.connections[0].kind = "portcullis";
+  const session = makeSession(data);
+  session.changeExploration("passage", true);
+  assert.equal(session.tile("vault").visibility, "sighted");
+  assert.ok(session.moveMarker("party", "passage"));
+  assert.notEqual(session.tile("vault").visibility, "sighted");
+  assert.equal(session.connectionsAt("hall")[0].destinationName, "an unexplored area");
+  assert.equal(session.undo(), true);
+  assert.equal(session.tile("vault").visibility, "sighted");
+});
+
 test("sight does not disclose an undiscovered secret connection or extend past the viewed tile", () => {
   const data = fixture();
   data.connections.push({ between: ["vault", "secret"], kind: "gate", state: "closed" });
   data.connections.push({ between: ["secret", "passage"], kind: "half-door", state: "closed" });
   const session = makeSession(data);
   session.changeExploration("vault", true);
+  session.moveMarker("party", "vault");
   assert.equal(session.sightedTiles().has("secret"), false);
   assert.equal(session.discoverSecret("panel", "vault"), true);
   assert.equal(session.sightedTiles().has("secret"), true);

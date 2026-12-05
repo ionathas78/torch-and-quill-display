@@ -166,13 +166,13 @@ export class Session {
 
   connectionsAt(tile) {
     if (!this.isExplored(tile)) return [];
-    return [...connectionsFrom(this.#adventure, this.#state, tile)].map(({ connection, destination }, index) => {
+    return [...connectionsFrom(this.#adventure, this.#state, tile)].map(({ connection, destination }) => {
       const { id } = connection;
       const state = connectionState(this.#state, connection);
       const conditionOpen = connectionConditionOpen(this.#adventure, this.#state, tile, destination);
       const visibility = this.tile(destination).visibility;
       const destinationName = visibility === "explored" || visibility === "sighted"
-        ? this.tilePresentation(destination).name : `an unexplored area (exit ${index + 1})`;
+        ? this.tilePresentation(destination).name : "an unexplored area";
       return {
         id, destination, destinationName, kind: connection.kind, name: connection.label,
         facing: connection.facingFrom(tile), destinationFacing: connection.facingFrom(destination),
@@ -245,7 +245,9 @@ export class Session {
   }
 
   sightedTiles() {
-    return sightedTiles(this.#adventure, this.#state);
+    const partyLocations = new Set(this.markers().filter(marker => marker.type === "party")
+      .map(marker => this.positionOf(marker.id)));
+    return sightedTiles(this.#adventure, this.#state, partyLocations);
   }
 
   shadowTiles() {
@@ -907,7 +909,8 @@ export class Session {
 
   #applyChanges(changes, direction) {
     this.#state = this.#projectChanges(changes, direction);
-    if (changes.some(({ field }) => ["revealed", "flags", "secretEntrances", "connectionStates"].includes(field))) {
+    if (changes.some(({ field }) => ["revealed", "flags", "secretEntrances", "connectionStates", "positions", "addedMarkers",
+      "removedMarkers", "departed", "markerEdits"].includes(field))) {
       this.#syncTileVisibility();
     }
   }

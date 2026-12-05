@@ -53,10 +53,11 @@ export function* connectionsFrom(adventure, state, source) {
   }
 }
 
-export function sightedTiles(adventure, state) {
+export function sightedTiles(adventure, state, partyLocations) {
   const explored = new Set(state.revealed);
   const sighted = new Set();
-  for (const source of explored) {
+  for (const source of partyLocations) {
+    if (!explored.has(source)) continue;
     for (const { connection, destination } of connectionsFrom(adventure, state, source)) {
       if (explored.has(destination) || adventure.tiles.get(source).floorId !== adventure.tiles.get(destination).floorId) continue;
       if (connection.seeThrough && connectionConditionOpen(adventure, state, source, destination)) sighted.add(destination);

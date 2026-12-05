@@ -207,6 +207,7 @@ export class Inspector {
     ui.notes.disabled = !entity;
     ui.entity.value = entity?.id ?? "";
     ui.description.textContent = characterDescription(entity);
+    ui.description.hidden = !ui.description.textContent;
     ui.notes.value = note;
     showInspectorImage(ui.portrait, portrait.image, portrait.imageAlt);
   }

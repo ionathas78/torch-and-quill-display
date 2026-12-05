@@ -94,7 +94,7 @@
       "name": "The Fellowship",
       "type": "party",
       "tile": "entry",
-      "description": "The party waits in the passage below the keep.",
+      "description": "",
       "image": "./keep-exterior.webp",
       "imageAlt": "A stone path leads to the lantern-lit entrance of the keep."
     },

@@ -55,6 +55,21 @@ test("exploration keeps party order for equal routes and cannot cross a closed d
   assert.equal(session.isExplored(room.id), false);
 });
 
+test("a party follows a known stairway when exploration starts on the next floor", () => {
+  const session = freshSession();
+  const landing = session.tile("cellar-stairs");
+  assert.deepEqual(landing.explorationParties(), []);
+  session.tile("west-stairs").reveal();
+  assert.deepEqual(landing.explorationParties().map(({ id, distance }) => [id, distance]), [["party", 2]]);
+  assert.ok(landing.exploreWith(session.actor("party")).ok);
+  assert.equal(session.positionOf("party"), landing.id);
+  assert.equal(session.isExplored(landing.id), true);
+  assert.equal(session.explorationActions().at(-1).type, "traverse-stairs");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("party"), "entry");
+  assert.equal(session.isExplored(landing.id), false);
+});
+
 test("inspector exits identify stairs without travelers and preserve other connector types and fog", () => {
   const session = freshSession();
   assert.deepEqual(session.tile("west-stairs").exits(), []);
