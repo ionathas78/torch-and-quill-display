@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
 <link rel="stylesheet" href="./style.css?v=monster-awards">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=party-sight","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=party-sight"></script>
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=explore-options","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
+<script type="module" src="./engine.js?v=explore-options"></script>
 </head>
 <body>
 <header class="masthead">
@@ -325,11 +325,16 @@
   <dialog id="explore-party-dialog" aria-labelledby="explore-party-title">
     <form method="dialog">
       <h2 id="explore-party-title">Which party explores?</h2>
-      <label for="explore-party">Party</label>
-      <select id="explore-party" required autofocus></select>
+      <p id="explore-party-warning" hidden></p>
+      <div id="explore-party-choice">
+        <label for="explore-party">Party</label>
+        <select id="explore-party" required autofocus></select>
+      </div>
       <div class="tools">
-        <button value="explore">Explore</button>
-        <button value="cancel" formnovalidate>Cancel</button>
+        <button id="explore-party-confirm" value="explore">Explore</button>
+        <button id="explore-party-reveal" value="reveal" formnovalidate hidden>Reveal without moving</button>
+        <button id="explore-party-move" value="move" hidden>Move party here</button>
+        <button id="explore-party-cancel" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>
   </dialog>

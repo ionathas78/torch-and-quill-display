@@ -58,7 +58,7 @@ test("exploration keeps party order for equal routes and cannot cross a closed d
 test("a party follows a known stairway when exploration starts on the next floor", () => {
   const session = freshSession();
   const landing = session.tile("cellar-stairs");
-  assert.deepEqual(landing.explorationParties(), []);
+  assert.equal(landing.explorationParties()[0].distance, Infinity);
   session.tile("west-stairs").reveal();
   assert.deepEqual(landing.explorationParties().map(({ id, distance }) => [id, distance]), [["party", 2]]);
   assert.ok(landing.exploreWith(session.actor("party")).ok);
@@ -68,6 +68,22 @@ test("a party follows a known stairway when exploration starts on the next floor
   assert.equal(session.undo(), true);
   assert.equal(session.positionOf("party"), "entry");
   assert.equal(session.isExplored(landing.id), false);
+});
+
+test("the GM can reposition a party to an unreachable room and undo the reveal and move together", () => {
+  const session = freshSession();
+  const party = session.actor("party");
+  const landing = session.tile("cellar-stairs");
+  assert.equal(party.addMember({ id: "scout", type: "pc", name: "Scout", description: "", image: null }), true);
+  assert.deepEqual(landing.explorationParties().map(({ id, distance }) => [id, distance]), [["party", Infinity]]);
+  assert.equal(landing.exploreWith(party).ok, false);
+  assert.ok(landing.exploreWith(party, { reposition: true }).ok);
+  assert.equal(session.positionOf("scout"), "cellar-stairs");
+  assert.equal(session.isExplored("cellar-stairs"), true);
+  assert.equal(session.explorationActions().at(-1).type, "move-marker");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("scout"), "entry");
+  assert.equal(session.isExplored("cellar-stairs"), false);
 });
 
 test("inspector exits identify stairs without travelers and preserve other connector types and fog", () => {

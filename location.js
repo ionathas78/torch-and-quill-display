@@ -187,15 +187,16 @@ export class Tile extends Location {
     })).sort((a, b) => a.distance - b.distance);
     const local = rank(parties.filter(({ source }) => tiles.get(source)?.floorId === floorId));
     if (Number.isFinite(local[0]?.distance)) return local;
-    const arriving = rank(parties.filter(({ source }) => tiles.get(source)?.floorId !== floorId))
-      .filter(({ distance }) => Number.isFinite(distance));
-    return arriving.length ? arriving : local;
+    const remote = rank(parties.filter(({ source }) => tiles.get(source)?.floorId !== floorId));
+    const arriving = remote.filter(({ distance }) => Number.isFinite(distance));
+    return arriving.length ? arriving : [...local, ...remote];
   }
 
-  exploreWith(party) {
-    if (party?.record?.type !== "party" || this.session.isExplored(this.id)) return undefined;
+  exploreWith(party, { reposition = false } = {}) {
+    const record = party?.record;
+    if (record?.type !== "party" || record.fixed || this.session.isExplored(this.id)) return undefined;
     if (party.location === this) return this.reveal() ? { ok: true, events: [] } : undefined;
-    return this.move([party], "explore");
+    return this.move([party], reposition ? "reposition" : "explore");
   }
 
   allowsTeleport() {
@@ -223,7 +224,7 @@ export class Tile extends Location {
     const party = actors.map(actor => actor.record).find(({ type }) => type === "party");
     const action = { from, to: this.id, name: party?.name };
     if (origins.length > 1) action.origins = origins;
-    if (mode === "walk") {
+    if (mode === "walk" || mode === "reposition") {
       const { id, name, type } = actors[0].record;
       Object.assign(action, { type: "move-marker", marker: id, category: type, name });
     } else if (mode === "passage" || mode === "explore") {
@@ -244,7 +245,7 @@ export class Tile extends Location {
   planTravel(actors, mode, connectorId) {
     const invalid = { ok: false, reason: "Choose a different destination with eligible travelers at the source." };
     const explored = this.session.isExplored(this.id);
-    if (!["walk", "stairs", "teleport", "passage", "explore"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
+    if (!["walk", "stairs", "teleport", "passage", "explore", "reposition"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
         (["stairs", "teleport"].includes(mode) && !this.allowsTeleport())) return invalid;
 
     const travelersById = new Map(actors.map(actor => [actor.id, actor]));

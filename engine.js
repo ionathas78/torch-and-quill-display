@@ -322,43 +322,57 @@ function changeExploration(id, reveal) {
   }
 
   const parties = tile.explorationParties();
-  if (!Number.isFinite(parties[0]?.distance)) {
-    if (tile.reveal()) finishSessionCommand(parties.length ? "Tile revealed. No party has an open route." : undefined);
-    selectLocation(id, undefined);
-  } else if (parties.length === 1) {
+  const blocked = !Number.isFinite(parties[0]?.distance);
+  if (!blocked && parties.length === 1) {
     exploreWithParty(id, parties[0].id);
-  } else {
-    const dialog = ui["explore-party-dialog"];
-    if (dialog.open) return;
-    ui["explore-party"].replaceChildren(...parties.map(({ id, name, source, distance }) => {
-      const reachable = Number.isFinite(distance);
-      const origin = session.isExplored(source) ? adventure.tiles.get(source).name : "unexplored location";
-      const option = new Option(`${name} · ${origin}${reachable ? "" : " (no open route)"}`, id);
-      option.disabled = !reachable;
-      return option;
-    }));
-    ui["explore-party"].value = parties[0].id;
-    pendingExploration = { id, session };
-    dialog.returnValue = "";
-    dialog.showModal();
+    return;
   }
+
+  const dialog = ui["explore-party-dialog"];
+  if (dialog.open) return;
+  ui["explore-party-title"].textContent = blocked ? "No open route" : "Which party explores?";
+  ui["explore-party-warning"].hidden = !blocked;
+  ui["explore-party-warning"].textContent = parties.length ? "No party has an open route to this room." :
+    "There is no party to move to this room.";
+  ui["explore-party-choice"].hidden = parties.length === 0;
+  ui["explore-party"].replaceChildren(...parties.map(({ id, name, source, distance }) => {
+    const reachable = Number.isFinite(distance);
+    const origin = session.isExplored(source) ? adventure.tiles.get(source).name : "unexplored location";
+    const option = new Option(`${name} · ${origin}${!blocked && !reachable ? " (no open route)" : ""}`, id);
+    option.disabled = !blocked && !reachable;
+    return option;
+  }));
+  ui["explore-party-reveal"].hidden = !blocked;
+  ui["explore-party-move"].hidden = !blocked;
+  ui["explore-party-move"].disabled = parties.length === 0;
+  ui["explore-party-confirm"].hidden = blocked;
+  ui["explore-party-confirm"].disabled = blocked;
+  pendingExploration = { id, session };
+  dialog.returnValue = "";
+  dialog.showModal();
+  if (blocked) ui["explore-party-cancel"].focus();
 }
 
-function exploreWithParty(id, partyId) {
-  const travel = session.tile(id)?.exploreWith(session.actor(partyId));
+function exploreWithParty(id, partyId, reposition = false) {
+  const travel = session.tile(id)?.exploreWith(session.actor(partyId), { reposition });
   if (!travel?.ok) {
     ui.status.textContent = travel?.reason ?? "This party cannot explore that location.";
     return;
   }
   if (!showArrival(travel.events)) selectLocation(id, partyId);
-  finishSessionCommand("Party explored a location");
+  finishSessionCommand(reposition ? "Party moved and room revealed" : "Party explored a location");
 }
 
 ui["explore-party-dialog"].addEventListener("close", event => {
   const pending = pendingExploration;
   pendingExploration = undefined;
-  if (event.currentTarget.returnValue === "explore" && pending && pending.session === session && !isPlayerView()) {
-    exploreWithParty(pending.id, ui["explore-party"].value);
+  if (!pending || pending.session !== session || isPlayerView()) return;
+  const choice = event.currentTarget.returnValue;
+  if (choice === "reveal") {
+    if (session.tile(pending.id).reveal()) finishSessionCommand("Room revealed without moving the party");
+    selectLocation(pending.id, undefined);
+  } else if (choice === "explore" || choice === "move") {
+    exploreWithParty(pending.id, ui["explore-party"].value, choice === "move");
   }
 });
 
