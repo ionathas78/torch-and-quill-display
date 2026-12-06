@@ -20,7 +20,9 @@ export function createGmCommands(getContext, view) {
       const scene = view.linkedCutscene(entity);
       if (scene) commands.push({ label: `Play ${scene.name}`, run: () => view.playLinkedCutscene(entity.id) });
     }
-    return commands;
+    return ["party", "pc"].includes(entity.type) ? commands : commands.map(command => ({
+      ...command, run: command.readOnly ? command.run : () => view.interactWithMarker(entity.id, command.run)
+    }));
   }
 
   function actionsForMarker(session, entity) {
@@ -73,7 +75,7 @@ export function createGmCommands(getContext, view) {
         ];
       }
       if (state === "sprung" && entity.effect) {
-        return [{ label: "Show Effect", run: () => view.showTrapEffect(entity) }];
+        return [{ label: "Show Effect", readOnly: true, run: () => view.showTrapEffect(entity) }];
       }
     }
     return [];
@@ -84,7 +86,9 @@ export function createGmCommands(getContext, view) {
     if (playerView || !entity || !session?.isExplored(session.positionOf(entity.id))) return [];
     const commands = markerActions(session, entity);
     if (combatantTypes.has(entity.type)) {
-      commands.unshift({ label: "Start combat with actor", run: () => view.startCombat(session.actor(entity.id)) });
+      const start = () => view.startCombat(session.actor(entity.id));
+      commands.unshift({ label: "Start combat with actor", run: entity.type === "party" || entity.type === "pc" ?
+        start : () => view.interactWithMarker(entity.id, start) });
     }
     return commands;
   }

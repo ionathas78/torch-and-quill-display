@@ -2,14 +2,14 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=party-sight";
+import { Session } from "./session.js?v=active-traveler";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=set-initiative";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
-import { createGmCommands, groupConnectors } from "./gm-commands.js?v=command-groups";
+import { createGmCommands, groupConnectors } from "./gm-commands.js?v=active-traveler";
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
@@ -65,7 +65,7 @@ const markerEditor = new MarkerEditor(
 );
 const gmCommands = createGmCommands(() => ({ session, adventure, playerView: isPlayerView() }), {
   bashDoor, changeExploration, exitDungeon, finishSessionCommand, inspectMarker, inspectConnector, moveHere, openCharacterRoller,
-  openRewardEvent, openTeleport, openTrap, openInvestigation, linkedCutscene, playLinkedCutscene, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
+  interactWithMarker, openRewardEvent, openTeleport, openTrap, openInvestigation, linkedCutscene, playLinkedCutscene, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
   setMoving, showArrival, startCombat, useStairs,
   cancelMoveFor(id) {
     if (mapState().movingMarkerId === id) setMoving(undefined);
@@ -217,6 +217,11 @@ function showEntryTrapAlert(traps) {
 }
 
 function updateInspector() {
+  const choices = session.travelerChoices();
+  ui["active-traveler"].replaceChildren(...(choices.length ? choices.map(({ id, name }) => new Option(name, id)) :
+    [new Option("No travelers", "")]));
+  ui["active-traveler"].value = session.activeTravelerId ?? "";
+  ui["active-traveler"].disabled = choices.length === 0;
   const { selectedTile, selectedMarkerId, selectedConnectorId } = mapState();
   const visibility = session.tile(selectedTile)?.visibility;
   const explored = visibility === "explored";
@@ -329,13 +334,17 @@ function changeExploration(id, reveal) {
     return;
   }
 
+  openApproachDialog(id, parties, { blocked });
+}
+
+function openApproachDialog(id, parties, { blocked, interaction } = {}) {
   const dialog = ui["explore-party-dialog"];
   if (dialog.open) return;
   ui["explore-party-title"].textContent = blocked ? "No open route" : "Which party explores?";
+  ui["explore-party-choice"].hidden = Boolean(interaction) || parties.length === 0;
   ui["explore-party-warning"].hidden = !blocked;
-  ui["explore-party-warning"].textContent = parties.length ? "No party has an open route to this room." :
-    "There is no party to move to this room.";
-  ui["explore-party-choice"].hidden = parties.length === 0;
+  ui["explore-party-warning"].textContent = interaction?.warning ?? (parties.length ?
+    "No party has an open route to this room." : "There is no party to move to this room.");
   ui["explore-party"].replaceChildren(...parties.map(({ id, name, source, distance }) => {
     const reachable = Number.isFinite(distance);
     const origin = session.isExplored(source) ? adventure.tiles.get(source).name : "unexplored location";
@@ -343,12 +352,14 @@ function changeExploration(id, reveal) {
     option.disabled = !blocked && !reachable;
     return option;
   }));
+  ui["explore-party-reveal"].textContent = interaction ? "Interact without moving" : "Reveal without moving";
+  ui["explore-party-move"].textContent = interaction ? "Move traveler here" : "Move party here";
   ui["explore-party-reveal"].hidden = !blocked;
   ui["explore-party-move"].hidden = !blocked;
   ui["explore-party-move"].disabled = parties.length === 0;
   ui["explore-party-confirm"].hidden = blocked;
   ui["explore-party-confirm"].disabled = blocked;
-  pendingExploration = { id, session };
+  pendingExploration = { id, session, interaction };
   dialog.returnValue = "";
   dialog.showModal();
   if (blocked) ui["explore-party-cancel"].focus();
@@ -364,12 +375,47 @@ function exploreWithParty(id, partyId, reposition = false) {
   finishSessionCommand(reposition ? "Party moved and room revealed" : "Party explored a location");
 }
 
+function moveForInteraction(id, markerId, traveler, reposition = false) {
+  const travel = session.tile(id).approachWith(traveler, { reposition });
+  if (!travel?.ok) return false;
+  if (showArrival(travel.events)) {
+    selectLocation(id, markerId);
+    finishSessionCommand("Traveler moved to the interaction");
+  }
+  return true;
+}
+
+function interactWithMarker(markerId, run) {
+  const id = session.positionOf(markerId);
+  if (isPlayerView() || !session.marker(markerId) || !session.isExplored(id)) return;
+  const traveler = session.activeTraveler();
+  if (moveForInteraction(id, markerId, traveler)) {
+    run();
+    return;
+  }
+  openApproachDialog(id, traveler ? [{ ...traveler.record, source: traveler.location?.id, distance: Infinity }] : [], {
+    blocked: true,
+    interaction: { markerId, run, travelerId: traveler?.id, warning: traveler ?
+      `${traveler.record.name} has no open route to this location.` : "Choose how to interact without an active traveler." }
+  });
+}
+
 ui["explore-party-dialog"].addEventListener("close", event => {
   const pending = pendingExploration;
   pendingExploration = undefined;
   if (!pending || pending.session !== session || isPlayerView()) return;
   const choice = event.currentTarget.returnValue;
-  if (choice === "reveal") {
+  if (pending.interaction) {
+    const { markerId, run, travelerId } = pending.interaction;
+    if (!session.marker(markerId) || session.positionOf(markerId) !== pending.id) return;
+    if (choice === "move") {
+      if (!moveForInteraction(pending.id, markerId, session.actor(travelerId), true)) {
+        ui.status.textContent = "This traveler could not be moved.";
+        return;
+      }
+      run();
+    } else if (choice === "reveal") run();
+  } else if (choice === "reveal") {
     if (session.tile(pending.id).reveal()) finishSessionCommand("Room revealed without moving the party");
     selectLocation(pending.id, undefined);
   } else if (choice === "explore" || choice === "move") {
@@ -892,6 +938,9 @@ ui.loader.addEventListener("submit", event => {
   loadAdventure(ui.source.value.trim(), true);
 });
 ui["cancel-move"].addEventListener("click", () => setMoving(undefined));
+ui["active-traveler"].addEventListener("change", event => {
+  if (!isPlayerView() && session.selectActiveTraveler(event.target.value)) saveSession("Active traveler saved");
+});
 ui.floor.addEventListener("change", () => {
   selectFloor(ui.floor.value);
   selectLocation(adventure.floors.get(mapState().activeFloor).ingress, undefined);

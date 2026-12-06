@@ -21,6 +21,7 @@ export function readSessionSave(adventure, manifestURL, readSave) {
   const history = restoreHistory(adventure, saved?.changeLog);
   if (saved) {
     state.openingSeen = saved.openingSeen !== false;
+    if (validId(saved.activeTravelerId)) state.activeTravelerId = saved.activeTravelerId;
     if (validInitiative(saved.initiative)) state.initiative = saved.initiative;
     if (Array.isArray(saved.rolls)) state.rolls = saved.rolls.filter(roll =>
       roll && typeof roll.label === "string" && typeof roll.result === "string" && typeof roll.time === "string");

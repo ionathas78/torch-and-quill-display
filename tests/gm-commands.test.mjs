@@ -14,7 +14,7 @@ test("marker actions are shared across the Inspector and tile menu, with fog and
   const session = new Session(adventure, url, () => null);
   const context = { session, adventure, playerView: false };
   const opened = [];
-  const commands = createGmCommands(() => context, { openTrap: (...args) => opened.push(args) });
+  const commands = createGmCommands(() => context, { openTrap: (...args) => opened.push(args), interactWithMarker: (id, run) => run() });
   const trap = session.marker("stair-trap");
   assert.deepEqual(commands.markerInspector(trap), []);
   assert.ok(session.tile("east-stairs").reveal());

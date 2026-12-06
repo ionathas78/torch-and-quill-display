@@ -102,6 +102,26 @@ test("Lantern Keep's vault starts behind a locked door", () => {
   assert.equal(session.positionOf("vault-silver-purse"), "vault");
 });
 
+test("the selected traveler persists and an attached PC approaches with their party", () => {
+  const session = freshSession();
+  const party = session.actor("party");
+  assert.equal(session.activeTravelerId, "party");
+  assert.equal(party.addMember({ id: "scout", type: "pc", name: "Scout", description: "", image: null }), true);
+  assert.equal(session.selectActiveTraveler("scout"), true);
+  session.tile("west-stairs").reveal();
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.activeTravelerId, "scout");
+  assert.equal(restored.activeTraveler().id, "party");
+  assert.equal(restored.tile("west-stairs").approachWith(restored.activeTraveler()).ok, true);
+  assert.equal(restored.positionOf("scout"), "west-stairs");
+  assert.equal(restored.positionOf("party"), "west-stairs");
+  assert.equal(restored.actor("party").detachMember("scout"), true);
+  assert.equal(restored.activeTraveler().id, "scout");
+  assert.equal(restored.tile("entry").approachWith(restored.activeTraveler()).ok, true);
+  assert.equal(restored.positionOf("scout"), "entry");
+  assert.equal(restored.positionOf("party"), "west-stairs");
+});
+
 test("inspector exits identify stairs without travelers and preserve other connector types and fog", () => {
   const session = freshSession();
   assert.deepEqual(session.tile("west-stairs").exits(), []);

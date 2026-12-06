@@ -5,7 +5,7 @@ import { connectionConditionOpen, connectionsFrom, connectionState, discoveredRo
 import { initialInitiative, InitiativeTracker } from "./initiative.js";
 import { Tile } from "./location.js";
 import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
-import { readSessionSave, serializeSessionSave } from "./session-save.js?v=investigation";
+import { readSessionSave, serializeSessionSave } from "./session-save.js?v=active-traveler";
 import { alternativeRuling, makeDiceCheck } from "./dice-checks.js?v=dice-checks";
 import { createSessionWorkspace } from "./workspace.js?v=dice-checks";
 
@@ -564,6 +564,31 @@ export class Session {
 
   #openingEvent() {
     return { type: "adventureOpening", adventureId: this.#adventure.id };
+  }
+
+  travelerChoices() {
+    const travelers = this.markers().filter(({ type, fixed }) => !fixed && (type === "party" || type === "pc"));
+    const parties = travelers.filter(({ type }) => type === "party");
+    return [
+      ...parties.flatMap(party => [party, ...this.rosterFor(party.id).filter(pc => !pc.fixed)]),
+      ...travelers.filter(({ type }) => type === "pc")
+    ];
+  }
+
+  get activeTravelerId() {
+    const travelers = this.travelerChoices();
+    return travelers.find(({ id }) => id === this.#state.activeTravelerId)?.id ?? travelers[0]?.id;
+  }
+
+  selectActiveTraveler(id) {
+    if (!this.travelerChoices().some(traveler => traveler.id === id)) return false;
+    this.#state.activeTravelerId = id;
+    return true;
+  }
+
+  activeTraveler() {
+    const id = this.activeTravelerId;
+    return this.actor(this.#state.partyMembership[id] ?? id);
   }
 
   travelersAt(tile) {

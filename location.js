@@ -199,6 +199,12 @@ export class Tile extends Location {
     return this.move([party], reposition ? "reposition" : "explore");
   }
 
+  approachWith(traveler, { reposition = false } = {}) {
+    if (!traveler?.travelsWithParty || traveler.record?.fixed || !this.session.isExplored(this.id)) return undefined;
+    if (traveler.location === this) return { ok: true, events: [] };
+    return this.move([traveler], reposition ? "reposition" : "explore");
+  }
+
   allowsTeleport() {
     return !this.#adventure.secretTiles.has(this.id) ||
       this.session.isExplored(this.id) || this.session.shadowTiles().has(this.id) || this.session.sightedTiles().has(this.id);
@@ -222,7 +228,7 @@ export class Tile extends Location {
     const origins = travel.events.filter(({ type }) => type === "leave").map(event => event.locationId);
     const from = origins[0];
     const party = actors.map(actor => actor.record).find(({ type }) => type === "party");
-    const action = { from, to: this.id, name: party?.name };
+    const action = { from, to: this.id, name: party?.name ?? (mode === "explore" ? actors[0].record.name : undefined) };
     if (origins.length > 1) action.origins = origins;
     if (mode === "walk" || mode === "reposition") {
       const { id, name, type } = actors[0].record;
