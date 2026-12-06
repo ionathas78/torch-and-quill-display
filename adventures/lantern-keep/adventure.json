@@ -66,6 +66,12 @@
   ],
   "connections": [
     {
+      "between": ["vault-hall", "vault"],
+      "kind": "door",
+      "name": "Iron-bound Vault Door",
+      "state": "locked"
+    },
+    {
       "between": ["cross-hall", "watch-room"],
       "facings": {"cross-hall": "north", "watch-room": "south"},
       "kind": "door",

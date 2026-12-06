@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=monster-awards">
+<link rel="stylesheet" href="./style.css?v=inspector-cleanup">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=explore-options","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=explore-options"></script>
+<script type="module" src="./engine.js?v=inspector-cleanup"></script>
 </head>
 <body>
 <header class="masthead">
@@ -93,6 +93,10 @@
             </form>
           </div>
         </section>
+        <section id="tile-traps" data-gm-only aria-labelledby="tile-traps-title" hidden>
+          <h4 id="tile-traps-title">Trap present</h4>
+          <ul id="tile-trap-list"></ul>
+        </section>
         <section data-gm-only class="field-notes" aria-label="GM field notes">
           <label for="entity">Map entity</label>
           <select id="entity"></select>
@@ -102,20 +106,14 @@
           <section id="character-stats" aria-label="Character stats" hidden>
             <fieldset>
               <legend>Hit Points</legend>
-              <form data-character-action>
+              <div class="character-stat-field">
                 <label for="character-max-hp">Maximum HP</label>
-                <div class="load-controls">
-                  <input id="character-max-hp" type="number" min="1" step="1" required>
-                  <button type="submit" value="setMaxHitPoints">Set max HP</button>
-                </div>
-              </form>
-              <form data-character-action>
+                <input id="character-max-hp" type="number" data-stat-change="setMaxHitPoints" min="1" step="1" required>
+              </div>
+              <div class="character-stat-field">
                 <label for="character-current-hp">Current HP</label>
-                <div class="load-controls">
-                  <input id="character-current-hp" type="number" min="0" step="1" required>
-                  <button id="character-set-hp" type="submit" value="setHitPoints">Set HP</button>
-                </div>
-              </form>
+                <input id="character-current-hp" type="number" data-stat-change="setHitPoints" min="0" step="1" required>
+              </div>
               <form class="hp-adjustment" data-character-action data-adjustment>
                 <label for="character-hp-amount">HP adjustment</label>
                 <div class="load-controls">
@@ -131,13 +129,10 @@
             </div>
             <fieldset id="character-experience">
               <legend>Experience Points</legend>
-              <form data-character-action>
+              <div class="character-stat-field">
                 <label for="character-current-xp">Current XP</label>
-                <div class="load-controls">
-                  <input id="character-current-xp" type="number" min="0" step="1" required>
-                  <button type="submit" value="setExperiencePoints">Set XP</button>
-                </div>
-              </form>
+                <input id="character-current-xp" type="number" data-stat-change="setExperiencePoints" min="0" step="1" required>
+              </div>
               <form data-character-action data-adjustment>
                 <label for="character-xp-amount">XP amount</label>
                 <input id="character-xp-amount" type="number" min="1" step="1" required>
@@ -147,13 +142,10 @@
                 </div>
               </form>
             </fieldset>
-            <form data-character-action>
+            <div class="character-stat-field">
               <label for="character-initiative-bonus">Total initiative bonus</label>
-              <div class="load-controls">
-                <input id="character-initiative-bonus" type="number" step="1" required>
-                <button type="submit" value="setInitiativeBonus">Set bonus</button>
-              </div>
-            </form>
+              <input id="character-initiative-bonus" type="number" data-stat-change="setInitiativeBonus" step="1" required>
+            </div>
             <p id="character-stat-feedback" role="status"></p>
           </section>
           <dl id="trap-details" hidden>
@@ -165,10 +157,6 @@
           <section id="adventure-notes" aria-labelledby="adventure-notes-title" hidden>
             <h4 id="adventure-notes-title">Adventure GM notes</h4>
             <div id="adventure-note-entries"></div>
-          </section>
-          <section id="tile-traps" aria-labelledby="tile-traps-title" hidden>
-            <h4 id="tile-traps-title">Trap present</h4>
-            <ul id="tile-trap-list"></ul>
           </section>
           <label for="notes">Session GM notes</label>
           <textarea id="notes" rows="6" placeholder="Write a note for this entity"></textarea>

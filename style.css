@@ -328,7 +328,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #character-stats { margin-block: .75rem; }
 #character-stats fieldset { min-width: 0; margin: 0 0 .65rem; border: 1px solid var(--line); border-radius: .35rem; }
 #character-stats legend { color: var(--gold); }
-#character-stats form + form, #character-stats .tools { margin-top: .5rem; }
+#character-stats .character-stat-field + *, #character-stats .tools { margin-top: .5rem; }
 #character-stats .load-controls button { flex-shrink: 0; }
 .hp-adjustment { border-top: 1px solid var(--line); padding-top: .5rem; }
 #monster-xp-award-row { margin-bottom: .65rem; }

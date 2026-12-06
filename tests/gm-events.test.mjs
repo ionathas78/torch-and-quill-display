@@ -86,6 +86,22 @@ test("the GM can reposition a party to an unreachable room and undo the reveal a
   assert.equal(session.isExplored("cellar-stairs"), false);
 });
 
+test("Lantern Keep's vault starts behind a locked door", () => {
+  const session = freshSession();
+  session.tile("vault-hall").reveal();
+  assert.ok(session.moveMarker("party", "vault-hall"));
+  const vault = session.tile("vault");
+  const door = session.connectionsAt("vault-hall").find(exit => exit.destination === "vault");
+  assert.equal(door.state, "locked");
+  assert.equal(vault.visibility, "hidden");
+  assert.equal(vault.exploreWith(session.actor("party")).ok, false);
+  assert.equal(session.changeConnection("vault-hall", door.id, "closed"), true);
+  assert.equal(session.changeConnection("vault-hall", door.id, "open"), true);
+  assert.equal(vault.exploreWith(session.actor("party")).ok, true);
+  assert.equal(vault.visibility, "explored");
+  assert.equal(session.positionOf("vault-silver-purse"), "vault");
+});
+
 test("inspector exits identify stairs without travelers and preserve other connector types and fog", () => {
   const session = freshSession();
   assert.deepEqual(session.tile("west-stairs").exits(), []);

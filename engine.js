@@ -13,7 +13,7 @@ import { createGmCommands, groupConnectors } from "./gm-commands.js?v=party-sigh
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
-import { Inspector } from "./inspector.js?v=party-sight";
+import { Inspector, isLocationMarker } from "./inspector.js?v=inspector-cleanup";
 
 // Connect the page controls and feature views to the active session.
 const ui = Object.fromEntries(
@@ -114,7 +114,7 @@ const inspector = new Inspector(ui.inspector, {
     if (action === "setExperienceAward") {
       finishSessionCommand("XP award saved");
     } else {
-      updateInspector();
+      inspector.refreshCharacterStats(actor.record, actor.stats);
       finishSessionCommand("Character stats saved");
     }
     return true;
@@ -225,7 +225,8 @@ function updateInspector() {
   const entities = session.markers();
   const visibleEntities = isPlayerView() ? [] : entities.filter(marker =>
     session.tile(session.positionOf(marker.id))?.visibility === "explored");
-  const entity = visibleEntities.find(marker => marker.id === selectedMarkerId);
+  const inspectable = visibleEntities.filter(marker => !isLocationMarker(marker));
+  const entity = inspectable.find(marker => marker.id === selectedMarkerId);
   const showTileMarkers = explored && !isPlayerView();
   const exits = explored ? session.connectionsAt(tile.id) : [];
   const travelers = explored && session.travelersAt(tile.id).length;
@@ -247,7 +248,7 @@ function updateInspector() {
     connector,
     connectorTrap: connector ? session.connectionTrapAt(tile.id, connector.id) : undefined,
     entity,
-    entities: visibleEntities,
+    entities: inspectable,
     occupants: showTileMarkers ? entities.filter(entity =>
       entity.type !== "trap" && session.positionOf(entity.id) === tile.id
     ) : [],

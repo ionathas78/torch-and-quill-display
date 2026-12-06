@@ -2,6 +2,11 @@ import { characterDescription } from "./actor.js";
 import { connectionStateLabel, isPassableConnectionState } from "./connection.js";
 import { isEgressMarker, marker, trapFields, trapStates } from "./adventure.js";
 
+export function isLocationMarker(entity) {
+  return entity.type === "room" || isEgressMarker(entity.type) ||
+    (entity.fixed && ["flag", "pin", "sticker"].includes(entity.type));
+}
+
 function updateImageVisibility(image) {
   image.hidden = !image.complete || image.naturalWidth === 0;
 }
@@ -55,6 +60,16 @@ export class Inspector {
         if (changed && form.hasAttribute("data-adjustment")) input.value = "";
       });
     }
+    for (const input of ui["character-stats"].querySelectorAll("[data-stat-change]")) {
+      input.addEventListener("change", () => {
+        if (input.reportValidity() && Number.isSafeInteger(input.valueAsNumber)) {
+          onCharacterAction(input.dataset.statChange, input.valueAsNumber);
+        }
+      });
+      input.addEventListener("keydown", event => {
+        if (event.key === "Enter" && input.reportValidity()) input.blur();
+      });
+    }
     const award = ui["monster-xp-award"];
     award.addEventListener("change", () => {
       if (award.reportValidity()) onCharacterAction("setExperienceAward", award.value === "" ? undefined : award.valueAsNumber);
@@ -82,7 +97,7 @@ export class Inspector {
     this.#renderTrapDetails(entity);
     this.#renderOccupants(occupants);
     this.#renderMarker(entity, entities, note, portrait);
-    this.#renderCharacterStats(entity, characterStats);
+    this.refreshCharacterStats(entity, characterStats);
   }
 
   #renderLocation(tile, fog, sighted, occupants) {
@@ -142,12 +157,8 @@ export class Inspector {
     ui["tile-markers"].hidden = occupants.length === 0;
     for (const entity of occupants) {
       const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = entity.name;
-      button.addEventListener("click", () => this.#onInspect(entity.id));
-      item.append(button);
-      if (entity.description) {
+      item.textContent = entity.name;
+      if (isLocationMarker(entity) && entity.description) {
         const description = document.createElement("p");
         description.textContent = characterDescription(entity);
         item.append(description);
@@ -212,7 +223,7 @@ export class Inspector {
     showInspectorImage(ui.portrait, portrait.image, portrait.imageAlt);
   }
 
-  #renderCharacterStats(entity, stats) {
+  refreshCharacterStats(entity, stats) {
     const id = entity?.id;
     const ui = this.#ui;
     ui["character-stats"].hidden = !stats;
@@ -227,7 +238,7 @@ export class Inspector {
     ui["character-max-hp"].value = stats.maxHitPoints ?? "";
     ui["character-current-hp"].value = stats.hitPoints ?? "";
     ui["character-current-hp"].max = stats.maxHitPoints ?? "";
-    for (const id of ["character-current-hp", "character-set-hp", "character-hp-amount", "character-damage", "character-heal"]) {
+    for (const id of ["character-current-hp", "character-hp-amount", "character-damage", "character-heal"]) {
       ui[id].disabled = !hasHP;
     }
     const monster = entity.type === "monster";
