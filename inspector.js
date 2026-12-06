@@ -157,11 +157,19 @@ export class Inspector {
     ui["tile-markers"].hidden = occupants.length === 0;
     for (const entity of occupants) {
       const item = document.createElement("li");
-      item.textContent = entity.name;
-      if (isLocationMarker(entity) && entity.description) {
-        const description = document.createElement("p");
-        description.textContent = characterDescription(entity);
-        item.append(description);
+      if (isLocationMarker(entity)) {
+        item.textContent = entity.name;
+        if (entity.description) {
+          const description = document.createElement("p");
+          description.textContent = characterDescription(entity);
+          item.append(description);
+        }
+      } else {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = entity.name;
+        button.addEventListener("click", () => this.#onInspect(entity.id));
+        item.append(button);
       }
       list.append(item);
     }

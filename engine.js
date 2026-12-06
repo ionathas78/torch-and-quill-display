@@ -13,7 +13,7 @@ import { createGmCommands, groupConnectors } from "./gm-commands.js?v=party-sigh
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
-import { Inspector, isLocationMarker } from "./inspector.js?v=inspector-cleanup";
+import { Inspector, isLocationMarker } from "./inspector.js?v=entity-buttons";
 
 // Connect the page controls and feature views to the active session.
 const ui = Object.fromEntries(
