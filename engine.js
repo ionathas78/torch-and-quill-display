@@ -737,6 +737,7 @@ function showTileActions(id, clickedMarkerId, connectorId) {
     const categories = ["Location", "Travel", "Doors and passages", "Encounters", "Entities here", "Move here"];
     ui["action-buttons"].replaceChildren(...categories.filter(category => groups.has(category)).map(category => {
       const section = document.createElement("details");
+      section.setAttribute("name", "location-command-groups");
       const heading = document.createElement("summary");
       heading.textContent = category;
       const actions = document.createElement("div");
