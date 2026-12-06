@@ -155,42 +155,44 @@ export function createGmCommands(getContext, view) {
 
     const title = location.visibility === "shadow" ? "Fog" : adventure.tiles.get(tileId).name;
     const commands = [
-      { label: "Add marker", run: () => view.openMarkerEditor(tileId) },
-      { label: explored ? "Conceal tile" : "Reveal tile", run: () => view.changeExploration(tileId, !explored) }
+      { category: "Location", label: "Add marker", run: () => view.openMarkerEditor(tileId) },
+      { category: "Location", label: explored ? "Conceal tile" : "Reveal tile", run: () => view.changeExploration(tileId, !explored) }
     ];
     // Fog and sighted tiles offer only marker placement and reveal.
     if (!explored) return { title, commands };
 
-    commands.push({ label: "Start combat here", run: () => view.startCombat(location) });
-    if (session.canExit(tileId)) commands.push({ label: "Exit", run: () => view.exitDungeon(tileId) });
+    commands.push({ category: "Encounters", label: "Start combat here", run: () => view.startCombat(location) });
+    if (session.canExit(tileId)) commands.push({ category: "Travel", label: "Exit", run: () => view.exitDungeon(tileId) });
 
     const stairs = session.stairDestinations(tileId);
     for (const route of stairs) {
       const direction = route.direction === "up" ? "Up" : "Down";
       const destination = stairs.length > 1 ? ` · ${route.floor} · ${adventure.tiles.get(route.tile).name}` : "";
       const via = route.connector ? ` · ${route.connector}` : "";
-      commands.push({ label: `Go ${direction} Stairs${destination}${via}`, run: () => view.useStairs(tileId, route.tile, route.connector) });
+      commands.push({ category: "Travel", label: `Go ${direction} Stairs${destination}${via}`, run: () => view.useStairs(tileId, route.tile, route.connector) });
     }
 
     const travelerCount = session.travelersAt(tileId).length;
     for (const connector of connectors) {
       if (view.inspectConnector) commands.push({
+        category: "Doors and passages",
         label: `Inspect ${connector.name} to ${connector.exits.map(exit => exit.destinationName).join(", ")}`,
         run: () => view.inspectConnector(tileId, connector.id)
       });
-      commands.push(...connectorActions(session, adventure, tileId, connector, travelerCount));
+      commands.push(...connectorActions(session, adventure, tileId, connector, travelerCount)
+        .map(command => ({ ...command, category: "Doors and passages" })));
     }
-    commands.push({ label: "Check for wandering monsters", run: () => view.openWanderingCheck(tileId) });
+    commands.push({ category: "Encounters", label: "Check for wandering monsters", run: () => view.openWanderingCheck(tileId) });
     const markers = session.markers();
     for (const entity of markers) {
       if (!entity.fixed && session.positionOf(entity.id) !== tileId) {
-        commands.push({ label: `Move ${entity.name} here`, run: () => view.moveHere(entity.id, tileId) });
+        commands.push({ category: "Move here", label: `Move ${entity.name} here`, run: () => view.moveHere(entity.id, tileId) });
       }
     }
-    if (travelerCount) commands.push({ label: "Teleport party and PCs", run: () => view.openTeleport(tileId) });
+    if (travelerCount) commands.push({ category: "Travel", label: "Teleport party and PCs", run: () => view.openTeleport(tileId) });
 
     for (const { flag, label } of location.featureActions()) {
-      commands.push({ label, run() {
+      commands.push({ category: "Location", label, run() {
         if (location.activateFeature(flag)) view.finishSessionCommand(`${label} · Saved on this device`);
         view.selectLocation(tileId, undefined);
       } });
@@ -198,14 +200,14 @@ export function createGmCommands(getContext, view) {
     for (const connector of session.discoverableConnectionsAt(tileId)) {
       const { secret } = connector;
       const kind = secret.path.length === 2 ? connector.kind : "passage";
-      commands.push({ label: `Reveal secret ${kind} · ${secret.name}`, run() {
+      commands.push({ category: "Doors and passages", label: `Reveal secret ${kind} · ${secret.name}`, run() {
         if (session.discoverConnection(tileId, connector.id)) view.finishSessionCommand(`Secret ${kind} revealed`);
         view.selectLocation(tileId, undefined);
       } });
     }
     for (const entity of markers) {
       if (session.positionOf(entity.id) !== tileId || (clickedMarkerId && clickedMarkerId !== entity.id)) continue;
-      commands.push(...markerMenu(session, tileId, entity));
+      commands.push(...markerMenu(session, tileId, entity).map(command => ({ ...command, category: "Entities here" })));
     }
     return { title, commands };
   }

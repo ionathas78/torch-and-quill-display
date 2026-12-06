@@ -20,7 +20,9 @@ test("marker actions are shared across the Inspector and tile menu, with fog and
   assert.ok(session.tile("east-stairs").reveal());
   assert.deepEqual(labels(commands.markerInspector(trap)), ["Disarm", "Trigger Trap"]);
   const menu = commands.tileMenu("east-stairs", { clickedMarkerId: trap.id });
-  assert.ok(labels(menu.commands).includes(`Inspect ${trap.name}`));
+  assert.equal(menu.commands.find(({ label }) => label === `Inspect ${trap.name}`)?.category, "Entities here");
+  assert.equal(menu.commands.find(({ label }) => label === "Conceal tile")?.category, "Location");
+  assert.equal(menu.commands.find(({ label }) => label === "Start combat here")?.category, "Encounters");
 
   commands.markerInspector(trap).find(({ label }) => label === "Trigger Trap").run();
   menu.commands.find(({ label }) => label === `Trigger Trap · ${trap.name}`).run();

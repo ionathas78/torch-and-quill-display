@@ -120,6 +120,9 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 #tile-actions::backdrop, #marker-editor::backdrop, #wandering-dialog::backdrop, #character-roller::backdrop { background: #1118; }
 #action-buttons { display: grid; gap: .5rem; margin-bottom: .75rem; }
 #action-buttons button { text-align: left; }
+#action-buttons details { border: 1px solid var(--line); border-radius: .35rem; }
+#action-buttons summary { cursor: pointer; padding: .55rem .65rem; }
+.command-group { display: grid; gap: .5rem; padding: 0 .65rem .65rem; }
 
 .marker.pc { background: #375176; color: #e9f2ff; }
 .marker.npc { background: #4f426c; color: #f6eeff; }

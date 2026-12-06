@@ -9,7 +9,7 @@ import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=set-initiative";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
-import { createGmCommands, groupConnectors } from "./gm-commands.js?v=party-sight";
+import { createGmCommands, groupConnectors } from "./gm-commands.js?v=command-groups";
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
@@ -722,10 +722,30 @@ function showTileActions(id, clickedMarkerId, connectorId) {
   const menu = gmCommands.tileMenu(id, { clickedMarkerId, connectorId });
   if (!menu) return;
   ui["action-title"].textContent = menu.title;
-  ui["action-buttons"].replaceChildren(...menu.commands.map(({ label, run }) => actionButton(label, () => {
+  const commandButton = ({ label, run }) => actionButton(label, () => {
     dialog.close();
     run();
-  })));
+  });
+  const groups = new Map();
+  for (const command of menu.commands) {
+    if (!groups.has(command.category)) groups.set(command.category, []);
+    groups.get(command.category).push(command);
+  }
+  if (groups.size === 1) {
+    ui["action-buttons"].replaceChildren(...menu.commands.map(commandButton));
+  } else {
+    const categories = ["Location", "Travel", "Doors and passages", "Encounters", "Entities here", "Move here"];
+    ui["action-buttons"].replaceChildren(...categories.filter(category => groups.has(category)).map(category => {
+      const section = document.createElement("details");
+      const heading = document.createElement("summary");
+      heading.textContent = category;
+      const actions = document.createElement("div");
+      actions.className = "command-group";
+      actions.append(...groups.get(category).map(commandButton));
+      section.append(heading, actions);
+      return section;
+    }));
+  }
   dialog.showModal();
 }
 
