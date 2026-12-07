@@ -1,0 +1,531 @@
+{
+  "version": 2,
+  "id": "blackglass",
+  "title": "Blackglass Applied Systems",
+  "opening": {
+    "title": "The Extraction",
+    "slides": [
+      {
+        "text": "Your Johnson hired you to bring Dr. Vale out of Blackglass Applied Systems. The trial is still running when you reach reception."
+      }
+    ]
+  },
+  "closing": {
+    "title": "Outside Blackglass",
+    "slides": [
+      {
+        "text": "Rain falls past the lights of Blackglass. Who made it out with you?"
+      }
+    ]
+  },
+  "flags": {
+    "trial_paused": false
+  },
+  "floors": [
+    {
+      "id": "level-0",
+      "name": "Level 0 · Admin & Security",
+      "ingress": "lobby",
+      "size": [
+        19,
+        9
+      ],
+      "tiles": [
+        {
+          "id": "lobby",
+          "name": "Reception",
+          "kind": "room",
+          "bounds": [
+            0,
+            0,
+            6,
+            4
+          ],
+          "description": "Rain streaks the glass doors. A wall display welcomes visitors to Blackglass Applied Systems."
+        },
+        {
+          "id": "security",
+          "name": "Security Office",
+          "kind": "room",
+          "bounds": [
+            7,
+            0,
+            5,
+            4
+          ],
+          "description": "The shift supervisor has a visitor roster and orders for tonight's trial."
+        },
+        {
+          "id": "director",
+          "name": "Director’s Office",
+          "kind": "room",
+          "bounds": [
+            13,
+            0,
+            6,
+            4
+          ],
+          "description": "Two cups sit untouched beside a briefing packet marked Executive Review."
+        },
+        {
+          "id": "admin-hall",
+          "name": "Admin Corridor",
+          "kind": "corridor",
+          "bounds": [
+            0,
+            4,
+            19,
+            1
+          ],
+          "description": "Frosted glass separates the administrative offices from reception."
+        },
+        {
+          "id": "admin",
+          "name": "Admin Desks",
+          "kind": "room",
+          "bounds": [
+            0,
+            5,
+            6,
+            4
+          ],
+          "description": "A row of desks handles visitors, invoices, and shift schedules. One visitor badge is still waiting to be collected."
+        },
+        {
+          "id": "dock",
+          "name": "Loading Vestibule",
+          "kind": "room",
+          "bounds": [
+            7,
+            5,
+            5,
+            4
+          ],
+          "description": "A freight lift sits beside the roller door to the loading yard."
+        },
+        {
+          "id": "stairs-0",
+          "name": "Staff Stair · L0",
+          "kind": "corridor",
+          "bounds": [
+            16,
+            5,
+            3,
+            4
+          ],
+          "description": "The staff stair descends to Engineering.",
+          "links": [
+            "stairs-1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sublevel-1",
+      "name": "Sublevel 1 · Engineering & Design",
+      "ingress": "stairs-1",
+      "size": [
+        19,
+        9
+      ],
+      "tiles": [
+        {
+          "id": "design",
+          "name": "Systems Design",
+          "kind": "room",
+          "bounds": [
+            0,
+            0,
+            6,
+            2
+          ],
+          "description": "Cubicles and terminals fill the bay. One desk has a scale ruler, a mug full of pencils, and a stack of annotated blueprints."
+        },
+        {
+          "id": "controls",
+          "name": "Controls & Simulation",
+          "kind": "room",
+          "bounds": [
+            7,
+            0,
+            5,
+            2
+          ],
+          "description": "An engineer wearing electrode pads studies a simulation replay. Cold coffee sits beside a sheet of hand calculations."
+        },
+        {
+          "id": "verification",
+          "name": "Verification & Test",
+          "kind": "room",
+          "bounds": [
+            13,
+            0,
+            6,
+            2
+          ],
+          "description": "Terminals face a kanban board. The live trial card is in Cleared. Its emergency-stop check is still in Blocked."
+        },
+        {
+          "id": "engineering-hall",
+          "name": "Engineering Corridor",
+          "kind": "corridor",
+          "bounds": [
+            0,
+            2,
+            19,
+            1
+          ],
+          "description": "The main aisle runs between the three teams’ bays and their shared offices."
+        },
+        {
+          "id": "design-lead",
+          "name": "Design Lead’s Office",
+          "kind": "room",
+          "bounds": [
+            0,
+            3,
+            3,
+            2
+          ],
+          "description": "Two visitor chairs face a desk covered in revision requests."
+        },
+        {
+          "id": "conference",
+          "name": "Conference Room",
+          "kind": "room",
+          "bounds": [
+            4,
+            3,
+            3,
+            2
+          ],
+          "description": "A half-erased whiteboard still reads: WHO OWNS THE STOP DECISION?"
+        },
+        {
+          "id": "verification-lead",
+          "name": "Verification Lead’s Office",
+          "kind": "room",
+          "bounds": [
+            8,
+            3,
+            3,
+            2
+          ],
+          "description": "A signed trial report sits under a coffee cup."
+        },
+        {
+          "id": "print",
+          "name": "Print Alcove",
+          "kind": "room",
+          "bounds": [
+            12,
+            3,
+            3,
+            2
+          ],
+          "description": "A wide-format plotter is halfway through a set of drawings."
+        },
+        {
+          "id": "supplies",
+          "name": "Supply Closet",
+          "kind": "room",
+          "bounds": [
+            16,
+            3,
+            3,
+            2
+          ],
+          "description": "Plotter rolls, toner, binders, and boxes of drafting pencils fill the shelves."
+        },
+        {
+          "id": "service-hall",
+          "name": "Service Corridor",
+          "kind": "corridor",
+          "bounds": [
+            0,
+            5,
+            19,
+            1
+          ],
+          "description": "The hum of cooling fans carries past the break room toward the staff stair."
+        },
+        {
+          "id": "break",
+          "name": "Break Room",
+          "kind": "room",
+          "bounds": [
+            0,
+            6,
+            3,
+            3
+          ],
+          "description": "Three mugs wait beside the microwave. A fourth holds a forgotten spoon."
+        },
+        {
+          "id": "freight",
+          "name": "Freight Lift Landing",
+          "kind": "room",
+          "bounds": [
+            4,
+            6,
+            3,
+            3
+          ],
+          "description": "A delivery pallet stands beside the freight lift doors."
+        },
+        {
+          "id": "servers",
+          "name": "Server Room",
+          "kind": "room",
+          "bounds": [
+            8,
+            6,
+            3,
+            3
+          ],
+          "description": "Racks run simulations and store the design archive and trial records."
+        },
+        {
+          "id": "maintenance",
+          "name": "Maintenance Closet",
+          "kind": "room",
+          "bounds": [
+            12,
+            6,
+            3,
+            3
+          ],
+          "description": "A utility sink and cleaning cart share the closet with a clipboard of maintenance requests."
+        },
+        {
+          "id": "stairs-1",
+          "name": "Staff Stair · S1",
+          "kind": "corridor",
+          "bounds": [
+            16,
+            6,
+            3,
+            3
+          ],
+          "description": "One flight leads to Administration. Another continues down to Research.",
+          "links": [
+            "stairs-2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sublevel-2",
+      "name": "Sublevel 2 · Labs & Active Research",
+      "ingress": "stairs-2",
+      "size": [
+        19,
+        9
+      ],
+      "tiles": [
+        {
+          "id": "medical",
+          "name": "Medical Bay",
+          "kind": "room",
+          "bounds": [
+            0,
+            0,
+            5,
+            4
+          ],
+          "description": "Two recovery beds face a whiteboard of shift assignments."
+        },
+        {
+          "id": "observation",
+          "name": "Observation Room",
+          "kind": "room",
+          "bounds": [
+            6,
+            0,
+            6,
+            4
+          ],
+          "description": "A row of consoles faces the live-test suite’s observation glass.",
+          "flagActions": [
+            {
+              "flag": "trial_paused",
+              "label": "Pause Trial",
+              "activeLabel": "Resume Trial"
+            }
+          ]
+        },
+        {
+          "id": "lab",
+          "name": "Live-Test Suite",
+          "kind": "room",
+          "bounds": [
+            12,
+            0,
+            7,
+            4
+          ],
+          "description": "An experimental interface stands beneath a ring of sensors. The prototype’s lights are still on.",
+          "variants": [
+            {
+              "flag": "trial_paused",
+              "description": "The prototype’s lights have gone dark. The room is quiet enough to hear the person in the test chair breathe."
+            }
+          ]
+        },
+        {
+          "id": "lab-hall",
+          "name": "Research Corridor",
+          "kind": "corridor",
+          "bounds": [
+            0,
+            4,
+            19,
+            1
+          ],
+          "description": "Equipment carts sit under the wall signs for Observation and Medical."
+        },
+        {
+          "id": "prep",
+          "name": "Prep Lab",
+          "kind": "room",
+          "bounds": [
+            0,
+            5,
+            5,
+            4
+          ],
+          "description": "Labeled trays hold the interface fittings for the next scheduled run."
+        },
+        {
+          "id": "equipment",
+          "name": "Equipment Room",
+          "kind": "room",
+          "bounds": [
+            6,
+            5,
+            5,
+            4
+          ],
+          "description": "Local controllers and instrument racks serve the active test suite."
+        },
+        {
+          "id": "stairs-2",
+          "name": "Staff Stair · S2",
+          "kind": "corridor",
+          "bounds": [
+            16,
+            5,
+            3,
+            4
+          ],
+          "description": "The staff stair goes back up to Engineering."
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "between": [
+        "service-hall",
+        "servers"
+      ],
+      "kind": "door",
+      "name": "Server Room Door",
+      "state": "locked"
+    },
+    {
+      "between": [
+        "observation",
+        "lab"
+      ],
+      "kind": "half-door",
+      "name": "Observation Window",
+      "state": "locked"
+    },
+    {
+      "between": [
+        "lab-hall",
+        "lab"
+      ],
+      "kind": "door",
+      "name": "Test Suite Door",
+      "state": "closed"
+    }
+  ],
+  "entities": [
+    {
+      "id": "runners",
+      "name": "The Runners",
+      "type": "party",
+      "tile": "lobby",
+      "description": "A crew hired to extract Dr. Vale."
+    },
+    {
+      "id": "receptionist",
+      "name": "Mara Ives",
+      "type": "npc",
+      "tile": "lobby",
+      "description": "The receptionist remembers everyone she checks in."
+    },
+    {
+      "id": "supervisor",
+      "name": "Shift Supervisor",
+      "type": "npc",
+      "tile": "security",
+      "description": "Has orders to let Dr. Vale leave and to hold the test subject."
+    },
+    {
+      "id": "lead-engineer",
+      "name": "Eli Sato",
+      "type": "npc",
+      "tile": "design",
+      "description": "An engineer who keeps a paper copy of every revision."
+    },
+    {
+      "id": "blueprints",
+      "name": "Marked-up Blueprints",
+      "type": "feature",
+      "tile": "design",
+      "description": "A penciled note reads “Manual release removed in Rev. F. Who signed off?”",
+      "fixed": true
+    },
+    {
+      "id": "trial-report",
+      "name": "Signed Trial Report",
+      "type": "feature",
+      "tile": "verification-lead",
+      "description": "The paper copy says APPROVED FOR SIMULATION ONLY. The archived copy simply says APPROVED.",
+      "fixed": true
+    },
+    {
+      "id": "trial-console",
+      "name": "Trial Console",
+      "type": "feature",
+      "tile": "observation",
+      "description": "The console shows the current trial status.",
+      "fixed": true
+    },
+    {
+      "id": "vale",
+      "name": "Dr. Vale",
+      "type": "npc",
+      "tile": "observation",
+      "description": "The researcher the crew was sent to extract.",
+      "gmNotes": "Vale insists on bringing Niko, the person in the test chair."
+    },
+    {
+      "id": "niko",
+      "name": "Niko",
+      "type": "npc",
+      "tile": "lab",
+      "description": "Niko watches the observation glass and asks whether Vale is coming back."
+    },
+    {
+      "id": "loading-exit",
+      "name": "Loading Yard",
+      "type": "entrance",
+      "tile": "dock",
+      "description": "The roller door opens onto the loading yard."
+    }
+  ]
+}
