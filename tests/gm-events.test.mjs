@@ -122,6 +122,43 @@ test("the selected traveler persists and an attached PC approaches with their pa
   assert.equal(restored.positionOf("party"), "west-stairs");
 });
 
+test("combat with a target includes the whole tile and optional arrivals in one undo step", () => {
+  const session = freshSession();
+  const targetTile = "west-room";
+  session.tile(targetTile).reveal();
+  for (const [id, type, tile] of [["scout", "pc", targetTile], ["local-npc", "npc", targetTile], ["ally", "npc", "entry"]]) {
+    assert.equal(session.addMarker({ id, type, name: id, description: "", image: null }, tile), true);
+  }
+
+  assert.equal(session.combatSetupFor("lantern-rat").required, undefined);
+  assert.equal(session.startCombatWith("lantern-rat", ["ally"]), true);
+  assert.deepEqual(new Set(session.initiative.view.rows.map(row => row.name)),
+    new Set(["Lantern Rat", "scout", "local-npc", "ally"]));
+  assert.equal(session.positionOf("party"), "entry");
+  assert.equal(session.positionOf("ally"), targetTile);
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("ally"), "entry");
+  assert.equal(session.initiative.view.rows.length, 0);
+});
+
+test("combat with a target brings the party when no PCs are present", () => {
+  const session = freshSession();
+  session.tile("west-room").reveal();
+  assert.equal(session.actor("party").addMember({ id: "scout", type: "pc", name: "Scout", description: "", image: null }), true);
+  const setup = session.combatSetupFor("lantern-rat");
+  assert.equal(setup.required.id, "party");
+  assert.equal(setup.approach.ok, false);
+  assert.equal(session.startCombatWith("lantern-rat", ["missing"]), false);
+  assert.equal(session.positionOf("party"), "entry");
+  assert.equal(session.startCombatWith("lantern-rat"), true);
+  assert.equal(session.positionOf("party"), "west-room");
+  assert.deepEqual(new Set(session.initiative.view.rows.map(row => row.name)), new Set(["Lantern Rat", "Scout"]));
+  assert.equal(session.lastLocationEvents.at(-1).type, "arrive");
+  assert.equal(session.undo(), true);
+  assert.equal(session.positionOf("scout"), "entry");
+  assert.equal(session.initiative.view.rows.length, 0);
+});
+
 test("inspector exits identify stairs without travelers and preserve other connector types and fog", () => {
   const session = freshSession();
   assert.deepEqual(session.tile("west-stairs").exits(), []);

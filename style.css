@@ -459,3 +459,7 @@ body.player-view [data-gm-only], body.player-view #loader, body.player-view #sta
 @media (max-width: 560px) {
   .initiative-picker-lists { grid-template-columns: 1fr; }
 }
+
+#combat-reinforcements-region { margin-block: .75rem; }
+#combat-reinforcements label { display: block; padding-block: .3rem; }
+#combat-reinforcements input { width: auto; margin-right: .4rem; }

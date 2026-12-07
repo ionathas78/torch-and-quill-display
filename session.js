@@ -380,6 +380,55 @@ export class Session {
     return combatants;
   }
 
+  combatSetupFor(markerId) {
+    const target = this.actor(markerId);
+    const tile = target?.location;
+    if (!tile || !this.isExplored(tile.id) ||
+        (!isCharacter(target.record) && target.record.type !== "party")) return undefined;
+    const active = this.activeTraveler();
+    const candidates = this.markers().filter(record => !record.fixed &&
+      (isCharacter(record) || record.type === "party") && this.isExplored(this.positionOf(record.id)));
+    const party = active?.record?.type === "party" ? active :
+      this.actor(candidates.find(record => record.type === "party")?.id) ?? active;
+    const required = !this.travelersAt(tile.id).length && party?.location !== tile ? party : undefined;
+    const approach = required ? tile.planTravel([required], "explore") : undefined;
+    return {
+      tile,
+      required,
+      approach,
+      choices: candidates.filter(record => this.positionOf(record.id) !== tile.id && record.id !== required?.id)
+    };
+  }
+
+  startCombatWith(markerId, additionalIds = []) {
+    const setup = this.combatSetupFor(markerId);
+    if (!setup) return false;
+    const { tile, required, approach, choices } = setup;
+    const extra = additionalIds.map(id => this.actor(choices.find(record => record.id === id)?.id));
+    if (extra.some(actor => !actor)) return false;
+    const placed = [...(required && !approach.ok ? [required] : []), ...extra];
+    const plans = [];
+    if (approach?.ok) plans.push(approach);
+    if (placed.length) {
+      const placement = tile.planTravel(placed, "combat");
+      if (!placement.ok) return false;
+      plans.push(placement);
+    }
+    const changes = plans.flatMap(plan => plan.moves.map(({ id, to }) => this.#change("positions", to, id)));
+    const combatants = this.#initiativeCombatants(this.#projectChanges(changes, "after"));
+    const ids = [...combatants.values()].filter(actor => actor.tile === tile.id).map(actor => actor.id);
+    const battle = this.initiative.planStart(ids, tile.id, combatants);
+    changes.push(this.#change("initiative", battle.state));
+    const events = plans.flatMap(plan => plan.events.filter(event => event.type === "leave"));
+    const arrivals = plans.flatMap(plan => plan.events.filter(event => event.type === "arrive"));
+    if (arrivals.length) {
+      const travelers = arrivals.flatMap(event => event.travelers);
+      const traps = new Map(arrivals.flatMap(event => event.traps).map(trap => [trap.id, trap]));
+      events.push({ ...arrivals[0], travelers, traps: [...traps.values()] });
+    }
+    return this.#recordChange({ type: "initiative", marker: markerId, tile: tile.id }, changes, events, battle.events);
+  }
+
   createCombatant(entity, tile) {
     if (!isCharacter(entity) || !this.isExplored(tile)) return false;
     const before = this.#state.initiative;

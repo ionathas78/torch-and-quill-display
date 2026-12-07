@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=command-groups">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=active-traveler","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=playtest-fixes","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=active-traveler"></script>
+<link rel="stylesheet" href="./style.css?v=combat-setup">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=combat-setup","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=combat-setup","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
+<script type="module" src="./engine.js?v=combat-setup"></script>
 </head>
 <body>
 <header class="masthead">
@@ -412,9 +412,13 @@
     <form method="dialog">
       <h2 id="confirm-combat-title">Replace the current battle?</h2>
       <p id="confirm-combat-description">Starting a new battle replaces the current combatants, initiative totals, and turn. Undo restores the previous battle.</p>
+      <fieldset id="combat-reinforcements-region" hidden>
+        <legend>Bring other combatants</legend>
+        <div id="combat-reinforcements"></div>
+      </fieldset>
       <div class="tools">
-        <button value="cancel" autofocus>Keep current battle</button>
-        <button value="replace">Start new battle</button>
+        <button id="confirm-combat-cancel" value="cancel" autofocus>Keep current battle</button>
+        <button id="confirm-combat-start" value="replace">Start new battle</button>
       </div>
     </form>
   </dialog>

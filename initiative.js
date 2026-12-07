@@ -302,8 +302,12 @@ export class InitiativeTracker {
   }
 
   start(ids, tile) {
+    const plan = this.planStart(ids, tile);
+    return this.#save(plan.state, { events: plan.events });
+  }
+
+  planStart(ids, tile, combatants = this.#combatants()) {
     const state = this.#state();
-    const combatants = this.#combatants();
     const startingCombatantIds = new Set();
     for (const id of ids) {
       const actor = combatants.get(id);
@@ -312,11 +316,14 @@ export class InitiativeTracker {
       if (members.length) for (const member of members) startingCombatantIds.add(member.id);
       else startingCombatantIds.add(id);
     }
-    return this.#save({
-      ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, cadence: state.cadence, method: state.method, tile,
-      battlefield: !state.entries.length && state.tile === null ? state.battlefield : [],
-      entries: [...startingCombatantIds].map(id => ({ id, total: null }))
-    }, { events: [...this.endEvents("replacement"), { type: "combatBegin", tile, actorIds: [...startingCombatantIds] }] });
+    return {
+      state: {
+        ...initialInitiative(), dice: state.dice, order: state.order, mode: state.mode, cadence: state.cadence, method: state.method, tile,
+        battlefield: !state.entries.length && state.tile === null ? state.battlefield : [],
+        entries: [...startingCombatantIds].map(id => ({ id, total: null }))
+      },
+      events: [...this.endEvents("replacement"), { type: "combatBegin", tile, actorIds: [...startingCombatantIds] }]
+    };
   }
 
   startLocation(tile) {

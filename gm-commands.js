@@ -86,9 +86,7 @@ export function createGmCommands(getContext, view) {
     if (playerView || !entity || !session?.isExplored(session.positionOf(entity.id))) return [];
     const commands = markerActions(session, entity);
     if (combatantTypes.has(entity.type)) {
-      const start = () => view.startCombat(session.actor(entity.id));
-      commands.unshift({ label: "Start combat with actor", run: entity.type === "party" || entity.type === "pc" ?
-        start : () => view.interactWithMarker(entity.id, start) });
+      commands.unshift({ label: "Start combat with actor", run: () => view.startCombatWith(entity.id) });
     }
     return commands;
   }

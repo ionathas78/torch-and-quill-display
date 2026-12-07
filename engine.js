@@ -2,14 +2,14 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=active-traveler";
+import { Session } from "./session.js?v=combat-setup";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=set-initiative";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
-import { createGmCommands, groupConnectors } from "./gm-commands.js?v=active-traveler";
+import { createGmCommands, groupConnectors } from "./gm-commands.js?v=combat-setup";
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
@@ -66,7 +66,7 @@ const markerEditor = new MarkerEditor(
 const gmCommands = createGmCommands(() => ({ session, adventure, playerView: isPlayerView() }), {
   bashDoor, changeExploration, exitDungeon, finishSessionCommand, inspectMarker, inspectConnector, moveHere, openCharacterRoller,
   interactWithMarker, openRewardEvent, openTeleport, openTrap, openInvestigation, linkedCutscene, playLinkedCutscene, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
-  setMoving, showArrival, startCombat, useStairs,
+  setMoving, showArrival, startCombat, startCombatWith, useStairs,
   cancelMoveFor(id) {
     if (mapState().movingMarkerId === id) setMoving(undefined);
   },
@@ -736,24 +736,69 @@ function refreshConnection(source, id) {
   }
 }
 
+function finishCombatStart() {
+  finishSessionCommand("Combat started");
+  if (session.initiative.view.method === "manual") initiativePanel.openPicker();
+}
+
+function hasCurrentBattle() {
+  const { rows, battlefield, tile } = session.initiative.view;
+  return rows.length || (battlefield.length && tile !== null);
+}
+
+function showCombatConfirmation(begin, setup) {
+  const dialog = ui["confirm-combat"];
+  if (dialog.open) return;
+  const replace = hasCurrentBattle();
+  ui["confirm-combat-title"].textContent = replace ? "Replace the current battle?" : "Start combat";
+  ui["confirm-combat-description"].textContent = [
+    setup ? `All combatants in ${adventure.tiles.get(setup.tile.id).name} join initiative.` : "",
+    setup?.required ? `${setup.required.record.name} will move here${setup.approach.ok ? "." : " directly because there is no open route."}` : "",
+    replace ? "This replaces the current combatants, initiative totals, and turn. Undo restores the previous battle." : ""
+  ].filter(Boolean).join(" ");
+  const reinforcements = ui["combat-reinforcements"];
+  ui["combat-reinforcements-region"].hidden = !setup?.choices.length;
+  reinforcements.replaceChildren(...(setup?.choices ?? []).map(({ id, name }) => {
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = id;
+    label.append(checkbox, ` ${name} · ${adventure.tiles.get(session.positionOf(id)).name}`);
+    return label;
+  }));
+  ui["confirm-combat-cancel"].textContent = replace ? "Keep current battle" : "Cancel";
+  ui["confirm-combat-start"].textContent = replace ? "Start new battle" : "Start combat";
+  pendingCombatStart = begin;
+  dialog.returnValue = "";
+  dialog.showModal();
+}
+
 function startCombat(subject) {
   if (isPlayerView() || !subject) return;
   const currentSession = session;
   const begin = () => {
     if (isPlayerView() || session !== currentSession || !subject.startCombat()) return;
-    finishSessionCommand("Combat started");
-    if (session.initiative.view.method === "manual") initiativePanel.openPicker();
+    finishCombatStart();
   };
-  const { rows, battlefield, tile } = session.initiative.view;
-  if (!rows.length && (!battlefield.length || tile === null)) {
-    begin();
-    return;
-  }
-  const dialog = ui["confirm-combat"];
-  if (dialog.open) return;
-  pendingCombatStart = begin;
-  dialog.returnValue = "";
-  dialog.showModal();
+  if (hasCurrentBattle()) showCombatConfirmation(begin);
+  else begin();
+}
+
+function startCombatWith(markerId) {
+  if (isPlayerView()) return;
+  const currentSession = session;
+  const setup = session.combatSetupFor(markerId);
+  if (!setup) return;
+  showCombatConfirmation(() => {
+    if (isPlayerView() || session !== currentSession) return;
+    const additional = [...ui["combat-reinforcements"].querySelectorAll("input:checked")].map(input => input.value);
+    if (!session.startCombatWith(markerId, additional)) {
+      ui.status.textContent = "Combat could not start with that selection.";
+      return;
+    }
+    showArrival(session.lastLocationEvents);
+    finishCombatStart();
+  }, setup);
 }
 
 ui["confirm-combat"].addEventListener("close", event => {

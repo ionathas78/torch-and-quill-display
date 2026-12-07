@@ -251,7 +251,7 @@ export class Tile extends Location {
   planTravel(actors, mode, connectorId) {
     const invalid = { ok: false, reason: "Choose a different destination with eligible travelers at the source." };
     const explored = this.session.isExplored(this.id);
-    if (!["walk", "stairs", "teleport", "passage", "explore", "reposition"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
+    if (!["walk", "stairs", "teleport", "passage", "explore", "reposition", "combat"].includes(mode) || !actors.length || (mode === "walk" && (!explored || actors.length !== 1)) ||
         (["stairs", "teleport"].includes(mode) && !this.allowsTeleport())) return invalid;
 
     const travelersById = new Map(actors.map(actor => [actor.id, actor]));
@@ -261,7 +261,7 @@ export class Tile extends Location {
     for (const actor of travelersById.values()) {
       const { record, location } = actor;
       if (!record || record.fixed || !location || location.session !== this.session || location.id === this.id ||
-          (mode !== "walk" && !actor.travelsWithParty) ||
+          (!["walk", "combat"].includes(mode) && !actor.travelsWithParty) ||
           (mode === "stairs" && !location.stairDestinations().some(route => route.tile === this.id))) return invalid;
       if (mode === "explore") {
         const source = location.id;
