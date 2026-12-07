@@ -6,7 +6,7 @@ import { Session } from "./session.js?v=combat-setup";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { MapView } from "./map-view.js?v=semantic-names";
-import { bindInitiative } from "./initiative-view.js?v=set-initiative";
+import { bindInitiative } from "./initiative-view.js?v=combat-outcomes";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
 import { createGmCommands, groupConnectors } from "./gm-commands.js?v=combat-setup";
@@ -41,7 +41,16 @@ const initiativePanel = bindInitiative(ui, () => !isPlayerView() && session?.tab
     updateMap();
     finishSessionCommand("Combatant created");
     return true;
-  }, id => !isPlayerView() && session?.combatActor(id));
+  }, id => !isPlayerView() && session?.combatActor(id), {
+    onDefeatMonster(id) {
+      const monster = !isPlayerView() && session?.combatActor(id)?.record;
+      if (monster?.type === "monster" && !monster.fixed) openRewardEvent(monster);
+    },
+    onEndCombat() {
+      session.tabs().activate("map", { focus: true });
+      finishSessionCommand("Combat ended");
+    }
+  });
 
 const defaultManifest = "./adventures/lantern-keep/adventure.json";
 let adventure;

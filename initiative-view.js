@@ -1,7 +1,7 @@
 import { ConditionLibrary, battlefieldPresets, conditionGlyph, conditionPresets, conditionTypes } from "./condition.js";
 import { parseDice } from "./event-data.js";
 
-export function bindInitiative(ui, getTracker, onChange, getCreationTile, createActor, getActor) {
+export function bindInitiative(ui, getTracker, onChange, getCreationTile, createActor, getActor, { onDefeatMonster, onEndCombat }) {
   const panel = ui["initiative-panel"];
   const roster = ui["initiative-roster"];
   const actorDialog = ui["initiative-actor-dialog"];
@@ -421,6 +421,9 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
         openActor(individual.id, true);
       });
       tools.append(button("Actor actions", row, () => openActor(individual.id, true)));
+      if (row.type === "monster" && !getActor(individual.id)?.record?.fixed) {
+        tools.append(button("Defeat Monster", row, () => onDefeatMonster(individual.id)));
+      }
     } else if (row.characters.length) {
       const members = document.createElement("div");
       members.className = "tools initiative-members";
@@ -564,7 +567,9 @@ export function bindInitiative(ui, getTracker, onChange, getCreationTile, create
     onChange();
   });
   ui["initiative-sort"].addEventListener("click", () => run(tracker => tracker.sortByInitiative()));
-  ui["initiative-clear"].addEventListener("click", () => run(tracker => tracker.clear()));
+  ui["initiative-clear"].addEventListener("click", () => {
+    if (getTracker()?.clear()) onEndCombat();
+  });
   ui["initiative-hp-form"].addEventListener("submit", event => {
     event.preventDefault();
     const action = event.submitter?.value;
