@@ -16,7 +16,7 @@ From the repository root, run `python3 -m http.server 8000` and open [localhost:
 - **Undo** and **Redo** step through the saved change log. A continuous edit in the notes field counts as one change. A new edit after Undo replaces the forward entries. The log and its current position survive reloads on the same browser. If an adventure revision invalidates a history entry, Undo and Redo mark and skip it, then continue to the next usable entry. The status reports any skipped entries. **Session Log** copies the timeline of Party moves and GM tile reveals through the current Undo/Redo position. It is available in GM view. **Restore Fog** restores starting visibility. **Clear Tokens and Flags** clears movable markers, including pins and stickers, and keeps fixed landmarks. **Reset GM Notes** clears notes independently. All three can be undone.
 - Fog, marker additions and removals, locations, and notes autosave in the current browser, separately for each manifest URL and adventure ID.
 
-- Open **GM Key** to read the authored overview and keyed notes for the floor selected on Map, including unexplored rooms. Entries follow room number and include authored marker notes at their starting location. The tab is available in GM view.
+- Open **GM Key** to read the authored overview and keyed notes for one floor, including unexplored rooms. **Follow Map** is the default. Choose a floor in **Notes floor** to read its key without moving the map. Entries follow room number and include authored marker notes at their starting location. **Floor GM notes** and **Overall GM notes** save as you type in this browser, separately for each adventure. The tab is available in GM view.
 
 ## Where the code lives
 

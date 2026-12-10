@@ -38,6 +38,10 @@ h2 { margin: 0 0 1.25rem; font-size: 1.65rem; }
 .workspace-tabs [aria-selected="true"] { background: var(--gold); color: #242015; border-color: var(--gold); }
 .view-panel { margin-bottom: 2rem; }
 .view-panel h2 { margin-bottom: 1rem; }
+.gm-key-floor-control { margin-bottom: 1rem; }
+.gm-key-floor-control label, .gm-key-notes label { display: block; margin-bottom: .35rem; }
+.gm-key-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .8rem; margin-bottom: 1rem; }
+.gm-key-notes textarea { display: block; width: 100%; resize: vertical; }
 .gm-key-entry { border-top: 1px solid var(--line); padding-top: .85rem; margin-top: .85rem; }
 .gm-key-entry h3, .gm-key-entry h4 { margin: 0 0 .4rem; }
 .gm-key-copy { max-width: 75ch; white-space: pre-wrap; overflow-wrap: anywhere; }

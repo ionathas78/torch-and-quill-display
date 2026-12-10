@@ -2,9 +2,10 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=gm-key";
+import { Session } from "./session.js?v=gm-key-notes";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
+import { bindGmKey } from "./gm-key-view.js?v=gm-key-notes";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=combat-outcomes";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
@@ -1083,37 +1084,6 @@ const settingsView = bindWorkspaceSettings(ui, {
   }
 });
 let renderedFloor;
-function renderGmKey(tab) {
-  const { floor, entries } = tab.data;
-  ui["gm-key-floor"].textContent = floor.name;
-
-  function note(text) {
-    const paragraph = document.createElement("p");
-    paragraph.className = "gm-key-copy";
-    paragraph.textContent = text;
-    return paragraph;
-  }
-
-  const content = [];
-  if (floor.gmNotes?.trim()) content.push(note(floor.gmNotes));
-  for (const { tile, markers } of entries) {
-    const section = document.createElement("section");
-    section.className = "gm-key-entry";
-    const heading = document.createElement("h3");
-    heading.textContent = `${tile.number}. ${tile.name}`;
-    section.append(heading);
-    if (tile.gmNotes?.trim()) section.append(note(tile.gmNotes));
-    for (const marker of markers) {
-      const label = document.createElement("h4");
-      label.textContent = marker.name;
-      section.append(label, note(marker.gmNotes));
-    }
-    content.push(section);
-  }
-  if (!content.length) content.push(note("No GM key entries for this floor."));
-  ui["gm-key-entries"].replaceChildren(...content);
-}
-
 const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
   findPanel: id => ui[id],
   views: {
@@ -1127,7 +1097,7 @@ const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
         mapView.render(map);
       }
     },
-    "gm-key": { update: renderGmKey },
+    "gm-key": bindGmKey(ui, () => session.storageKey),
     initiative: {
       connect: (tab, signal) => initiativePanel.connect(session, signal),
       update: initiativePanel.update

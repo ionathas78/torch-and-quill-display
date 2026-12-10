@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=gm-key">
+<link rel="stylesheet" href="./style.css?v=gm-key-notes">
 <script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=gm-key","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=combat-setup","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=combat-setup","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=gm-key"></script>
+<script type="module" src="./engine.js?v=gm-key-notes"></script>
 </head>
 <body>
 <header class="masthead">
@@ -294,6 +294,21 @@
       </dialog>
     </section>
     <section id="gm-key" class="table view-panel" role="tabpanel" aria-labelledby="open-gm-key" data-gm-only tabindex="0" hidden>
+      <div class="gm-key-floor-control">
+        <label for="gm-key-floor-select">Notes floor</label>
+        <select id="gm-key-floor-select"><option value="">Follow Map</option></select>
+      </div>
+      <div class="gm-key-notes">
+        <div>
+          <label id="gm-key-floor-notes-label" for="gm-key-floor-notes">Floor GM notes</label>
+          <textarea id="gm-key-floor-notes" rows="5"></textarea>
+        </div>
+        <div>
+          <label for="gm-key-overall-notes">Overall GM notes</label>
+          <textarea id="gm-key-overall-notes" rows="5"></textarea>
+        </div>
+      </div>
+      <p id="gm-key-storage-status" role="status" hidden></p>
       <h2 id="gm-key-floor"></h2>
       <div id="gm-key-entries"></div>
     </section>
