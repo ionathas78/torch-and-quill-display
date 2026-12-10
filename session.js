@@ -7,7 +7,7 @@ import { Tile } from "./location.js";
 import { Actor, Character, Cutscene, Monster, Party, TeleportMarker, Trap, characterStatsFor, isCharacter } from "./actor.js";
 import { readSessionSave, serializeSessionSave } from "./session-save.js?v=active-traveler";
 import { alternativeRuling, makeDiceCheck } from "./dice-checks.js?v=dice-checks";
-import { createSessionWorkspace } from "./workspace.js?v=dice-checks";
+import { createSessionWorkspace } from "./workspace.js?v=gm-key";
 
 // Owns live adventure state and the reversible changes produced by GM commands.
 export class Session {

@@ -87,6 +87,20 @@ export function createSessionWorkspace(session, adventure, settings) {
         revealEgress: workspace.get("settings").state.revealEgress
       };
     }, { gmOnly: false, state: { activeFloor: firstFloor.id, selectedTile: firstFloor.ingress } }),
+    new WorkspaceTab("gm-key", () => {
+      const floor = adventure.floors.get(workspace.get("map").state.activeFloor);
+      const markersByTile = new Map();
+      for (const marker of adventure.entities.values()) {
+        if (adventure.tiles.get(marker.tile)?.floorId !== floor.id || !marker.gmNotes?.trim()) continue;
+        if (!markersByTile.has(marker.tile)) markersByTile.set(marker.tile, []);
+        markersByTile.get(marker.tile).push(marker);
+      }
+      const entries = floor.tiles
+        .map(tile => ({ tile, markers: markersByTile.get(tile.id) ?? [] }))
+        .filter(({ tile, markers }) => tile.gmNotes?.trim() || markers.length)
+        .sort((a, b) => a.tile.number - b.tile.number);
+      return { floor, entries };
+    }),
     new WorkspaceTab("initiative", () => session.initiative),
     new WorkspaceTab("dice", () => {
       const playerView = workspace.playerView;

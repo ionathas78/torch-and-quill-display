@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torch &amp; Quill</title>
-<link rel="stylesheet" href="./style.css?v=combat-setup">
-<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=investigation","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=combat-setup","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=combat-setup","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
-<script type="module" src="./engine.js?v=combat-outcomes"></script>
+<link rel="stylesheet" href="./style.css?v=gm-key">
+<script type="importmap">{"imports":{"./adventure.js":"./adventure.js?v=gm-key","./event-data.js":"./event-data.js?v=investigation","./rules.js":"./rules.js?v=party-sight","./connection.js":"./connection.js?v=semantic-names","./location.js":"./location.js?v=combat-setup","./actor.js":"./actor.js?v=monster-awards","./initiative.js":"./initiative.js?v=combat-setup","./condition.js":"./condition.js?v=event-audit","./character-buildout.js":"./character-buildout.js?v=semantic-names"}}</script>
+<script type="module" src="./engine.js?v=gm-key"></script>
 </head>
 <body>
 <header class="masthead">
@@ -22,6 +22,7 @@
   <div id="adventure-workbench" hidden>
     <div id="workspace-tabs" class="tools workspace-tabs" role="tablist" aria-label="Adventure views">
       <button id="open-map" data-workspace-tab="map" role="tab" type="button" aria-controls="workspace" aria-selected="true">Map</button>
+      <button id="open-gm-key" data-gm-only data-workspace-tab="gm-key" role="tab" type="button" aria-controls="gm-key" aria-selected="false" tabindex="-1">GM Key</button>
       <button id="open-initiative" data-gm-only data-workspace-tab="initiative" role="tab" type="button" aria-controls="initiative-panel" aria-selected="false" tabindex="-1">Initiative</button>
       <button id="open-rolls" data-workspace-tab="dice" role="tab" type="button" aria-controls="dice-panel" aria-selected="false" tabindex="-1">Dice <span data-gm-only>&amp; Awards</span></button>
       <button id="open-recap" data-gm-only data-workspace-tab="log" role="tab" type="button" aria-controls="session-recap" aria-selected="false" tabindex="-1">Session Log</button>
@@ -291,6 +292,10 @@
           </div>
         </form>
       </dialog>
+    </section>
+    <section id="gm-key" class="table view-panel" role="tabpanel" aria-labelledby="open-gm-key" data-gm-only tabindex="0" hidden>
+      <h2 id="gm-key-floor"></h2>
+      <div id="gm-key-entries"></div>
     </section>
     <section id="session-recap" class="table view-panel" role="tabpanel" aria-labelledby="open-recap" data-gm-only tabindex="0" hidden>
       <h2 id="recap-title">Session Log</h2>

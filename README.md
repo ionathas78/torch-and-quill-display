@@ -16,6 +16,8 @@ From the repository root, run `python3 -m http.server 8000` and open [localhost:
 - **Undo** and **Redo** step through the saved change log. A continuous edit in the notes field counts as one change. A new edit after Undo replaces the forward entries. The log and its current position survive reloads on the same browser. If an adventure revision invalidates a history entry, Undo and Redo mark and skip it, then continue to the next usable entry. The status reports any skipped entries. **Session Log** copies the timeline of Party moves and GM tile reveals through the current Undo/Redo position. It is available in GM view. **Restore Fog** restores starting visibility. **Clear Tokens and Flags** clears movable markers, including pins and stickers, and keeps fixed landmarks. **Reset GM Notes** clears notes independently. All three can be undone.
 - Fog, marker additions and removals, locations, and notes autosave in the current browser, separately for each manifest URL and adventure ID.
 
+- Open **GM Key** to read the authored overview and keyed notes for the floor selected on Map, including unexplored rooms. Entries follow room number and include authored marker notes at their starting location. The tab is available in GM view.
+
 ## Where the code lives
 
 Start with [index.html](index.html), which loads [engine.js](engine.js). The engine wires up UI events and coordinates switching adventures.
@@ -41,7 +43,7 @@ Copy [the sample adventure folder](adventures/lantern-keep/) as a starting point
 
 | Record | Fields |
 | --- | --- |
-| Floor | Unique `id`, display `name`, `size` as `[width, height]`, an `ingress` tile ID on that floor, and a list of `tiles` |
+| Floor | Unique `id`, display `name`, `size` as `[width, height]`, an `ingress` tile ID on that floor, a list of `tiles`, and optional `gmNotes` text for the GM Key floor overview |
 | Tile | Adventure-wide unique `id`, display `name`, `kind` of `room` or `corridor`, `bounds` as `[left, top, width, height]`, a text `description`, `image` and `imageAlt` for rooms, optional `gmNotes`, `links`, and `revealed: true` |
 | Entity | Unique `id`, display `name`, `type` of `party`, `pc`, `npc`, `monster`, `flag`, `pin`, `sticker`, `trap`, `room` (fixed), or legacy `token`, starting `tile` ID, `description`, and optional `gmNotes`, `fixed`, `image`, and `imageAlt` |
 

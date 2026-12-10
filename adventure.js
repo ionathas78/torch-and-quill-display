@@ -189,7 +189,8 @@ export function readAdventure(manifest, url) {
     if (!namedRecord(floor) || floors.has(floor.id) ||
         !Array.isArray(floor.size) || floor.size.length !== 2 ||
         !floor.size.every(value => Number.isFinite(value) && value > 0) ||
-        !Array.isArray(floor.tiles) || !floor.tiles.length) {
+        !Array.isArray(floor.tiles) || !floor.tiles.length ||
+        (floor.gmNotes !== undefined && typeof floor.gmNotes !== "string")) {
       throw new Error("Invalid dungeon floor.");
     }
     const floorTiles = [];
