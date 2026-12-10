@@ -19,6 +19,101 @@ export class WorkspaceTab extends EventTarget {
   }
 }
 
+export class GmKeyTab extends WorkspaceTab {
+  static #unsaved = new Map();
+
+  #adventure;
+  #getMapFloorId;
+  #storagePrefix;
+  #selectedFloorId = "";
+
+  constructor(adventure, getMapFloorId, storageKey) {
+    super("gm-key", () => this.#readKey());
+    this.#adventure = adventure;
+    this.#getMapFloorId = getMapFloorId;
+    this.#storagePrefix = storageKey + ":gm-key-notes:";
+  }
+
+  get floors() {
+    return this.#adventure.floors;
+  }
+
+  get selectedFloorId() {
+    return this.#selectedFloorId;
+  }
+
+  get floor() {
+    return this.floors.get(this.#selectedFloorId || this.#getMapFloorId());
+  }
+
+  selectFloor(floorId) {
+    if (floorId !== "" && !this.floors.has(floorId)) return false;
+    if (this.#selectedFloorId !== floorId) {
+      this.#selectedFloorId = floorId;
+      this.refresh();
+    }
+    return true;
+  }
+
+  readFloorNotes() {
+    return this.#readNote("floor:" + this.floor.id);
+  }
+
+  writeFloorNotes(text) {
+    this.#writeNote("floor:" + this.floor.id, text);
+  }
+
+  readOverallNotes() {
+    return this.#readNote("overall");
+  }
+
+  writeOverallNotes(text) {
+    this.#writeNote("overall", text);
+  }
+
+  get hasUnsavedNotes() {
+    const drafts = GmKeyTab.#unsaved;
+    return drafts.has(this.#storagePrefix + "overall")
+      || drafts.has(this.#storagePrefix + "floor:" + this.floor.id);
+  }
+
+  #readNote(name) {
+    const key = this.#storagePrefix + name;
+    if (GmKeyTab.#unsaved.has(key)) return GmKeyTab.#unsaved.get(key);
+    try {
+      return localStorage.getItem(key) ?? "";
+    } catch {
+      return "";
+    }
+  }
+
+  #writeNote(name, text) {
+    const key = this.#storagePrefix + name;
+    try {
+      if (text) localStorage.setItem(key, text);
+      else localStorage.removeItem(key);
+      GmKeyTab.#unsaved.delete(key);
+    } catch {
+      GmKeyTab.#unsaved.set(key, text);
+    }
+  }
+
+  #readKey() {
+    const floor = this.floor;
+    const markersByTile = new Map();
+    for (const marker of this.#adventure.entities.values()) {
+      if (this.#adventure.tiles.get(marker.tile)?.floorId !== floor.id || !marker.gmNotes?.trim()) continue;
+      if (!markersByTile.has(marker.tile)) markersByTile.set(marker.tile, []);
+      markersByTile.get(marker.tile).push(marker);
+    }
+    const entries = floor.tiles
+      .map(tile => ({ tile, markers: markersByTile.get(tile.id) ?? [] }))
+      .filter(({ tile, markers }) => tile.gmNotes?.trim() || markers.length)
+      .sort((a, b) => a.tile.number - b.tile.number);
+    return { floor, entries };
+  }
+}
+
 export class WorkspaceTabs extends EventTarget {
   #tabs;
   #active;
@@ -87,20 +182,7 @@ export function createSessionWorkspace(session, adventure, settings) {
         revealEgress: workspace.get("settings").state.revealEgress
       };
     }, { gmOnly: false, state: { activeFloor: firstFloor.id, selectedTile: firstFloor.ingress } }),
-    new WorkspaceTab("gm-key", state => {
-      const floor = adventure.floors.get(state.floorId || workspace.get("map").state.activeFloor);
-      const markersByTile = new Map();
-      for (const marker of adventure.entities.values()) {
-        if (adventure.tiles.get(marker.tile)?.floorId !== floor.id || !marker.gmNotes?.trim()) continue;
-        if (!markersByTile.has(marker.tile)) markersByTile.set(marker.tile, []);
-        markersByTile.get(marker.tile).push(marker);
-      }
-      const entries = floor.tiles
-        .map(tile => ({ tile, markers: markersByTile.get(tile.id) ?? [] }))
-        .filter(({ tile, markers }) => tile.gmNotes?.trim() || markers.length)
-        .sort((a, b) => a.tile.number - b.tile.number);
-      return { floor, floors: adventure.floors, entries };
-    }, { state: { floorId: "" } }),
+    new GmKeyTab(adventure, () => workspace.get("map").state.activeFloor, session.storageKey),
     new WorkspaceTab("initiative", () => session.initiative),
     new WorkspaceTab("dice", () => {
       const playerView = workspace.playerView;

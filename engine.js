@@ -2,10 +2,10 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=gm-key-notes";
+import { Session } from "./session.js?v=gm-key-class";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
-import { bindGmKey } from "./gm-key-view.js?v=gm-key-notes";
+import { bindGmKey } from "./gm-key-view.js?v=gm-key-class";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=combat-outcomes";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
@@ -1097,7 +1097,7 @@ const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
         mapView.render(map);
       }
     },
-    "gm-key": bindGmKey(ui, () => session.storageKey),
+    "gm-key": bindGmKey(ui),
     initiative: {
       connect: (tab, signal) => initiativePanel.connect(session, signal),
       update: initiativePanel.update
