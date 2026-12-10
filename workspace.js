@@ -2,7 +2,7 @@
 export class WorkspaceTab extends EventTarget {
   #read;
 
-  constructor(id, read, { gmOnly = true, state = {} } = {}) {
+  constructor(id, read = state => state, { gmOnly = true, state = {} } = {}) {
     super();
     this.id = id;
     this.gmOnly = gmOnly;
@@ -20,34 +20,35 @@ export class WorkspaceTab extends EventTarget {
 }
 
 export class GmKeyTab extends WorkspaceTab {
-  static #unsaved = new Map();
+  // Drafts survive replacing a Session and are isolated by the full storage key.
+  static #unsavedDrafts = new Map();
 
   #adventure;
-  #getMapFloorId;
-  #storagePrefix;
-  #selectedFloorId = "";
+  #readMapFloorId;
+  #notesStoragePrefix;
+  #selectedFloorId = ""; // The empty selection follows the Map tab.
 
-  constructor(adventure, getMapFloorId, storageKey) {
-    super("gm-key", () => this.#readKey());
+  constructor(adventure, readMapFloorId, storageKey) {
+    super("gm-key");
     this.#adventure = adventure;
-    this.#getMapFloorId = getMapFloorId;
-    this.#storagePrefix = storageKey + ":gm-key-notes:";
+    this.#readMapFloorId = readMapFloorId;
+    this.#notesStoragePrefix = storageKey + ":gm-key-notes:";
   }
 
-  get floors() {
-    return this.#adventure.floors;
+  get floorOptions() {
+    return Array.from(this.#adventure.floors.values(), ({ id, name }) => ({ id, name }));
   }
 
   get selectedFloorId() {
     return this.#selectedFloorId;
   }
 
-  get floor() {
-    return this.floors.get(this.#selectedFloorId || this.#getMapFloorId());
+  get #activeFloor() {
+    return this.#adventure.floors.get(this.#selectedFloorId || this.#readMapFloorId());
   }
 
   selectFloor(floorId) {
-    if (floorId !== "" && !this.floors.has(floorId)) return false;
+    if (floorId !== "" && !this.#adventure.floors.has(floorId)) return false;
     if (this.#selectedFloorId !== floorId) {
       this.#selectedFloorId = floorId;
       this.refresh();
@@ -56,61 +57,68 @@ export class GmKeyTab extends WorkspaceTab {
   }
 
   readFloorNotes() {
-    return this.#readNote("floor:" + this.floor.id);
+    return this.#readNote(this.#floorNotesKey);
   }
 
   writeFloorNotes(text) {
-    this.#writeNote("floor:" + this.floor.id, text);
+    this.#writeNote(this.#floorNotesKey, text);
   }
 
   readOverallNotes() {
-    return this.#readNote("overall");
+    return this.#readNote(this.#overallNotesKey);
   }
 
   writeOverallNotes(text) {
-    this.#writeNote("overall", text);
+    this.#writeNote(this.#overallNotesKey, text);
   }
 
   get hasUnsavedNotes() {
-    const drafts = GmKeyTab.#unsaved;
-    return drafts.has(this.#storagePrefix + "overall")
-      || drafts.has(this.#storagePrefix + "floor:" + this.floor.id);
+    const drafts = GmKeyTab.#unsavedDrafts;
+    return drafts.has(this.#overallNotesKey) || drafts.has(this.#floorNotesKey);
   }
 
-  #readNote(name) {
-    const key = this.#storagePrefix + name;
-    if (GmKeyTab.#unsaved.has(key)) return GmKeyTab.#unsaved.get(key);
+  get #floorNotesKey() {
+    return this.#notesStoragePrefix + "floor:" + this.#activeFloor.id;
+  }
+
+  get #overallNotesKey() {
+    return this.#notesStoragePrefix + "overall";
+  }
+
+  #readNote(storageKey) {
+    const draft = GmKeyTab.#unsavedDrafts.get(storageKey);
+    if (draft !== undefined) return draft;
     try {
-      return localStorage.getItem(key) ?? "";
+      return localStorage.getItem(storageKey) ?? "";
     } catch {
       return "";
     }
   }
 
-  #writeNote(name, text) {
-    const key = this.#storagePrefix + name;
+  #writeNote(storageKey, text) {
     try {
-      if (text) localStorage.setItem(key, text);
-      else localStorage.removeItem(key);
-      GmKeyTab.#unsaved.delete(key);
+      if (text) localStorage.setItem(storageKey, text);
+      else localStorage.removeItem(storageKey);
+      GmKeyTab.#unsavedDrafts.delete(storageKey);
     } catch {
-      GmKeyTab.#unsaved.set(key, text);
+      GmKeyTab.#unsavedDrafts.set(storageKey, text);
     }
   }
 
-  #readKey() {
-    const floor = this.floor;
+  get data() {
+    const floor = this.#activeFloor;
+    // The key uses authored marker locations so it remains a reference during play.
     const markersByTile = new Map();
     for (const marker of this.#adventure.entities.values()) {
       if (this.#adventure.tiles.get(marker.tile)?.floorId !== floor.id || !marker.gmNotes?.trim()) continue;
       if (!markersByTile.has(marker.tile)) markersByTile.set(marker.tile, []);
       markersByTile.get(marker.tile).push(marker);
     }
-    const entries = floor.tiles
+    const keyedLocations = floor.tiles
       .map(tile => ({ tile, markers: markersByTile.get(tile.id) ?? [] }))
       .filter(({ tile, markers }) => tile.gmNotes?.trim() || markers.length)
-      .sort((a, b) => a.tile.number - b.tile.number);
-    return { floor, entries };
+      .sort((first, second) => first.tile.number - second.tile.number);
+    return { floor, keyedLocations };
   }
 }
 

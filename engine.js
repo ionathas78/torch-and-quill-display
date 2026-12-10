@@ -2,10 +2,10 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=gm-key-class";
+import { Session } from "./session.js?v=gm-key-review";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
-import { bindGmKey } from "./gm-key-view.js?v=gm-key-class";
+import { GmKeyView } from "./gm-key-view.js?v=gm-key-review";
 import { MapView } from "./map-view.js?v=semantic-names";
 import { bindInitiative } from "./initiative-view.js?v=combat-outcomes";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
@@ -326,8 +326,7 @@ function selectFloor(id) {
   mapState().activeFloor = id;
   ui.floor.value = id;
   updateMap();
-  const active = session.tabs().active;
-  if (active.id === "gm-key") active.refresh();
+  session.tabs().get("gm-key").refresh();
 }
 
 function changeExploration(id, reveal) {
@@ -1097,7 +1096,7 @@ const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
         mapView.render(map);
       }
     },
-    "gm-key": bindGmKey(ui),
+    "gm-key": new GmKeyView(ui),
     initiative: {
       connect: (tab, signal) => initiativePanel.connect(session, signal),
       update: initiativePanel.update
