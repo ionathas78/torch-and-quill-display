@@ -2,7 +2,7 @@ import { markerPortrait, trapFields } from "./adventure.js";
 import { loadAdventureManifest } from "./adventure-loader.js";
 import { checkWandering, generateEncounter } from "./rules.js";
 import { allowsEventTarget, eventFields, rollDice } from "./event-data.js";
-import { Session } from "./session.js?v=gm-key-review";
+import { Session } from "./session.js?v=preserve-party-on-clear";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { GmKeyView } from "./gm-key-view.js?v=gm-key-review";
@@ -1063,8 +1063,9 @@ ui["restore-fog"].addEventListener("click", () => {
 });
 
 ui["clear-markers"].addEventListener("click", () => {
-  if (!session.markers().some(entity => !entity.fixed) ||
-      !confirm("Clear all movable tokens, flags, pins, and stickers?") || !session.clearMarkers()) return;
+  if (!session.canClearMarkers ||
+      !confirm("Clear movable tokens, flags, pins, and stickers? Parties and PCs will stay on the map.") ||
+      !session.clearMarkers()) return;
   finishSessionCommand("Tokens and flags cleared");
   refreshSelection();
 });

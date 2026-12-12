@@ -467,10 +467,34 @@ test("party rosters survive exits and restart, while deleting or retyping a part
   const afterRemoval = new Session(adventure, url, () => restored.serialize());
   assert.equal(afterRemoval.undo(), true);
   assert.equal(afterRemoval.rosterFor(backup.id)[0].id, pc.id);
-  assert.equal(afterRemoval.clearMarkers(), true);
-  assert.equal(afterRemoval.marker(pc.id), undefined);
-  assert.equal(afterRemoval.undo(), true);
-  assert.equal(afterRemoval.rosterFor(backup.id)[0].id, pc.id);
+});
+
+test("clearing tokens preserves parties, their rosters, and detached PCs through Undo and Redo", () => {
+  const session = freshSession();
+  const pc = id => ({ id, type: "pc", name: id, description: "", image: null });
+  assert.equal(session.actor("party").addMember(pc("scout")), true);
+  assert.equal(session.actor("party").addMember(pc("lookout")), true);
+  assert.equal(session.detachPC("party", "lookout"), true);
+  assert.equal(session.changeExploration("west-stairs", true), true);
+  assert.ok(session.moveMarker("lookout", "west-stairs"));
+  assert.equal(session.canClearMarkers, true);
+  assert.equal(session.clearMarkers(), true);
+  assert.equal(session.canClearMarkers, false);
+  assert.equal(session.clearMarkers(), false);
+  assert.equal(session.positionOf("party"), "entry");
+  assert.deepEqual(session.rosterFor("party").map(({ id }) => id), ["scout"]);
+  assert.equal(session.marker("lookout").type, "pc");
+  assert.equal(session.positionOf("lookout"), "west-stairs");
+  assert.equal(session.marker("tollhouse").fixed, true);
+  assert.equal(session.marker("toll-purse"), undefined);
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.equal(restored.marker("toll-purse").type, "sticker");
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.marker("toll-purse"), undefined);
+  assert.deepEqual(restored.rosterFor("party").map(({ id }) => id), ["scout"]);
+  assert.equal(restored.positionOf("lookout"), "west-stairs");
 });
 
 test("restart recovers PCs folded by the old restart without reviving manually deleted PCs", () => {

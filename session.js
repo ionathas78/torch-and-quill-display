@@ -9,6 +9,10 @@ import { readSessionSave, serializeSessionSave } from "./session-save.js?v=activ
 import { alternativeRuling, makeDiceCheck } from "./dice-checks.js?v=dice-checks";
 import { createSessionWorkspace } from "./workspace.js?v=gm-key-review";
 
+function isClearableMarker({ fixed, type }) {
+  return !fixed && type !== "party" && type !== "pc";
+}
+
 // Owns live adventure state and the reversible changes produced by GM commands.
 export class Session {
   #adventure;
@@ -813,15 +817,15 @@ export class Session {
     return this.#recordChange({ type: "restart-adventure" }, changes, [], events);
   }
 
+  get canClearMarkers() {
+    return this.markers().some(isClearableMarker);
+  }
+
   clearMarkers() {
-    const movable = this.markers().filter(entity => !entity.fixed);
-    if (!movable.length) return false;
-    const roster = movable.flatMap(entity => this.rosterFor(entity.id));
-    const removed = [...this.#state.removedMarkers, ...movable.map(entity => entity.id), ...roster.map(pc => pc.id)];
-    return this.#recordChange({ type: "clear-markers" }, [
-      this.#change("removedMarkers", removed),
-      ...roster.map(pc => this.#change("partyMembership", null, pc.id))
-    ]);
+    const clearable = this.markers().filter(isClearableMarker);
+    if (!clearable.length) return false;
+    const removed = [...this.#state.removedMarkers, ...clearable.map(entity => entity.id)];
+    return this.#recordChange({ type: "clear-markers" }, [this.#change("removedMarkers", removed)]);
   }
 
   resetNotes() {
