@@ -1,8 +1,10 @@
 import { isEgressMarker } from "./adventure.js";
 
-function fitTileName(label, fullName) {
-  label.textContent = fullName;
-  if (label.scrollWidth > label.clientWidth) {
+function fitTileName(label) {
+  const fullName = label.title;
+  const mapNumber = label.dataset.mapNumber;
+  label.textContent = mapNumber ?? fullName;
+  if (mapNumber === undefined && label.scrollWidth > label.clientWidth) {
     label.textContent = fullName.split(/[\s-]+/u).map(word => [...word][0]).join("");
   }
 }
@@ -12,6 +14,7 @@ export class MapView {
   #onSelect;
   #onActions;
   #tileButtons = [];
+  #numberedLabels = false;
   #playerView = false;
   #suppressLongPressClick = false;
 
@@ -39,6 +42,7 @@ export class MapView {
   }
 
   setFloor(floor) {
+    this.#numberedLabels = floor.numberedLabels === true;
     for (const { cancelPress } of this.#tileButtons) cancelPress();
     const [floorWidth, floorHeight] = floor.size;
     const fragment = document.createDocumentFragment();
@@ -74,11 +78,15 @@ export class MapView {
       }
       const markers = markersByTile.get(tile.id) ?? [];
       const entities = explored ? markers : revealEgress ? markers.filter(entity => isEgressMarker(entity.type)) : [];
-      const label = explored || inSight ? tile.name : "Fog";
+      const visible = explored || inSight;
+      const label = visible ? tile.name : "Fog";
       button.setAttribute("aria-label", [label, ...(inSight ? ["visible, unexplored"] : []), ...entities.map(entity => entity.name)].join(" · "));
       const name = document.createElement("span");
       name.className = "tile-name";
       name.title = label;
+      if (visible && this.#numberedLabels && Number.isSafeInteger(tile.number) && tile.number > 0) {
+        name.dataset.mapNumber = String(tile.number);
+      }
       const badges = document.createElement("span");
       badges.className = "markers";
       for (const entity of entities) {
@@ -90,14 +98,14 @@ export class MapView {
         badges.append(badge);
       }
       button.replaceChildren(name, badges);
-      fitTileName(name, label);
+      fitTileName(name);
     }
   }
 
   #fitMapLabels() {
     for (const { button } of this.#tileButtons) {
       const label = button.querySelector(".tile-name");
-      if (label) fitTileName(label, label.title);
+      if (label) fitTileName(label);
     }
   }
 
