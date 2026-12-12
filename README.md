@@ -117,7 +117,7 @@ When Party or PC markers occupy an explored stair tile, its action menu offers *
 
 ### Party roster
 
-Select a PC token on the same tile as a Party token and choose **Rejoin Party**. If multiple parties share the tile, choose a party by name. The PC stays in that party’s roster while it travels and its individual token comes off the map. Select the Party token and choose **Detach [PC name]** to place that PC on the party’s current tile. Both commands are available in the GM Inspector and the right-click or long-press menu. The roster, PC details, and notes are saved in the browser, and both commands support Undo and Redo. Removing a Party token or changing its type puts its roster back on that tile.
+Select a PC token on the same tile as a Party token and choose **Rejoin Party**. If multiple parties share the tile, choose a party by name. The PC stays in that party’s roster while it travels and its individual token comes off the map. Select the Party token and choose **Detach [PC name]** to place that PC on the party’s current tile. Both commands are available in the GM Inspector and the right-click or long-press menu. The roster, PC details, and notes are saved in the browser, and both commands support Undo and Redo. Choose **Clear Party Roster** in either menu to remove all PCs in that party from play in one undoable step. The party token stays in place. Removing a Party token or changing its type puts its roster back on that tile.
 
 ### AD&D 2e character roller
 

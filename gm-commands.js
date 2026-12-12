@@ -52,6 +52,14 @@ export function createGmCommands(getContext, view) {
           view.finishSessionCommand(`${pc.name} detached from ${entity.name}`);
         }
       }));
+      if (commands.length) commands.push({
+        label: "Clear Party Roster",
+        run() {
+          if (!session.clearPartyRoster(entity.id)) return;
+          view.selectLocation(session.positionOf(entity.id), entity.id);
+          view.finishSessionCommand("Party roster cleared");
+        }
+      });
       const characterLabel = view.characterRollerLabel(entity.id);
       if (characterLabel) commands.push({ label: characterLabel, run: () => view.openCharacterRoller(entity.id) });
       return commands;

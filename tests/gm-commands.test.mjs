@@ -32,6 +32,42 @@ test("marker actions are shared across the Inspector and tile menu, with fog and
   assert.equal(commands.tileMenu("east-stairs", { clickedMarkerId: trap.id }), undefined);
 });
 
+test("Clear Party Roster removes only the selected party’s PCs in one reversible action", () => {
+  const session = new Session(adventure, url, () => null);
+  const marker = (id, type = "pc") => ({ id, type, name: id, description: "", image: null });
+  const party = session.marker("party");
+  const commands = createGmCommands(() => ({ session, adventure, playerView: false }), {
+    characterRollerLabel: () => undefined,
+    selectLocation() {},
+    finishSessionCommand() {}
+  });
+  const label = "Clear Party Roster";
+  assert.ok(!labels(commands.markerInspector(party)).includes(label));
+  assert.equal(session.actor("party").addMember(marker("scout")), true);
+  assert.equal(session.actor("party").addMember(marker("guard")), true);
+  assert.equal(session.addMarker(marker("lookout"), "entry"), true);
+  assert.equal(session.addMarker(marker("backup", "party"), "entry"), true);
+  assert.equal(session.actor("backup").addMember(marker("healer")), true);
+  assert.ok(labels(commands.markerInspector(party)).includes(label));
+  const menu = commands.tileMenu("entry", { clickedMarkerId: party.id });
+  menu.commands.find(command => command.label === `${label} · ${party.name}`).run();
+
+  assert.equal(session.rosterFor("party").length, 0);
+  assert.equal(session.actor("scout")?.record, undefined);
+  assert.equal(session.actor("guard")?.record, undefined);
+  assert.equal(session.positionOf("party"), "entry");
+  assert.equal(session.marker("lookout").type, "pc");
+  assert.deepEqual(session.rosterFor("backup").map(({ id }) => id), ["healer"]);
+  assert.ok(!labels(commands.markerInspector(party)).includes(label));
+
+  const restored = new Session(adventure, url, () => session.serialize());
+  assert.equal(restored.undo(), true);
+  assert.deepEqual(restored.rosterFor("party").map(({ id }) => id), ["scout", "guard"]);
+  assert.equal(restored.redo(), true);
+  assert.equal(restored.rosterFor("party").length, 0);
+  assert.equal(restored.actor("scout")?.record, undefined);
+});
+
 test("connector commands agree across both menus and still commit reversible changes", () => {
   const session = new Session(adventure, url, () => null);
   const notifications = [];

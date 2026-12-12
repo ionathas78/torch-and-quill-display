@@ -549,6 +549,18 @@ export class Session {
     return this.actor(partyId)?.detachMember?.(pcId) ?? false;
   }
 
+  clearPartyRoster(partyId) {
+    const party = this.marker(partyId);
+    if (party?.type !== "party" || party.fixed) return false;
+    const roster = this.rosterFor(partyId);
+    if (!roster.length) return false;
+    const removed = [...this.#state.removedMarkers, ...roster.map(pc => pc.id)];
+    return this.#recordChange({ type: "clear-party-roster", party: partyId }, [
+      this.#change("removedMarkers", removed),
+      ...roster.map(pc => this.#change("partyMembership", null, pc.id))
+    ]);
+  }
+
   #detachPC(partyId, pcId) {
     return this.#recordChange({ type: "detach-pc", marker: pcId, party: partyId }, this.#detachChanges(pcId, partyId));
   }
