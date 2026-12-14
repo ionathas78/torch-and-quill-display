@@ -152,9 +152,9 @@ export function createGmCommands(getContext, view) {
   }
 
   function tileMenu(tileId, { clickedMarkerId, connectorId } = {}) {
-    const { session, adventure, playerView } = getContext();
+    const { session, adventure, playerView, showWholeMap } = getContext();
     const location = session?.tile(tileId);
-    if (playerView || !location || location.visibility === "hidden") return undefined;
+    if (playerView || !location || (location.visibility === "hidden" && !showWholeMap)) return undefined;
     const explored = location.visibility === "explored";
     const connectors = explored ? groupConnectors(location.connections()) : [];
     if (connectorId) {
@@ -163,7 +163,7 @@ export function createGmCommands(getContext, view) {
       return commands.length ? { title: `${connector.name} · ${connector.id}`, commands } : undefined;
     }
 
-    const title = location.visibility === "shadow" ? "Fog" : adventure.tiles.get(tileId).name;
+    const title = location.visibility === "shadow" && !showWholeMap ? "Fog" : adventure.tiles.get(tileId).name;
     const commands = [
       { category: "Location", label: "Add marker", run: () => view.openMarkerEditor(tileId) },
       { category: "Location", label: explored ? "Conceal tile" : "Reveal tile", run: () => view.changeExploration(tileId, !explored) }

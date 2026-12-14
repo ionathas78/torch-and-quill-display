@@ -6,11 +6,11 @@ import { Session } from "./session.js?v=clear-party-roster";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { GmKeyView } from "./gm-key-view.js?v=gm-key-review";
-import { MapView } from "./map-view.js?v=map-zoom";
+import { MapView } from "./map-view.js?v=gm-map-preview";
 import { bindInitiative } from "./initiative-view.js?v=combat-outcomes";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
-import { createGmCommands, groupConnectors } from "./gm-commands.js?v=clear-party-roster";
+import { createGmCommands, groupConnectors } from "./gm-commands.js?v=gm-map-preview";
 import { bindWorkspaceSettings, bindWorkspaceTabs } from "./workspace-tabs.js?v=dice-checks";
 import { bindDiceAwards } from "./dice-view.js?v=gm-ruling-note";
 import { diceResultText } from "./dice-checks.js?v=dice-checks";
@@ -61,6 +61,7 @@ let pendingCombatStart;
 let pendingExploration;
 const mapState = () => session.tabs().get("map").state;
 const isPlayerView = () => session?.tabs().playerView ?? false;
+const isShowingWholeMap = () => Boolean(session) && !isPlayerView() && mapState().showWholeMap === true;
 const settings = () => session.tabs().get("settings").state;
 let sessionStore;
 const mapView = new MapView(ui.map, {
@@ -77,7 +78,7 @@ const mapView = new MapView(ui.map, {
 const markerEditor = new MarkerEditor(
   ui["marker-editor"], saveMarker, type => adventure.markerImages.get(type)?.image, markerEventOptions
 );
-const gmCommands = createGmCommands(() => ({ session, adventure, playerView: isPlayerView() }), {
+const gmCommands = createGmCommands(() => ({ session, adventure, playerView: isPlayerView(), showWholeMap: isShowingWholeMap() }), {
   bashDoor, changeExploration, exitDungeon, finishSessionCommand, inspectMarker, inspectConnector, moveHere, openCharacterRoller,
   interactWithMarker, openRewardEvent, openTeleport, openTrap, openInvestigation, linkedCutscene, playLinkedCutscene, openWanderingCheck, refreshConnection, removeMarker, selectLocation,
   setMoving, showArrival, startCombat, startCombatWith, useStairs,
@@ -238,22 +239,25 @@ function updateInspector() {
   ui["active-traveler"].disabled = choices.length === 0;
   const { selectedTile, selectedMarkerId, selectedConnectorId } = mapState();
   const visibility = session.tile(selectedTile)?.visibility;
+  const showWholeMap = isShowingWholeMap();
   const explored = visibility === "explored";
-  const sighted = visibility === "sighted";
-  const tile = explored || sighted ? session.tilePresentation(selectedTile) : undefined;
+  const sighted = !showWholeMap && visibility === "sighted";
+  const tile = explored || sighted || (showWholeMap && visibility) ? session.tilePresentation(selectedTile) : undefined;
   const entities = session.markers();
   const visibleEntities = isPlayerView() ? [] : entities.filter(marker =>
     session.tile(session.positionOf(marker.id))?.visibility === "explored");
   const inspectable = visibleEntities.filter(marker => !isLocationMarker(marker));
   const entity = inspectable.find(marker => marker.id === selectedMarkerId);
   const showTileMarkers = explored && !isPlayerView();
-  const exits = explored ? session.connectionsAt(tile.id) : [];
+  const exits = explored ? session.connectionsAt(tile.id).map(exit => showWholeMap
+    ? { ...exit, destinationName: session.tilePresentation(exit.destination).name } : exit) : [];
   const travelers = explored && session.travelersAt(tile.id).length;
   const connectors = isPlayerView() ? [] : groupConnectors(exits).filter(group =>
     group.id === selectedConnectorId || (travelers && (group.exits.some(exit => exit.denied) ||
       session.connectionTrapAt(tile.id, group.id)?.trapState === "armed")));
   const connector = connectors.find(group => group.id === selectedConnectorId);
-  const fog = visibility === "shadow";
+  const fog = !showWholeMap && visibility === "shadow";
+  ui["show-whole-map"].setAttribute("aria-pressed", String(showWholeMap));
   const commands = gmCommands.markerInspector(entity);
   ui["marker-commands"].replaceChildren(...commands.map(({ label, run }) => actionButton(label, run)));
   inspector.render({
@@ -272,7 +276,7 @@ function updateInspector() {
       entity.type !== "trap" && session.positionOf(entity.id) === tile.id
     ) : [],
     traps: showTileMarkers ? session.trapsAt(tile.id, entities) : [],
-    adventureNotes: isPlayerView() ? [] : [explored ? tile : undefined, entity].filter(record => record?.gmNotes?.trim()),
+    adventureNotes: isPlayerView() ? [] : [explored || showWholeMap ? tile : undefined, entity].filter(record => record?.gmNotes?.trim()),
     note: entity ? session.noteFor(entity.id) : "",
     characterStats: entity ? session.actor(entity.id)?.stats : undefined,
     portrait: markerPortrait(entity, adventure.markerImages)
@@ -440,6 +444,10 @@ ui["explore-party-dialog"].addEventListener("close", event => {
 
 function actOnTile(id, clickedMarkerId) {
   const visibility = session.tile(id).visibility;
+  if (visibility !== "explored" && isShowingWholeMap()) {
+    selectLocation(id, undefined);
+    return;
+  }
   if (visibility === "hidden") return;
   const explored = visibility === "explored";
   const sighted = visibility === "sighted";
@@ -1003,6 +1011,12 @@ ui.loader.addEventListener("submit", event => {
   loadAdventure(ui.source.value.trim(), true);
 });
 ui["cancel-move"].addEventListener("click", () => setMoving(undefined));
+ui["show-whole-map"].addEventListener("click", () => {
+  if (!session || isPlayerView()) return;
+  mapState().showWholeMap = !isShowingWholeMap();
+  updateInspector();
+  updateMap();
+});
 ui["active-traveler"].addEventListener("change", event => {
   if (!isPlayerView() && session.selectActiveTraveler(event.target.value)) saveSession("Active traveler saved");
 });
@@ -1105,7 +1119,7 @@ const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
         }
         const travelerTile = adventure.tiles.get(session.activeTraveler()?.location?.id);
         const anchorTile = travelerTile?.floorId === floor.id ? travelerTile.id : floor.ingress;
-        mapView.render({ ...map, anchorTile });
+        mapView.render({ ...map, anchorTile, showWholeMap: isShowingWholeMap() });
       }
     },
     "gm-key": new GmKeyView(ui),

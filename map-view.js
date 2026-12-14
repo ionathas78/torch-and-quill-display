@@ -90,16 +90,17 @@ export class MapView {
     this.#element.replaceChildren(fragment);
   }
 
-  render({ visibilityFor, markersByTile, iconFor, selectedTile, playerView, revealEgress, anchorTile }) {
+  render({ visibilityFor, markersByTile, iconFor, selectedTile, playerView, revealEgress, anchorTile, showWholeMap }) {
     this.#playerView = playerView;
     this.#anchorTile = anchorTile;
     for (const { button, tile } of this.#tileButtons) {
       const visibility = visibilityFor(tile.id);
       const explored = visibility === "explored";
       const inSight = visibility === "sighted";
-      button.hidden = visibility === "hidden";
+      const preview = showWholeMap && !playerView && !explored;
+      button.hidden = visibility === "hidden" && !preview;
       button.disabled = !explored && !inSight && playerView;
-      button.className = `tile ${explored ? tile.kind : inSight ? "sighted" : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
+      button.className = `tile ${preview ? `${tile.kind} unexplored` : explored ? tile.kind : inSight ? "sighted" : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
       if (button.hidden) {
         button.textContent = "";
         button.setAttribute("aria-label", "Fog");
@@ -107,9 +108,10 @@ export class MapView {
       }
       const markers = markersByTile.get(tile.id) ?? [];
       const entities = explored ? markers : revealEgress ? markers.filter(entity => isEgressMarker(entity.type)) : [];
-      const visible = explored || inSight;
+      const visible = explored || inSight || preview;
       const label = visible ? tile.name : "Fog";
-      button.setAttribute("aria-label", [label, ...(inSight ? ["visible, unexplored"] : []), ...entities.map(entity => entity.name)].join(" · "));
+      const exploration = preview ? ["unexplored"] : inSight ? ["visible, unexplored"] : [];
+      button.setAttribute("aria-label", [label, ...exploration, ...entities.map(entity => entity.name)].join(" · "));
       const name = document.createElement("span");
       name.className = "tile-name";
       name.title = label;
