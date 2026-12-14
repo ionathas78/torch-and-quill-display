@@ -6,7 +6,7 @@ import { Session } from "./session.js?v=clear-party-roster";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { GmKeyView } from "./gm-key-view.js?v=gm-key-review";
-import { MapView } from "./map-view.js?v=semantic-names";
+import { MapView } from "./map-view.js?v=map-viewport";
 import { bindInitiative } from "./initiative-view.js?v=combat-outcomes";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
@@ -64,6 +64,8 @@ const isPlayerView = () => session?.tabs().playerView ?? false;
 const settings = () => session.tabs().get("settings").state;
 let sessionStore;
 const mapView = new MapView(ui.map, {
+  viewport: ui["map-viewport"],
+  fitButton: ui["fit-map"],
   onSelect(id, markerId) {
     if (!ui["tile-actions"].open) actOnTile(id, markerId);
   },
@@ -961,9 +963,14 @@ async function loadAdventure(input, remember = false) {
     sessionStore = loadedSessionStore;
 
     const entryFloor = adventure.floors.values().next().value;
+    const travelerTile = adventure.tiles.get(session.activeTraveler()?.location?.id);
+    if (travelerTile) {
+      mapState().activeFloor = travelerTile.floorId;
+      mapState().selectedTile = travelerTile.id;
+    }
     ui.title.textContent = adventure.title;
     ui.floor.replaceChildren(...Array.from(adventure.floors.values(), floor => new Option(floor.name, floor.id)));
-    ui.floor.value = entryFloor.id;
+    ui.floor.value = travelerTile?.floorId ?? entryFloor.id;
     setMoving(undefined);
     updateInspector();
     workspaceTabs.connect(session.tabs());
@@ -1094,7 +1101,9 @@ const workspaceTabs = bindWorkspaceTabs(ui["workspace-tabs"], {
           renderedFloor = floor;
           mapView.setFloor(floor);
         }
-        mapView.render(map);
+        const travelerTile = adventure.tiles.get(session.activeTraveler()?.location?.id);
+        const anchorTile = travelerTile?.floorId === floor.id ? travelerTile.id : floor.ingress;
+        mapView.render({ ...map, anchorTile });
       }
     },
     "gm-key": new GmKeyView(ui),

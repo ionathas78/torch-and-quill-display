@@ -71,12 +71,19 @@ textarea { resize: vertical; }
 #location-art { aspect-ratio: 1; max-height: none; margin-top: 0; }
 .field-notes { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1rem; }
 body.player-view [data-gm-only], body.player-view #loader, body.player-view #status { display: none; }
-.map-scroll { overflow: auto; padding: .25rem; }
+.map-view-controls { display: flex; justify-content: flex-end; margin-bottom: .35rem; }
+.map-scroll {
+  height: clamp(16rem, 62vh, 44rem);
+  height: clamp(16rem, 62dvh, 44rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #161a15;
+  border-radius: .35rem;
+}
 #map {
   position: relative;
   isolation: isolate;
   width: 100%;
-  min-width: 30rem;
   aspect-ratio: var(--map-ratio);
   background: #161a15;
   border-radius: .35rem;

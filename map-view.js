@@ -11,21 +11,36 @@ function fitTileName(label) {
 
 export class MapView {
   #element;
+  #viewport;
   #onSelect;
   #onActions;
   #tileButtons = [];
   #numberedLabels = false;
   #playerView = false;
   #suppressLongPressClick = false;
+  #floorSize;
+  #detailScale;
+  #fit = false;
+  #anchorTile;
+  #needsCenter = true;
+  #layoutFrame;
 
-  constructor(element, { onSelect, onActions }) {
+  constructor(element, { viewport, fitButton, onSelect, onActions }) {
     this.#element = element;
+    this.#viewport = viewport;
     this.#onSelect = onSelect;
     this.#onActions = onActions;
 
     const fitLabels = () => this.#fitMapLabels();
     new ResizeObserver(fitLabels).observe(element);
+    new ResizeObserver(() => this.#scheduleLayout()).observe(viewport);
     window.addEventListener("resize", fitLabels);
+    fitButton.addEventListener("click", () => {
+      this.#fit = !this.#fit;
+      fitButton.setAttribute("aria-pressed", String(this.#fit));
+      this.#needsCenter = true;
+      this.#scheduleLayout();
+    });
 
     // The dialog may open beneath the finger before a long press ends.
     document.addEventListener("pointerdown", () => { this.#suppressLongPressClick = false; }, true);
@@ -45,6 +60,12 @@ export class MapView {
     this.#numberedLabels = floor.numberedLabels === true;
     for (const { cancelPress } of this.#tileButtons) cancelPress();
     const [floorWidth, floorHeight] = floor.size;
+    this.#floorSize = floor.size;
+    // Leave enough space for the label and two token badges on narrow tiles.
+    const smallestSide = floor.tiles.reduce((side, { bounds: [, , width, height] }) =>
+      Math.min(side, width, height), Infinity);
+    this.#detailScale = 64 / Math.max(1, smallestSide);
+    this.#needsCenter = true;
     const fragment = document.createDocumentFragment();
     this.#element.style.setProperty("--map-ratio", `${floorWidth} / ${floorHeight}`);
     this.#tileButtons = floor.tiles.map(tile => {
@@ -62,8 +83,9 @@ export class MapView {
     this.#element.replaceChildren(fragment);
   }
 
-  render({ visibilityFor, markersByTile, iconFor, selectedTile, playerView, revealEgress }) {
+  render({ visibilityFor, markersByTile, iconFor, selectedTile, playerView, revealEgress, anchorTile }) {
     this.#playerView = playerView;
+    this.#anchorTile = anchorTile;
     for (const { button, tile } of this.#tileButtons) {
       const visibility = visibilityFor(tile.id);
       const explored = visibility === "explored";
@@ -100,6 +122,38 @@ export class MapView {
       button.replaceChildren(name, badges);
       fitTileName(name);
     }
+    this.#scheduleLayout();
+  }
+
+  #scheduleLayout() {
+    if (this.#layoutFrame !== undefined) return;
+    this.#layoutFrame = requestAnimationFrame(() => {
+      this.#layoutFrame = undefined;
+      this.#layoutViewport();
+    });
+  }
+
+  #layoutViewport() {
+    const viewport = this.#viewport;
+    if (!this.#floorSize || !viewport.clientWidth || !viewport.clientHeight) return;
+    const [width, height] = this.#floorSize;
+    const fittedScale = Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
+    const scale = this.#fit ? fittedScale : Math.max(fittedScale, this.#detailScale);
+    this.#element.style.width = `${Math.floor(width * scale)}px`;
+    if (!this.#needsCenter) return;
+    this.#needsCenter = false;
+
+    const target = this.#tileButtons.find(({ tile, button }) => tile.id === this.#anchorTile && !button.hidden)?.button;
+    if (!target) {
+      viewport.scrollTo(0, 0);
+      return;
+    }
+    const tile = target.getBoundingClientRect();
+    const frame = viewport.getBoundingClientRect();
+    viewport.scrollTo(
+      viewport.scrollLeft + tile.left + tile.width / 2 - frame.left - viewport.clientLeft - viewport.clientWidth / 2,
+      viewport.scrollTop + tile.top + tile.height / 2 - frame.top - viewport.clientTop - viewport.clientHeight / 2
+    );
   }
 
   #fitMapLabels() {
