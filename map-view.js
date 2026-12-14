@@ -1,5 +1,8 @@
 import { isEgressMarker } from "./adventure.js";
 
+const zoomStep = 1.25;
+const maximumDetailZoom = 2.5;
+
 function fitTileName(label) {
   const fullName = label.title;
   const mapNumber = label.dataset.mapNumber;
@@ -21,13 +24,16 @@ export class MapView {
   #floorSize;
   #detailScale;
   #fit = false;
+  #detailZoom = 1;
+  #zoomControls;
   #anchorTile;
   #needsCenter = true;
   #layoutFrame;
 
-  constructor(element, { viewport, fitButton, onSelect, onActions }) {
+  constructor(element, { viewport, fitButton, zoomOut, zoomIn, onSelect, onActions }) {
     this.#element = element;
     this.#viewport = viewport;
+    this.#zoomControls = { fitButton, zoomOut, zoomIn };
     this.#onSelect = onSelect;
     this.#onActions = onActions;
 
@@ -37,10 +43,11 @@ export class MapView {
     window.addEventListener("resize", fitLabels);
     fitButton.addEventListener("click", () => {
       this.#fit = !this.#fit;
-      fitButton.setAttribute("aria-pressed", String(this.#fit));
       this.#needsCenter = true;
       this.#scheduleLayout();
     });
+    zoomOut.addEventListener("click", () => this.#layoutViewport(1 / zoomStep));
+    zoomIn.addEventListener("click", () => this.#layoutViewport(zoomStep));
 
     // The dialog may open beneath the finger before a long press ends.
     document.addEventListener("pointerdown", () => { this.#suppressLongPressClick = false; }, true);
@@ -133,13 +140,37 @@ export class MapView {
     });
   }
 
-  #layoutViewport() {
+  #layoutViewport(zoomFactor = 1) {
     const viewport = this.#viewport;
     if (!this.#floorSize || !viewport.clientWidth || !viewport.clientHeight) return;
     const [width, height] = this.#floorSize;
     const fittedScale = Math.min(viewport.clientWidth / width, viewport.clientHeight / height);
-    const scale = this.#fit ? fittedScale : Math.max(fittedScale, this.#detailScale);
-    this.#element.style.width = `${Math.floor(width * scale)}px`;
+    const detailScale = Math.max(fittedScale, this.#detailScale);
+    const maximumScale = detailScale * maximumDetailZoom;
+    let scale = this.#fit ? fittedScale : detailScale * this.#detailZoom;
+    let previousWidth;
+    let centerX;
+    let centerY;
+    if (zoomFactor !== 1) {
+      previousWidth = this.#element.offsetWidth;
+      centerX = viewport.scrollLeft + Math.min(viewport.clientWidth, previousWidth) / 2;
+      centerY = viewport.scrollTop + Math.min(viewport.clientHeight, this.#element.offsetHeight) / 2;
+      scale = Math.min(maximumScale, Math.max(fittedScale, scale * zoomFactor));
+      this.#fit = scale === fittedScale;
+      if (!this.#fit) this.#detailZoom = scale / detailScale;
+    }
+    scale = Math.max(fittedScale, scale);
+    const mapWidth = Math.floor(width * scale);
+    this.#element.style.width = `${mapWidth}px`;
+    const { fitButton, zoomOut, zoomIn } = this.#zoomControls;
+    fitButton.setAttribute("aria-pressed", String(this.#fit));
+    zoomOut.disabled = mapWidth <= Math.floor(width * fittedScale);
+    zoomIn.disabled = mapWidth >= Math.floor(width * maximumScale);
+
+    if (previousWidth && !this.#needsCenter) {
+      const ratio = mapWidth / previousWidth;
+      viewport.scrollTo(centerX * ratio - viewport.clientWidth / 2, centerY * ratio - viewport.clientHeight / 2);
+    }
     if (!this.#needsCenter) return;
     this.#needsCenter = false;
 

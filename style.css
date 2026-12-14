@@ -71,7 +71,9 @@ textarea { resize: vertical; }
 #location-art { aspect-ratio: 1; max-height: none; margin-top: 0; }
 .field-notes { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1rem; }
 body.player-view [data-gm-only], body.player-view #loader, body.player-view #status { display: none; }
-.map-view-controls { display: flex; justify-content: flex-end; margin-bottom: .35rem; }
+.map-view-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; margin-bottom: .35rem; }
+.map-view-controls button { min-height: 44px; touch-action: manipulation; }
+#map-zoom-out, #map-zoom-in { min-width: 44px; font-size: 1.25rem; line-height: 1; }
 .map-scroll {
   height: clamp(16rem, 62vh, 44rem);
   height: clamp(16rem, 62dvh, 44rem);

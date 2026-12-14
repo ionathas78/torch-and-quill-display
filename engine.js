@@ -6,7 +6,7 @@ import { Session } from "./session.js?v=clear-party-roster";
 import { SessionStorage } from "./session-storage.js?v=semantic-names";
 import { bindSessionRecap } from "./recap.js?v=session-tabs";
 import { GmKeyView } from "./gm-key-view.js?v=gm-key-review";
-import { MapView } from "./map-view.js?v=map-viewport";
+import { MapView } from "./map-view.js?v=map-zoom";
 import { bindInitiative } from "./initiative-view.js?v=combat-outcomes";
 import { MarkerEditor } from "./marker-editor.js?v=investigation";
 import { bindEventDialog } from "./event-dialog.js?v=command-flow";
@@ -66,6 +66,8 @@ let sessionStore;
 const mapView = new MapView(ui.map, {
   viewport: ui["map-viewport"],
   fitButton: ui["fit-map"],
+  zoomOut: ui["map-zoom-out"],
+  zoomIn: ui["map-zoom-in"],
   onSelect(id, markerId) {
     if (!ui["tile-actions"].open) actOnTile(id, markerId);
   },
