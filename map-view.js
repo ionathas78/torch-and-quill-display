@@ -3,13 +3,21 @@ import { isEgressMarker } from "./adventure.js";
 const zoomStep = 1.25;
 const maximumDetailZoom = 2.5;
 
-function fitTileName(label) {
-  const fullName = label.title;
-  const mapNumber = label.dataset.mapNumber;
-  label.textContent = mapNumber ?? fullName;
-  if (mapNumber === undefined && label.scrollWidth > label.clientWidth) {
-    label.textContent = fullName.split(/[\s-]+/u).map(word => [...word][0]).join("");
+function tileContentSize(width, height, count) {
+  const labelSize = Math.min(16, width * .42, height * (count ? .32 : .68));
+  const tokenHeight = height - labelSize * 1.25;
+  let tokenSize = 0;
+  let columns = 1;
+  for (let candidate = 1; candidate <= count; candidate++) {
+    const rows = Math.ceil(count / candidate);
+    const size = Math.min(15, width / (1.71 * candidate - .16), tokenHeight / (1.46 * rows - .16));
+    if (size > tokenSize) {
+      tokenSize = size;
+      columns = candidate;
+    }
+    if (tokenSize === 15) break;
   }
+  return { labelSize, tokenSize, columns };
 }
 
 export class MapView {
@@ -37,10 +45,8 @@ export class MapView {
     this.#onSelect = onSelect;
     this.#onActions = onActions;
 
-    const fitLabels = () => this.#fitMapLabels();
-    new ResizeObserver(fitLabels).observe(element);
+    new ResizeObserver(() => this.#fitTileContents()).observe(element);
     new ResizeObserver(() => this.#scheduleLayout()).observe(viewport);
-    window.addEventListener("resize", fitLabels);
     fitButton.addEventListener("click", () => {
       this.#fit = !this.#fit;
       this.#needsCenter = true;
@@ -102,7 +108,7 @@ export class MapView {
       button.disabled = !explored && !inSight && playerView;
       button.className = `tile ${preview ? `${tile.kind} unexplored` : explored ? tile.kind : inSight ? "sighted" : "shadow"}${tile.id === selectedTile ? " active" : ""}`;
       if (button.hidden) {
-        button.textContent = "";
+        button.replaceChildren();
         button.setAttribute("aria-label", "Fog");
         continue;
       }
@@ -129,7 +135,6 @@ export class MapView {
         badges.append(badge);
       }
       button.replaceChildren(name, badges);
-      fitTileName(name);
     }
     this.#scheduleLayout();
   }
@@ -164,6 +169,7 @@ export class MapView {
     scale = Math.max(fittedScale, scale);
     const mapWidth = Math.floor(width * scale);
     this.#element.style.width = `${mapWidth}px`;
+    this.#fitTileContents();
     const { fitButton, zoomOut, zoomIn } = this.#zoomControls;
     fitButton.setAttribute("aria-pressed", String(this.#fit));
     zoomOut.disabled = mapWidth <= Math.floor(width * fittedScale);
@@ -189,10 +195,23 @@ export class MapView {
     );
   }
 
-  #fitMapLabels() {
+  #fitTileContents() {
+    const contents = [];
     for (const { button } of this.#tileButtons) {
-      const label = button.querySelector(".tile-name");
-      if (label) fitTileName(label);
+      const [label, badges] = button.children;
+      if (!button.hidden && label && badges && button.clientWidth && button.clientHeight) {
+        contents.push({ button, label, size: tileContentSize(button.clientWidth, button.clientHeight, badges.childElementCount) });
+      }
+    }
+    for (const { button, label, size } of contents) {
+      button.style.setProperty("--tile-label-size", `${size.labelSize}px`);
+      button.style.setProperty("--tile-token-size", `${size.tokenSize}px`);
+      button.style.setProperty("--tile-token-columns", String(size.columns));
+      label.textContent = label.dataset.mapNumber ?? label.title;
+    }
+    const longNames = contents.filter(({ label }) => label.dataset.mapNumber === undefined && label.scrollWidth > label.clientWidth);
+    for (const { label } of longNames) {
+      label.textContent = label.title.split(/[\s-]+/u).map(word => [...word][0]).join("");
     }
   }
 
